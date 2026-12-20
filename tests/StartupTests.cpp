@@ -17,6 +17,18 @@ bool Ready() { return true; }
 
 int main(int argc, char** argv) {
     assert(argc == 2);
+    const std::string overflow="Unhandled Exception: EXCEPTION_STACK_OVERFLOW";
+    const std::string pair="DSOUND  0x00001234 + 2918f  \r\nd3d12 0x4444 + 288b8\n";
+    std::string cycle;
+    for (int i=0; i<8; ++i) cycle+=pair;
+    auto frames=[](const std::string& body) {return "<PCallStack>\n"+body+"</PCallStack>";};
+    assert(startup::GraphicsLoop(overflow, frames("DSOUND 0x1234 + 29165\n"+cycle)));
+    assert(!startup::GraphicsLoop("EXCEPTION_ACCESS_VIOLATION",frames(cycle)));
+    assert(!startup::GraphicsLoop(overflow,frames(pair)));
+    assert(!startup::GraphicsLoop(overflow,frames("")+"<Thread>"+cycle+"</Thread>"));
+    assert(!startup::GraphicsLoop(overflow,frames(cycle.substr(0,4*pair.size())+"other 0x1111 + 4444\n"+cycle.substr(4*pair.size()))));
+    assert(!startup::GraphicsLoop(overflow,frames(cycle.replace(4*pair.size()+19,2,"ee"))));
+    assert(!startup::PreviousGraphicsLoop());
     startup::Enable();
     std::string mode = argv[1];
     auto bin = GameBin();

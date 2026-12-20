@@ -10,6 +10,7 @@
 #include "Startup.h"
 #ifdef RF_DLL_ONLY
 #include "CompilerChain.h"
+#include "ShaderCompatibility.h"
 #endif
 #include "ArchiveService.h"
 #include "../sdk/Catalog.h"
@@ -145,6 +146,8 @@ void AddCompatibilityPage(Registry& mods, const fs::path& bin) noexcept {
         size_t overlaps{};
         for (const auto& [id, files] : scan.owners) if (files.size() > 1) ++overlaps;
 #ifdef RF_DLL_ONLY
+        if (shader_compatibility::Installed(bin))
+            row(L"Shader Injector", L"Warning", shader_compatibility::advice);
         if (auto chain = compiler::Current(); chain.value)
             row(L"Compiler loader",chain.value,chain.help);
         std::error_code deploymentError;

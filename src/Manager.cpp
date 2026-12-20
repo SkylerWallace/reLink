@@ -14,6 +14,7 @@
 #include "Startup.h"
 #ifdef RF_DLL_ONLY
 #include "CompilerChain.h"
+#include "ShaderCompatibility.h"
 #endif
 #include "../sdk/reFramework.h"
 #include <fstream>
@@ -380,7 +381,11 @@ void StartPhase(uint32_t phase) noexcept {
         if (!ready) {
             startup::Begin();
 #ifdef RF_DLL_ONLY
-            if (phase == RF_PRE_MOUNT) compiler::Start(startup::Safe());
+            if (phase == RF_PRE_MOUNT) {
+                if (shader_compatibility::Installed(GameBin()))
+                    Trace("Compatibility warning: %ls", shader_compatibility::advice);
+                compiler::Start(startup::Safe());
+            }
 #endif
             // A restore still needs the verified loose inventory for profile validation.
             if (phase == RF_PRE_MOUNT) BeginLooseDiscovery();

@@ -13,6 +13,37 @@
 #include <sstream>
 
 namespace settings::mcm::startup {
+// Use repeated frames from the crashing thread only. The engine can emit
+// an empty stack hash for an overflow. Never include raw frames in reports.
+bool GraphicsLoop(const std::string& error, const std::string& xml) {
+    if (error.find("EXCEPTION_STACK_OVERFLOW") == std::string::npos) return false;
+    auto start = xml.find("<PCallStack>");
+    if (start == xml.npos) return false;
+    start += sizeof("<PCallStack>") - 1;
+    const auto end = xml.find("</PCallStack>", start);
+    if (end == xml.npos || end-start > 65536) return false;
+    std::istringstream stack(xml.substr(start,end-start));
+    std::string frames[2], line;
+    unsigned count = 0;
+    int last = -1;
+    while (std::getline(stack,line)) {
+        std::istringstream frame(line);
+        std::string name, base, plus, offset;
+        if (!(frame >> name >> base >> plus >> offset) || plus!="+" ||
+            base.compare(0,2,"0x") || offset.find_first_not_of("0123456789abcdefABCDEF")!=offset.npos) {
+            count=0;
+            continue;
+        }
+        const int module = !_stricmp(name.c_str(),"dsound") ? 0 : !_stricmp(name.c_str(),"d3d12") ? 1 : -1;
+        if (module < 0) { count=0; continue; }
+        if (last==module || (count>=2 && frames[module]!=offset)) count=0;
+        last=module;
+        frames[module]=offset;
+        if (++count>=16) return true;
+    }
+    return false;
+}
+
 namespace {
 fs::path CrashFolder() {
     int count{};
@@ -34,7 +65,7 @@ fs::path CrashFolder() {
 
 // Include only a matching game's error and stack fingerprint. Never copy
 // its command line, machine identifiers, environment, or crash dump.
-std::string CrashSummary(const std::string& pid, const fs::path& marker, std::string* latest=nullptr) {
+std::string CrashSummary(const std::string& pid, const fs::path& marker, std::string* latest=nullptr, bool* graphics=nullptr) {
     try {
         auto root = CrashFolder();
         if (root.empty() || (!latest && pid.empty())) return {};
@@ -69,6 +100,12 @@ std::string CrashSummary(const std::string& pid, const fs::path& marker, std::st
             const auto error = field("ErrorMessage"), hash = field("PCallStackHash");
             summary="Rebirth crash report matched\r\nError: " + (error.empty() ? "omitted" : error) +
                    "\r\nStack hash: " + (hash.empty() ? "unavailable" : hash) + "\r\n";
+            const bool loop = GraphicsLoop(error,xml);
+            if (graphics) *graphics = loop;
+            if (loop) summary +=
+                "Repeated DSOUND and D3D12 calls match a Shader Injector and D3D12 wrapper conflict.\r\n"
+                "Update Shader Injector and check compatibility with your D3D12 wrapper before retrying.\r\n"
+                "If it repeats, save ShaderInjector.log before the next launch.\r\n";
             if (!latest) return summary;
             const auto version=field("BuildVersion");
             summary+="Build: "+version+"\r\n";
@@ -123,6 +160,17 @@ std::wstring DiagnosticText(const std::wstring& details, std::string& pid, bool&
     } catch (...) { return details; }
 }
 
+}
+
+bool PreviousGraphicsLoop() noexcept {
+    if (!Safe()) return false;
+    try {
+        std::string pid;
+        bool hasLog=false, loop=false;
+        DiagnosticText(Diagnostics(),pid,hasLog);
+        CrashSummary(pid,ProfileHome(GameBin())/"Recovery/startup.txt",nullptr,&loop);
+        return loop;
+    } catch (...) { return false; }
 }
 
 // Build one reviewable attachment. Never include raw XML, save data,

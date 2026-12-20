@@ -14,6 +14,8 @@ bool Incomplete() noexcept;
 bool TitleReady() noexcept;
 bool CanRestore() noexcept;
 std::wstring Diagnostics();
+bool GraphicsLoop(const std::string& error, const std::string& xml);
+bool PreviousGraphicsLoop() noexcept;
 std::wstring SaveReport() noexcept;
 std::wstring SupportReport(const Registry& mods) noexcept;
 bool OpenSupportReport(const Registry& mods) noexcept;

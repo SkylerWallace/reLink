@@ -6,6 +6,7 @@
 #include "Management.h"
 #include "Restart.h"
 #include "AutoArchives.h"
+#include "ShaderCompatibility.h"
 #include <cassert>
 #include <fstream>
 #include <cstdio>
@@ -13,8 +14,31 @@
 namespace settings { void Trace(const char*, ...) {} }
 using namespace settings::mcm;
 
+static void CheckShaderCompatibility(const fs::path& bin) {
+    using namespace shader_compatibility;
+    const auto injector = L"546786137989358ffc37548f81f3576740add699c799637bae65e903f425723f";
+    const auto wrapper = L"f12dbe3e59a135838811a421d851bf15f219ca4d3247cbc92dbcb547ab618f88";
+    assert(KnownPair(injector, wrapper));
+    assert(!KnownPair(L"newer injector", wrapper));
+    assert(!KnownPair(injector, L"different wrapper"));
+    assert(!KnownPair(wrapper, injector));
+    assert(std::wstring_view(advice).find(L"Update Shader Injector") == 0);
+
+    fs::create_directories(bin);
+    assert(!Installed(bin));
+    std::ofstream(bin / "dsound.dll") << "unrelated";
+    fs::resize_file(bin / "dsound.dll", 2012672);
+    assert(!Installed(bin));
+    std::ofstream(bin / "d3d12.dll") << "unrelated";
+    fs::resize_file(bin / "d3d12.dll", 812755);
+    assert(!Installed(bin));
+    assert(fs::file_size(bin / "dsound.dll") == 2012672);
+    assert(fs::file_size(bin / "d3d12.dll") == 812755);
+}
+
 int main() {
     auto bin = GameBin();
+    CheckShaderCompatibility(bin / "Graphics");
     auto paks = bin.parent_path().parent_path() / "Content/Paks";
     auto root = bin / "reFramework/Mods";
     fs::create_directories(paks);

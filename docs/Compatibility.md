@@ -7,7 +7,7 @@ several issues. Shared packages alone do not count as failures.
 
 **Shader Injector 2.2.1 and Async Shader Compile 0.7.0** can crash together
 at startup. Shader Injector 3.0.0 is expected to fix this conflict. If you
-use retroFITS with an older injector, try the [temporary outfit cache workaround](Installation.md#shader-injector-and-async-shader-compile).
+use retroFITS with an older injector, try the [temporary outfit cache workaround](https://github.com/SkylerWallace/reLink/blob/main/docs/Installation.md#shader-injector-and-async-shader-compile).
 reLink reports the conflict and leaves both graphics DLLs unchanged.
 
 **Failed** means a mod could not start in this session. Highlight it for

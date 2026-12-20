@@ -1,4 +1,5 @@
 #include "MenuKeys.h"
+#include "Settings.h"
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include "rebirth_addr.h"
@@ -18,7 +19,8 @@ bool InSection(uintptr_t address, size_t bytes, const char* name) {
     for (unsigned i = 0; i < nt->FileHeader.NumberOfSections; ++i, ++section) {
         if (std::strncmp(reinterpret_cast<const char*>(section->Name), name, 8)) continue;
         return rva >= section->VirtualAddress &&
-               rva - section->VirtualAddress + bytes <= section->Misc.VirtualSize;
+               rva - section->VirtualAddress <= section->Misc.VirtualSize &&
+               bytes <= section->Misc.VirtualSize - (rva - section->VirtualAddress);
     }
     return false;
 }
@@ -32,14 +34,41 @@ struct KeyLayout {
 std::mutex layoutLock;
 KeyLayout verified;
 
+uintptr_t BackKey(uintptr_t handler) {
+    if (!InSection(handler,512,".text")) return 0;
+    // Validate FKeyEvent.Key, the comparison with the mapped Back FName,
+    // and the repeat test together. The compiler changes register allocation.
+    uintptr_t back = 0;
+    for (unsigned i = 0; i + 37 <= 512; ++i) {
+        const auto p = handler + i;
+        if (*reinterpret_cast<const uint8_t*>(p) != 0x49 ||
+            !ue::pattern_at(p, "49 8B 79 28 49 8B 41 18 48 8D 4F 08 48 85 FF 74 02 FF 01 "
+                               "48 3B 05 ?? ?? ?? ?? 75 09 ?? ?? 01 45 38 ?? 0A 74 03")) continue;
+        int32_t displacement;
+        std::memcpy(&displacement, reinterpret_cast<const void*>(p + 22), 4);
+        if (back) return 0;
+        back = p + 26 + displacement;
+    }
+    return InSection(back,8,".data") ? back : 0;
+}
+
 KeyBinding CheckKeys(uintptr_t table, bool preparing) {
-    const auto key = ue::resolve("game.ui.EquipWindow.KeyDown");
-    const auto handled = ue::resolve("ue.FReply.Handled");
-    if (!key || !handled ||
-        !ue::pattern_at(handled.address, "33 C0 C6 01 01 48 89 41 08 48 89 41 10 88 41 20"))
+    const auto key = ue::resolve("game.ui.EquipWindow.KeyDown", true);
+    const auto strictHandled = ue::resolve("ue.FReply.Handled");
+    const auto handled = ue::resolve("ue.FReply.Handled",true);
+    auto fail = [preparing](const char* reason) -> KeyBinding {
+        Trace("MCM %s input unavailable: %s", preparing ? "prepare" : "bind", reason);
         return {};
+    };
+    if (!key || !handled) {
+        Trace("MCM input symbols KeyDown=%s (%s) Handled=%s (%s)",
+            ue::status_name(key.status),key.detail,ue::status_name(handled.status),handled.detail);
+        return fail("native input symbols");
+    }
+    if (strictHandled && !ue::pattern_at(handled.address, "33 C0 C6 01 01 48 89 41 08 48 89 41 10 88 41 20"))
+        return fail("FReply::Handled body");
     const auto rva = ue::rva_of(key.address);
-    if (!rva) return {};
+    if (!rva) return fail("KeyDown outside game image");
     const auto image = key.address - rva;
     KeyLayout layout;
     {
@@ -56,37 +85,42 @@ KeyBinding CheckKeys(uintptr_t table, bool preparing) {
     if (preparing) table = layout.options;
     if (!InSection(layout.equipment, limit * sizeof(void*), ".rdata") ||
         !InSection(layout.options, limit * sizeof(void*), ".rdata") ||
-        !InSection(table, limit * sizeof(void*), ".rdata")) return {};
+        !InSection(table, limit * sizeof(void*), ".rdata")) return fail("class or live vtable outside game rdata");
 
     // Equipment can replace its handler after the first successful check.
     // The live Options table must still agree with the named reference.
     if (discover) {
         for (int i = 0; i < limit; ++i) {
             if (reinterpret_cast<uintptr_t*>(layout.equipment)[i] != key.address) continue;
-            if (layout.slot >= 0) return {};
+            if (layout.slot >= 0) return fail("ambiguous equipment KeyDown slot");
             layout.slot = i;
         }
-        if (layout.slot < 0) return {};
+        if (layout.slot < 0) {
+            // The equipment vtable can already contain another mod's callback.
+            // Identify the Options slot from its own unique, verified body.
+            const auto event=ue::resolve("ue.UObject.ProcessEvent",true);
+            if (!event) return fail("ProcessEvent anchor unavailable for Options input");
+            // The same UE4.26 virtual-slot relationship used by RebirthUI.
+            constexpr int keyAfterProcessEvent=49;
+            for (int i=0;i+keyAfterProcessEvent<limit;++i) {
+                if (reinterpret_cast<uintptr_t*>(layout.equipment)[i]!=event.address ||
+                    reinterpret_cast<uintptr_t*>(layout.options)[i]!=event.address) continue;
+                const int candidate=i+keyAfterProcessEvent;
+                if (!BackKey(reinterpret_cast<uintptr_t*>(layout.options)[candidate])) continue;
+                if (layout.slot>=0) return fail("ambiguous Options Back key slot");
+                layout.slot=candidate;
+            }
+            if (layout.slot<0) return fail("equipment KeyDown replaced and no Options Back key slot found");
+            Trace("MCM input recovered from verified Options handler");
+        }
     }
     const int slot = layout.slot;
     const auto handler = reinterpret_cast<uintptr_t*>(table)[slot];
     if (handler != reinterpret_cast<uintptr_t*>(layout.options)[slot] ||
-        !InSection(handler, 512, ".text")) return {};
+        !InSection(handler, 512, ".text")) return fail("Options handler differs from reference or is outside game text");
 
-    // Validate FKeyEvent.Key, the comparison with the mapped Back FName,
-    // and the repeat test together. The compiler changes register allocation.
-    uintptr_t back = 0;
-    for (unsigned i = 0; i + 37 <= 512; ++i) {
-        const auto p = handler + i;
-        if (*reinterpret_cast<const uint8_t*>(p) != 0x49 ||
-            !ue::pattern_at(p, "49 8B 79 28 49 8B 41 18 48 8D 4F 08 48 85 FF 74 02 FF 01 "
-                               "48 3B 05 ?? ?? ?? ?? 75 09 ?? ?? 01 45 38 ?? 0A 74 03")) continue;
-        int32_t displacement;
-        std::memcpy(&displacement, reinterpret_cast<const void*>(p + 22), 4);
-        if (back) return {};
-        back = p + 26 + displacement;
-    }
-    if (!InSection(back, 8, ".data")) return {};
+    const auto back = BackKey(handler);
+    if (!back) return fail("Back key comparison missing, ambiguous, or outside game data");
     if (discover) {
         std::lock_guard<std::mutex> lock(layoutLock);
         verified = layout;

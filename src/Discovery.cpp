@@ -1,7 +1,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include "Settings.h"
-#include "rebirth_addr.h"
+#include "MenuDiscovery.h"
 
 #include <cstring>
 
@@ -77,7 +77,11 @@ struct Sections {
 }
 
 const char* Discover(Group group, Sites& sites) {
-    const auto cls = rebirth_addr::class_sites(group.owner);
+    return MenuDiscovery{}.Discover(group, sites);
+}
+
+const char* MenuDiscovery::Discover(Group group, Sites& sites) {
+    const auto cls = Lookup(group.owner);
     if (!cls) return cls.detail;
     if (!cls.class_global || !cls.natives_table || !cls.link_info)
         return "class metadata incomplete";

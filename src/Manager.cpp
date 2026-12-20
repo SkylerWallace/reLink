@@ -373,6 +373,14 @@ void MountStartupArchives(const MountSource& mount) noexcept {
     }
 }
 
+#ifdef RF_DLL_ONLY
+// Offer pre-mount preparation independently of graphics mods. The host still approves each pack.
+static bool useParallelOutfitCache{};
+extern "C" __declspec(dllexport) int RF_UseParallelOutfitCache() noexcept {
+    return useParallelOutfitCache;
+}
+#endif
+
 void StartPhase(uint32_t phase) noexcept {
     if (phase == RF_RUNTIME) return;
     auto& mods = StartupMods();
@@ -382,6 +390,7 @@ void StartPhase(uint32_t phase) noexcept {
             startup::Begin();
 #ifdef RF_DLL_ONLY
             if (phase == RF_PRE_MOUNT) {
+                useParallelOutfitCache = !startup::Safe();
                 if (shader_compatibility::Installed(GameBin()))
                     Trace("Compatibility warning: %ls", shader_compatibility::advice);
                 compiler::Start(startup::Safe());

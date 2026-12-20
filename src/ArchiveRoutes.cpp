@@ -159,7 +159,13 @@ bool Install() {
     static bool installed{};
     if (installed) return true;
     auto routes = ResolveRoutes();
+    Trace("Archive discovery plugin=%s (%s) loader=%s (%s) loose=%s (%s)",
+        rebirth_addr::status_name(routes.plugin.status),routes.plugin.detail,
+        rebirth_addr::status_name(routes.loader.status),routes.loader.detail,
+        rebirth_addr::status_name(routes.loose.status),routes.loose.detail);
     if (!routes) { Trace("Archive routes unavailable: native layout did not verify"); return false; }
+    if (!rebirth_addr::pattern_at(routes.loader.address,loaderShape))
+        Trace("Archive loader has an existing hook; calling through it");
     auto page=AllocateRelay();
     if (!page) return false;
     CallSite plugin{routes.plugin.address,6}, loose{routes.loose.address,5};
@@ -174,7 +180,7 @@ bool Install() {
                 if (loose.site+5+offset == routes.loader.address &&
                     rebirth_addr::pattern_at(plugin.site,pluginShape) &&
                     rebirth_addr::pattern_at(loose.site,looseShape) &&
-                    rebirth_addr::pattern_at(routes.loader.address,loaderShape)) {
+                    VerifiedLoader(routes.loader.address)) {
                     looseMount = reinterpret_cast<Loose>(routes.loader.address);
                     plugin.Publish();
                     loose.Publish();
@@ -186,7 +192,7 @@ bool Install() {
             plugin.Close();
         }
     }
-    if (!installed) VirtualFree(page,0,MEM_RELEASE);
+    if (!installed) { Trace("Archive route installation failed: relay, protection, or call-site verification"); VirtualFree(page,0,MEM_RELEASE); }
     return installed;
 }
 }

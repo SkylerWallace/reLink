@@ -1,11 +1,13 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include "Settings.h"
+#include "MenuDiscovery.h"
 #include "Menu.h"
 #include "Controls.h"
 #include "Management.h"
 #ifdef REFRAMEWORK_MCM
 #include "NativeUI.h"
+#include "MenuKeys.h"
 #include "Widgets.h"
 #include "Blueprints.h"
 #include "ArchiveBindings.h"
@@ -273,6 +275,7 @@ void Start() {
     Trace("reFramework native MCM prototype pid=%lu", GetCurrentProcessId());
     mcm::startup::Enable();
     ui::VerifyDispatcher();
+    mcm::PrepareKeys();
     // A linked companion installs after its native address checks.
     HMODULE self{};
     GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
@@ -292,13 +295,17 @@ void Start() {
 #else
     const bool editors = false;
 #endif
+    MenuDiscovery discovery;
+#ifdef REFRAMEWORK_MCM
+    discovery.Prepare();
+#endif
     const char* failures[std::size(groups)]{};
     for (size_t n = 0; n < std::size(groups); ++n) {
 #ifndef REFRAMEWORK_MCM
         if (groups[n].begin >= titleSetup) continue;
 #endif
         if (groups[n].begin == editorBegin && !editors) continue;
-        failures[n] = Discover(groups[n], sites);
+        failures[n] = discovery.Discover(groups[n], sites);
     }
     for (size_t n = 0; n < std::size(groups); ++n) {
         const auto& group = groups[n];

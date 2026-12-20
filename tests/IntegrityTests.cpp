@@ -112,6 +112,8 @@ void Complete(void*,const RF_Request*,void*,int outcome,const wchar_t* path) {
 uintptr_t Load(void*,const wchar_t*) { ++loads; return 1; }
 }
 
+extern "C" int RF_CanPrepareRetroFITS(const wchar_t*) noexcept;
+
 int main() {
     const auto bin=GameBin();
     const auto source=bin/"renamed.pak";
@@ -140,6 +142,11 @@ int main() {
     // A failed claim cannot poison the next archive with this container ID.
     const auto valid=bin/"valid.pak";
     Fixture{}.Save(valid);
+    assert(!RF_CanPrepareRetroFITS(nullptr));
+    assert(!RF_CanPrepareRetroFITS(L"relative.pak"));
+    assert(!RF_CanPrepareRetroFITS(source.c_str()));
+    assert(RF_CanPrepareRetroFITS(valid.c_str()));
+    assert(!loads && !prepares && archives::BlockedArchives().size()==1);
     request.source=valid.c_str();
     request.originalName=L"valid.pak";
     // A missing replacement sibling must still be rejected when the source is valid.

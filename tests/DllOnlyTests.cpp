@@ -13,6 +13,7 @@
 
 namespace settings { void Trace(const char*, ...) {} }
 using namespace settings::mcm;
+extern "C" int RF_UseParallelOutfitCache() noexcept;
 
 static void CheckShaderCompatibility(const fs::path& bin) {
     using namespace shader_compatibility;
@@ -155,7 +156,9 @@ int main() {
     assert(disabled.size()==2 && !disabled[0].fields[0].saved && !disabled[1].fields[0].saved);
     book = ReadLibraries(bin);
     assert(StageProfile(book,L"Default",error));
+    assert(!RF_UseParallelOutfitCache());
     StartPhase(RF_PRE_MOUNT);
+    assert(RF_UseParallelOutfitCache()); // No graphics mods in this fixture.
     assert(ReadProfiles(bin).current == L"Default" && !ReadLibraries(bin).Pending());
     std::vector<fs::path> seen;
     unsigned rank = 0;

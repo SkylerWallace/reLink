@@ -127,6 +127,9 @@ struct ClassSites {
     explicit operator bool() const { return status == Status::Ok; }
 };
 ClassSites class_sites(const char* class_name);
+// Resolve multiple classes in one pass per scan stage. Results follow the input
+// order, including missing or ambiguous classes. No candidates survive the call.
+void class_sites_batch(const char* const* names, size_t count, ClassSites* out);
 
 struct NativeSite {
     Status status = Status::NotFound;

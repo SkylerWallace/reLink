@@ -786,11 +786,16 @@ void AfterStock(const Event& e) {
     // The game has set both counts and made its first selection. Do not
     // extend a list from one of the many earlier setup callbacks.
     Screen next{e.owner, e.categories, Heading(e.owner), {e.left}};
-    if (verifiedMenu != e.owner || !ui::Ready() ||
-        !ui::IsA(e.owner, "EndMainOptionsMenu") ||
-        ui::Find(ui::Find(e.owner, "LeftMenu"), "LeftMenu_ScrollBox") != e.categories ||
-        !ui::ReadText(next.heading, next.original, 256) || !BindKeys(e.owner)) {
-        Trace("MCM unavailable: unverified menu, row, title, or input");
+    const char* failure = nullptr;
+    if (verifiedMenu != e.owner) failure = "category cell";
+    else if (!ui::Ready()) failure = "reflected widget methods";
+    else if (!ui::IsA(e.owner, "EndMainOptionsMenu")) failure = "menu class";
+    else if (ui::Find(ui::Find(e.owner, "LeftMenu"), "LeftMenu_ScrollBox") != e.categories)
+        failure = "category scroll box";
+    else if (!ui::ReadText(next.heading, next.original, 256)) failure = "heading text";
+    else if (!BindKeys(e.owner)) failure = "Options input";
+    if (failure) {
+        Trace("MCM unavailable: %s",failure);
         return;
     }
     editor = {};

@@ -80,6 +80,26 @@ Restore 2.2.1 with the same profile, check for cache hits and zero conversion
 time, and verify the title menu, retroFITS settings, and clean exit. Record
 failures separately from results with the fixed 3.0.0 development build.
 
+### Menu discovery and outfit preparation
+
+Run ObserverTests and InspectBuild on a private Steam 1.005 image. Check
+one batch per player menu pass with each distinct owner included once.
+Compare all event bindings and failures with individual lookups, including
+the editor and repeated owners. Compare the log interval
+from archive route installation to the first Options registration. Confirm
+title Options → Mods → retroFITS opens and Back restores the previous page.
+
+With the same large collection, compare a fresh outfit cache and an
+unchanged repeat. Use the graphics pair above, an updated Shader Injector
+with the same wrapper, and a control without Shader Injector. Only the
+known pair should warn. The parallel pass must also work without that
+pair. Check the worker count under restricted CPU affinity, the final
+archive hashes, the mount outcomes, and the registered outfit count.
+Verify zero retries on a normal build and no second pass on an unchanged
+inventory. Report time to outfit registration separately from title
+readiness. Keep the profile, safe-mode, and archive integrity checks
+active during testing.
+
 ### Shader Injector baseline
 
 For startup and menu changes, compare the same isolated Steam 1.005
@@ -98,6 +118,13 @@ Options → Mods, and return to stock Options. Confirm the earlier hook
 receives calls. If early dispatcher verification fails, check the title and Options
 retry diagnostics. Only validated results can enable UI dispatch.
 An unresolved dispatcher must leave the stock menu usable.
+InspectBuild also simulates an equipment KeyDown vtable replacement and a
+detour at the archive loader entry on a private Steam image. Confirm the
+Options slot can be recovered from the verified ProcessEvent relationship,
+and the archive call still resolves to its original game entry. In-game,
+check the Options menu from the title and System, and confirm the archive
+adapter and retroFITS activate. If a check fails, preserve the new per-site
+archive and per-stage input diagnostics from the same game session.
 
 ### Repeat scans and loose header exceptions
 

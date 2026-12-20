@@ -12,6 +12,21 @@ inline constexpr auto loaderShape =
     "B8 10 02 00 00 E8 ?? ?? ?? ?? 48 2B E0 C5 F8 29 B4 24 00 02 00 00 "
     "48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 F8 00 00 00 44 8A B5 70 01 00 00";
 
+// Match the intact function body independently of a detoured entry.
+inline constexpr auto loaderBody =
+    "B8 10 02 00 00 E8 ?? ?? ?? ?? 48 2B E0 C5 F8 29 B4 24 00 02 00 00 "
+    "48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 F8 00 00 00 44 8A B5 70 01 00 00";
+
+inline bool VerifiedLoader(uintptr_t entry) {
+    using rebirth_addr::pattern_at;
+    if (pattern_at(entry,loaderShape)) return true;
+    const bool jump = pattern_at(entry,"E9 ?? ?? ?? ??") ||
+        pattern_at(entry,"EB ??") || pattern_at(entry,"FF 25 ?? ?? ?? ??") ||
+        pattern_at(entry,"48 B8 ?? ?? ?? ?? ?? ?? ?? ?? FF E0") ||
+        pattern_at(entry,"49 BB ?? ?? ?? ?? ?? ?? ?? ?? 41 FF E3");
+    return jump && pattern_at(entry+24,loaderBody);
+}
+
 struct Routes {
     rebirth_addr::Result plugin, loader, loose;
     explicit operator bool() const { return plugin && loader && loose; }
@@ -22,6 +37,12 @@ inline Routes ResolveRoutes() {
     rebirth_addr::Result hits[2]{};
     rebirth_addr::scan_batch(patterns, hits, 2);
     Routes routes{hits[0], hits[1], {}};
+    if (!routes.loader) {
+        auto entry = rebirth_addr::run_rule(
+            "PB8 10 02 00 00 E8 ?? ?? ?? ?? 48 2B E0 C5 F8 29 B4 24 00 02 00 00 "
+            "48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 F8 00 00 00 44 8A B5 70 01 00 00|F");
+        if (entry && VerifiedLoader(entry.address)) routes.loader = entry;
+    }
     const char* call = looseShape;
     if (routes.loader) rebirth_addr::scan_batch(&call, &routes.loose, 1, &routes.loader.address);
     return routes;

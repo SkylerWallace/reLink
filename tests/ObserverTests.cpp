@@ -3,6 +3,8 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include "Settings.h"
+#include "MenuDiscovery.h"
+#include <set>
 #include <cassert>
 #include <cstdio>
 #include <filesystem>
@@ -12,7 +14,7 @@ namespace settings {
 void Start();
 void Stop();
 static unsigned attempts{};
-const char* Discover(Group, Sites&) {
+const char* MenuDiscovery::Discover(Group, Sites&) {
     ++attempts;
     return "fixture: no native table";
 }
@@ -22,7 +24,55 @@ bool Register(Group, const Sites&, const Callbacks&) {
 }
 }
 
+static void CheckMenuDiscovery() {
+    using namespace settings;
+    std::set<std::string> owners;
+    unsigned lookups = 0;
+    auto resolve = [&](const char* name) {
+        ++lookups;
+        rebirth_addr::ClassSites cls{};
+        cls.class_global = lookups;
+        cls.detail = name;
+        return cls;
+    };
+    MenuDiscovery pass;
+    for (const auto& group : groups) {
+        owners.insert(group.owner);
+        const auto first = pass.Lookup(group.owner, resolve);
+        const std::string copy(group.owner);
+        const auto again = pass.Lookup(copy.c_str(), resolve);
+        assert(first.class_global == again.class_global);
+        assert(first.detail == again.detail);
+    }
+    assert(lookups == owners.size() && lookups < std::size(groups));
+    MenuDiscovery next;
+    next.Lookup(groups[0].owner, resolve);
+    assert(lookups == owners.size() + 1);
+
+    MenuDiscovery batch;
+    unsigned calls = 0;
+    auto prepare = [&](const char* const* names, size_t count, rebirth_addr::ClassSites* out) {
+        ++calls;
+        assert(count == owners.size());
+        std::set<std::string> seen;
+        for (size_t i = 0; i < count; ++i) {
+            assert(seen.insert(names[i]).second);
+            out[i].detail = names[i]; // A failed lookup must also be cached.
+        }
+        assert(seen == owners);
+    };
+    batch.Prepare(prepare);
+    batch.Prepare(prepare);
+    assert(calls == 1);
+    for (const auto& group : groups) {
+        const auto result = batch.Lookup(group.owner, resolve);
+        assert(!result && std::string_view(result.detail) == group.owner);
+    }
+    assert(lookups == owners.size() + 1);
+}
+
 int main() {
+    CheckMenuDiscovery();
     namespace fs=std::filesystem;
     const auto missing=fs::current_path()/L"missing-temp-for-observer";
     assert(!fs::exists(missing));

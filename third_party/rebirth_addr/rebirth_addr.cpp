@@ -1310,19 +1310,23 @@ uint32_t vtable_store(uint32_t fn) {
 
 }  // namespace
 
-ClassSites class_sites(const char* class_name) {
+namespace {
+std::string class_rule(const char* name) {
+    if (!name || !*name || std::strchr(name, '|')) return {};
+    // GetPrivateStaticClass passes the class's UTF-16 name as its second argument (lea rdx).
+    return std::string("W") + name + "|R|-3|?48 8D 15|F";
+}
+
+ClassSites class_sites_impl(const std::string& base, Prog* prepared) {
     ClassSites cs;
-    if (!class_name || !*class_name || std::strchr(class_name, '|')) {
+    if (base.empty()) {
         cs.status = Status::BadPattern;
         cs.detail = "no class name";
         return cs;
     }
-    mod();
-    // GetPrivateStaticClass passes the class's UTF-16 name as its second argument (lea rdx).
     // Another function can pass the same name; StaticClass is the one that starts by reading its
     // class global (mov rax, [rip+G]) and passes &G on (lea r8).
-    const std::string base = std::string("W") + class_name + "|R|-3|?48 8D 15|F";
-    std::vector<uint32_t> roots = all_candidates(base);
+    auto roots = prepared ? std::move(prepared[0].c) : all_candidates(base);
     std::sort(roots.begin(), roots.end());
     roots.erase(std::unique(roots.begin(), roots.end()), roots.end());
     uint32_t sc = 0, sc_load = 0, sc_global = 0;
@@ -1456,7 +1460,8 @@ ClassSites class_sites(const char* class_name) {
         int count = params_at(fns, found_cp, found_li, found_n);
         if (!count) {
             fns.clear();
-            for (uint32_t pos : all_candidates(base + "|R")) {
+            auto refs = prepared ? std::move(prepared[1].c) : all_candidates(base + "|R");
+            for (uint32_t pos : refs) {
                 uint32_t to = 0;
                 if (!rel_target(pos, 0, to) || to != sc) continue;  // not another function passing the name
                 const uint32_t insn = pos - 1;
@@ -1488,6 +1493,37 @@ ClassSites class_sites(const char* class_name) {
     cs.status = Status::Ok;
     cs.detail = "found by its registered name";
     return cs;
+}
+
+}  // namespace
+
+ClassSites class_sites(const char* class_name) {
+    mod();
+    return class_sites_impl(class_rule(class_name), nullptr);
+}
+
+void class_sites_batch(const char* const* names, size_t count, ClassSites* out) {
+    if (!count) return;
+    mod();
+    // Keep every candidate for the same shape and uniqueness checks as class_sites.
+    // Prepare the fallback references together so short tables need no extra scan.
+    std::vector<std::string> rules(count);
+    std::vector<Prog> queries(count * 2);
+    for (size_t i = 0; i < count; ++i) {
+        auto& rule = rules[i];
+        rule = class_rule(names[i]);
+        auto& roots = queries[2 * i];
+        auto& refs = queries[2 * i + 1];
+        if (!parse_rule(rule.c_str(), roots) || !parse_rule((rule + "|R").c_str(), refs)) {
+            finish(roots, Status::BadPattern, "invalid class rule");
+            finish(refs, Status::BadPattern, "invalid class rule");
+        }
+    }
+    AcquireSRWLockExclusive(&g_lock);
+    execute(queries, g_cache.addr, g_cache.status, false);
+    ReleaseSRWLockExclusive(&g_lock);
+    for (size_t i = 0; i < count; ++i)
+        out[i] = class_sites_impl(rules[i], &queries[2 * i]);
 }
 
 NativeSite native(const ClassSites& cs, const char* function_name) {

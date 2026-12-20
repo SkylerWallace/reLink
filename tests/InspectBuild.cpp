@@ -2,14 +2,25 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <cstdio>
+#include <cstdarg>
 #include <cstring>
 #include <stdexcept>
 #include "rebirth_addr.h"
 #include "Settings.h"
+#include "MenuDiscovery.h"
 #include "Dispatcher.h"
 #include "MenuKeys.h"
 #include "ArchiveBindings.h"
 
+namespace settings {
+void Trace(const char* format, ...) {
+    va_list args;
+    va_start(args,format);
+    std::vprintf(format,args);
+    va_end(args);
+    std::puts("");
+}
+}
 namespace {
 struct Image {
     HANDLE file = INVALID_HANDLE_VALUE;
@@ -87,16 +98,49 @@ int wmain(int argc, wchar_t** argv) {
                     routes.loader.detail, routes.loose.detail);
         if (!routes) std::puts("Archive interception unavailable, keep native loading");
         settings::Sites sites{};
+        settings::Sites batched{};
+        settings::MenuDiscovery pass;
+        pass.Prepare();
         for (const auto& group : settings::groups) {
             const auto error = settings::Discover(group, sites);
+            const auto batchError = pass.Discover(group, batched);
+            if (!!error != !!batchError || (error && std::strcmp(error, batchError)))
+                throw std::runtime_error("batched discovery status changed");
+            for (size_t i = group.begin; i < group.end; ++i) {
+                if (sites[i].registration != batched[i].registration ||
+                    sites[i].original != batched[i].original ||
+                    sites[i].functionCache != batched[i].functionCache)
+                    throw std::runtime_error("batched menu binding changed");
+            }
             std::printf("%s: %s\n", group.owner, error ? error : "verified");
             if (error && !group.begin) return 1;
         }
+        const char* mixed[] = {nullptr, "EndStartMenu", "MissingMenuForTest", "bad|name", "EndStartMenu"};
+        rebirth_addr::ClassSites results[std::size(mixed)]{};
+        rebirth_addr::class_sites_batch(mixed, std::size(mixed), results);
+        if (results[0].status != rebirth_addr::Status::BadPattern || !results[1] ||
+            results[2] || results[3].status != rebirth_addr::Status::BadPattern ||
+            results[1].class_global != results[4].class_global)
+            throw std::runtime_error("one class affected another batch result");
         for (auto name : {"ue.FNamePool", "ue.GUObjectArray"}) {
             if (!rebirth_addr::resolve(name)) throw std::runtime_error(name);
             std::printf("%s verified\n", name);
         }
         const auto table = rebirth_addr::class_sites("EndNewOptionsMenu").vtable;
+        const auto equipment = rebirth_addr::class_sites("EndEquipWindow").vtable;
+        const auto key = rebirth_addr::resolve("game.ui.EquipWindow.KeyDown");
+        if (!equipment || !key) throw std::runtime_error("Equipment KeyDown missing");
+        auto* entries = reinterpret_cast<uintptr_t*>(equipment);
+        int keySlot=-1;
+        for (int i=0;i<160;++i) if (entries[i]==key.address) {
+            if (keySlot>=0) throw std::runtime_error("Equipment KeyDown ambiguous");
+            keySlot=i;
+        }
+        if (keySlot<0) throw std::runtime_error("Equipment KeyDown slot missing");
+        entries[keySlot]=0; // Simulate a vtable hook installed before reLink.
+        if (!settings::mcm::PrepareKeys()) throw std::runtime_error("Could not recover Options from earlier equipment hook");
+        entries[keySlot]=key.address;
+
         if (!settings::mcm::PrepareKeys()) throw std::runtime_error("Options key preparation");
         if (settings::mcm::FindKeys(0)) throw std::runtime_error("Missing Options table accepted");
         const auto keys = settings::mcm::FindKeys(table);
@@ -119,6 +163,18 @@ int wmain(int argc, wchar_t** argv) {
         std::puts("Options key routing verified before and after equipment registration");
         // The image is private, writable data. Simulate an earlier mod's
         // jump before a fresh resolution, without executing any image bytes.
+        if (routes) {
+            auto* loader = reinterpret_cast<unsigned char*>(routes.loader.address);
+            unsigned char saved[5];
+            std::memcpy(saved,loader,sizeof saved);
+            const unsigned char jump[] = {0xe9,0,0,0,0};
+            std::memcpy(loader,jump,sizeof jump);
+            auto hooked = settings::archives::ResolveRoutes();
+            if (!hooked || hooked.loader.address!=routes.loader.address ||
+                hooked.loose.address!=routes.loose.address)
+                throw std::runtime_error("Existing archive loader hook not resolved");
+            std::memcpy(loader,saved,sizeof saved);
+        }
         const auto event = rebirth_addr::resolve("ue.UObject.ProcessEvent");
         if (!event) throw std::runtime_error("Missing stock ProcessEvent");
         auto* entry = reinterpret_cast<unsigned char*>(event.address);

@@ -3,6 +3,7 @@
 #include <windows.h>
 #include "ArchiveService.h"
 #include "ArchiveIntegrity.h"
+#include "AutoArchives.h"
 #include "../sdk/ArchiveCore.hpp"
 #include "Management.h"
 #include "Startup.h"
@@ -297,4 +298,20 @@ extern "C" const RF_Archives* RF_GetArchives(uint32_t abi) {
         [] { auto& s = State(); std::lock_guard lock(s.mutex); return s.phase; },
         [] { auto& s = State(); std::lock_guard lock(s.mutex); return s.selected.version; }};
     return abi == RF_ARCHIVES_V1 ? &port : nullptr;
+}
+
+// Private, optional query for the matched retroFITS DLL. Cache work has no
+// mount rights. Route still arbitrates ownership and checks the selected file.
+#pragma comment(linker, "/export:RF_CanPrepareRetroFITS")
+extern "C" int RF_CanPrepareRetroFITS(const wchar_t* file) noexcept {
+    using namespace settings;
+    try {
+        if (!file || !*file || RF_GetArchives(RF_ARCHIVES_V1)->phase() != RF_PRE_MOUNT ||
+            mcm::startup::Safe()) return 0;
+        const std::filesystem::path path(file);
+        unsigned priority{};
+        return path.is_absolute() && !_wcsicmp(path.extension().c_str(), L".pak") &&
+               mcm::AllowArchive(path, priority) &&
+               archives::CheckArchive(file, true).verdict != archives::Verdict::Block;
+    } catch (...) { return 0; }
 }

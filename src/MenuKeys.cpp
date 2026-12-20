@@ -332,20 +332,29 @@ void ListenForMouse(uintptr_t menu, bool slider) {
 
 bool BindKeys(uintptr_t menu) {
     const auto table = *reinterpret_cast<uintptr_t*>(menu);
-    if (listener.stock)
-        return listener.keys.slot && *listener.keys.slot == reinterpret_cast<void*>(&OnKey) &&
-               listener.table == table;
+    if (listener.stock) {
+        const bool same = listener.keys.slot && *listener.keys.slot == reinterpret_cast<void*>(&OnKey) &&
+                          listener.table == table;
+        if (!same) Trace("MCM input unavailable: previously installed Options slot changed");
+        return same;
+    }
     const auto keys = FindKeys(table);
     if (!keys) return false;
     DWORD old, ignored;
-    if (!VirtualProtect(keys.slot, sizeof(void*), PAGE_READWRITE, &old)) return false;
+    if (!VirtualProtect(keys.slot, sizeof(void*), PAGE_READWRITE, &old)) {
+        Trace("MCM input unavailable: Options slot protection change failed error=%lu",GetLastError());
+        return false;
+    }
     const auto expected = keys.original;
     listener = {keys, reinterpret_cast<KeyDown>(expected), table};
     const auto before = InterlockedCompareExchangePointer(keys.slot,
         reinterpret_cast<void*>(&OnKey), expected);
     if (!VirtualProtect(keys.slot, sizeof(void*), old, &ignored))
         Trace("MCM warning: could not restore key table protection");
-    if (before != expected) listener = {};
+    if (before != expected) {
+        Trace("MCM input unavailable: Options slot changed during installation");
+        listener = {};
+    }
     return before == expected;
 }
 }

@@ -105,7 +105,7 @@ for shared preferences such as part visibility, favorites, and sorting.
 
 If startup crashes with Shader Injector and Async Shader Compile, update
 Shader Injector to 3.0.0 or later when available. For older versions, try
-[building the outfit cache with Shader Injector disabled](Installation.md#shader-injector-and-async-shader-compile)
+[building the outfit cache with Shader Injector disabled](https://github.com/SkylerWallace/reLink/blob/main/docs/Installation.md#shader-injector-and-async-shader-compile)
 before enabling it again.
 
 In managed mode reLink handles mount order. retroFITS checks models, creates

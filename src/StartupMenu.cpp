@@ -84,7 +84,9 @@ void Options(Obj owner) {
         labels[1] = labels[2];
         labels[2] = labels[3];
     }
-    const auto text = available
+    const auto text = PreviousGraphicsLoop()
+        ? L"Startup Recovery\nGraphics hook conflict. Managed mods are paused.\nUpdate Shader Injector before retrying."
+        : available
         ? L"Startup Recovery\nThe last startup was interrupted.\nManaged mods are paused."
         : L"Startup Recovery\nThe last startup was interrupted.\nManaged mods are paused. No checkpoint is available.";
     const bool shown = ui::Message(owner, text, labels, available ? 4 : 3, Select);

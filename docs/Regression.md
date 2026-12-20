@@ -62,6 +62,24 @@ to Options. This check covers the title menu with the loaders together.
   change, cancel the restart, reopen Options, and confirm that the change
   remains pending. Restore the working client and verify a clean launch.
 
+### Shader Injector and Async Shader Compile
+
+In an isolated Steam 1.005 install, check the original Shader Injector
+2.2.1 and Async Shader Compile 0.7.0 pair. Confirm the startup log and
+Options → Mods → Compatibility both advise updating Shader Injector.
+The warning is informational. reLink must leave both graphics modules
+untouched. Check that the row is absent with either file missing, an
+unrelated proxy, or an updated injector. Check the repeating DSOUND and
+D3D12 stack overflow separately in recovery and the support report.
+Keep the original files and test saves isolated from the live install.
+
+Repeat the [outfit cache workaround](Installation.md#shader-injector-and-async-shader-compile)
+with an empty test cache and Async Shader Compile enabled throughout.
+Verify that retroFITS prepares the packs with Shader Injector disabled.
+Restore 2.2.1 with the same profile, check for cache hits and zero conversion
+time, and verify the title menu, retroFITS settings, and clean exit. Record
+failures separately from results with the fixed 3.0.0 development build.
+
 ### Shader Injector baseline
 
 For startup and menu changes, compare the same isolated Steam 1.005

@@ -53,6 +53,16 @@ Each mod still has its own game version and dependency requirements. Some entrie
 
 [b]retroFITS[/b] is a separate download. Install its managed package in [b]End\Mods\retroFITS[/b] on Steam 1.004 or 1.005.
 
+[b]Shader Injector[/b] • Version 2.2.1 can crash at startup with Async Shader Compile 0.7.0. Shader Injector 3.0.0 is expected to fix this. Update to 3.0.0 or later when available.
+
+[b]Temporary workaround for retroFITS users on older versions[/b]
+1. Close the game and disable only Shader Injector. Keep Async Shader Compile, reLink, retroFITS, and your outfits enabled.
+2. Launch with your usual profile. If Startup Recovery appears, choose [b]Retry Loadout[/b] and confirm the restart with Shader Injector still disabled.
+3. Wait for outfit preparation to finish and the title menu with [b]Options[/b] to appear. Quit normally.
+4. Re-enable Shader Injector and launch again with the same profile and cache.
+
+This may help by shortening startup. If you add or update outfit packs or clear the cache, you may need to repeat these steps. If crashes continue, leave Shader Injector disabled until you can update.
+
 If startup is interrupted, the next launch may enter [b]Safe Mode[/b]. Use [b]Open Diagnostics[/b] in Startup Recovery to read the report in your default text editor. If a healthy checkpoint is available, [b]Restore Last Known Good[/b] creates a separate recovered profile and keeps your original choices. An interrupted launch alone does not identify the cause. Check the report before sharing it and include your game version, storefront, and steps to reproduce.
 
 [size=5][color=#69E6FF][b]For mod authors[/b][/color][/size]

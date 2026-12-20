@@ -8,6 +8,10 @@ or **System → Options → Mods** in game.
 **Hold Pause in free roam** (Menu / Start on controller, Esc on keyboard)
 to open [live mod settings](docs/Management.md#live-mod-settings). Tap Pause for the normal menu.
 
+**Startup crashes with Shader Injector and Async Shader Compile?** Shader
+Injector 3.0.0 is expected to fix this issue. If you use retroFITS with an
+older version, try [building the outfit cache with Shader Injector disabled](docs/Installation.md#shader-injector-and-async-shader-compile).
+
 **Reporting a bug?** Open **Mods → reLink Settings → Create Bug Report**.
 Add the chapter, location, and steps, then review the text file before sharing it.
 

@@ -121,6 +121,29 @@ separately. Before removing retroFITS, disable any legacy packs that rely
 on its conversion. Check original mods in End/Mods and any other loaders
 separately. Removing reLink does not disable those.
 
+## Shader Injector and Async Shader Compile
+
+Shader Injector 2.2.1 can crash at startup with Async Shader Compile 0.7.0.
+Check **Options → Mods → Compatibility** for the warning. Shader Injector
+3.0.0 is expected to fix this conflict. Update to 3.0.0 or later when available.
+
+If you use **retroFITS** with an older version of Shader Injector, you can
+try building the outfit cache first. This can shorten the next startup.
+
+1. Close the game and disable **only Shader Injector**. Leave Async Shader
+   Compile, reLink, retroFITS, and your outfit packs enabled.
+2. Launch the game with your usual mod profile. If **Startup Recovery**
+   appears, select **Retry Loadout** and confirm the restart while Shader
+   Injector stays disabled. Safe Mode skips the mods that build the cache.
+3. Wait for outfit preparation to finish and the title menu with **Options**
+   to appear. Quit the game normally.
+4. Re-enable Shader Injector and launch again with the same profile.
+   Keep the outfit cache intact.
+
+This workaround depends on startup timing. If you add or update outfits
+or clear the cache, you may need to repeat it. If crashes continue or you
+don't use retroFITS, leave Shader Injector disabled until you can update.
+
 ## Startup recovery
 
 If the game is still on **Press Any Button to Continue**, bring its

@@ -5,6 +5,11 @@ Options to refresh. The page appears when there is content to inspect. The numbe
 **Compatibility** counts issue rows at the last scan. One mod can cause
 several issues. Shared packages alone do not count as failures.
 
+**Shader Injector 2.2.1 and Async Shader Compile 0.7.0** can crash together
+at startup. Shader Injector 3.0.0 is expected to fix this conflict. If you
+use retroFITS with an older injector, try the [temporary outfit cache workaround](Installation.md#shader-injector-and-async-shader-compile).
+reLink reports the conflict and leaves both graphics DLLs unchanged.
+
 **Failed** means a mod could not start in this session. Highlight it for
 the reason. Check its files and requirements before trying again. If a
 dependency failed, fix that mod first. The saved switch stays on. A failed

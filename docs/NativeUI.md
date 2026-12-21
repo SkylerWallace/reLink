@@ -131,3 +131,22 @@ without FITS. The client supplies its labels, comparisons, shortcuts,
 outfit picker content, booth portraits, and variant actions.
 Older clients without the pairing handshake keep exclusive equipment
 ownership. Plugins must check availability before registering a row.
+
+## Sharing input hooks
+
+Use `hooks::Install` in `src/HookChain.h` for a process-lifetime pointer slot
+with an independently established signature and a single installer. Identify
+the slot before reading its callback. Pass the same observed value to the
+installer. It publishes the next callback before swapping the pointer and
+holds a Windows loader reference to an earlier DLL on success. The earlier
+handler must remain callable and must forward directly to its saved target.
+Re-reading the shared slot from a handler can cause recursion.
+
+Options verifies its class table and recovers the original Back comparison
+from game code. Field input recognizes a replaced XInputGetState by its
+import name or by matching its ordinal to the loaded provider export by name.
+A missing name table requires the original callback.
+Forward each unconsumed call once. Decline self-hooks, private trampolines,
+writable code, and changes during installation. A later owner must preserve
+the chain too. Keep grouped native registration, instruction patches, and
+unloadable callbacks on their own installation paths.

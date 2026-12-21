@@ -80,7 +80,7 @@ struct Image {
 }
 
 int wmain(int argc, wchar_t** argv) {
-    if (argc != 2) return 2;
+    if (argc != 2 && argc != 3) return 2;
     try {
         Image image;
         image.open(argv[1]);
@@ -137,15 +137,43 @@ int wmain(int argc, wchar_t** argv) {
             keySlot=i;
         }
         if (keySlot<0) throw std::runtime_error("Equipment KeyDown slot missing");
+        // Optionally map the released LocalSplitScreen DLL without running
+        // its entry point. Simulate both replacements before discovery.
+        uintptr_t coop{}, stockBack{};
+        auto& option = reinterpret_cast<uintptr_t*>(table)[keySlot];
+        const auto original = option;
+        if (argc == 3) {
+            const auto module = LoadLibraryExW(argv[2], nullptr, DONT_RESOLVE_DLL_REFERENCES);
+            if (!module) throw std::runtime_error("Cannot map DLL fixture");
+            const auto base = reinterpret_cast<uintptr_t>(module);
+            const auto dos = reinterpret_cast<IMAGE_DOS_HEADER*>(base);
+            const auto nt = reinterpret_cast<IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);
+            coop = base + nt->OptionalHeader.AddressOfEntryPoint;
+            option = coop;
+        }
         entries[keySlot]=0; // Simulate a vtable hook installed before reLink.
         if (!settings::mcm::PrepareKeys()) throw std::runtime_error("Could not recover Options from earlier equipment hook");
+        if (coop) {
+            const auto chained = settings::mcm::FindKeys(table);
+            if (!chained || !chained.external || chained.original != reinterpret_cast<void*>(coop))
+                throw std::runtime_error("External DLL callback lost");
+            stockBack = chained.back;
+            option = original;
+        }
         entries[keySlot]=key.address;
 
         if (!settings::mcm::PrepareKeys()) throw std::runtime_error("Options key preparation");
         if (settings::mcm::FindKeys(0)) throw std::runtime_error("Missing Options table accepted");
         const auto keys = settings::mcm::FindKeys(table);
-        if (!keys) throw std::runtime_error("Options key routing");
+        if (!keys || keys.external) throw std::runtime_error("Options key routing");
 
+        if (coop) {
+            if (keys.back != stockBack) throw std::runtime_error("External DLL Back mismatch");
+            option = reinterpret_cast<uintptr_t>(&wmain);
+            if (settings::mcm::FindKeys(table)) throw std::runtime_error("Inspector callback accepted");
+            option = original;
+            std::puts("External DLL callback and stock Back binding verified");
+        }
         // Simulate equipment registration on this private, nonexecuting
         // image. The Options handler must still be independently validated.
         const auto equip = rebirth_addr::class_sites("EndEquipWindow").vtable;

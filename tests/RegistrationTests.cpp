@@ -1,6 +1,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include "Settings.h"
+#include "HookChain.h"
 #include "Dispatcher.h"
 
 #include <cassert>
@@ -17,6 +18,38 @@ void Original(void*, void*, void*) {}
 int observations;
 void Observer(void*, void*, void*) { ++observations; }
 void OtherOwner(void*, void*, void*) { observations += 2; }
+
+using Query = DWORD (WINAPI*)();
+Query nextQuery{};
+unsigned forwarded{};
+DWORD WINAPI Forward() {
+    ++forwarded;
+    return nextQuery();
+}
+
+void CheckChain() {
+    auto original = reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "GetCurrentProcessId"));
+    auto replacement = reinterpret_cast<void*>(&Forward);
+    assert(hooks::External(original));
+    assert(!hooks::External(nullptr) && !hooks::External(replacement));
+    auto slot = static_cast<void**>(VirtualAlloc(nullptr,4096,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE));
+    assert(slot && !hooks::External(slot));
+    *slot = original;
+    DWORD old{}, error{};
+    assert(VirtualProtect(slot,4096,PAGE_READONLY,&old));
+    // A different callback won between discovery and installation.
+    auto stale = reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "GetCurrentThreadId"));
+    assert(!hooks::Install(slot,stale,&Forward,nextQuery,true,error));
+    assert(!nextQuery && !error && *slot==original);
+    assert(hooks::Install(slot,original,&Forward,nextQuery,true,error));
+    assert(!error && *slot==replacement);
+    assert(reinterpret_cast<Query>(*slot)()==GetCurrentProcessId() && forwarded==1);
+    assert(!hooks::Install(slot,replacement,&Forward,nextQuery,true,error));
+    assert(reinterpret_cast<void*>(nextQuery)==original);
+    MEMORY_BASIC_INFORMATION info{};
+    assert(VirtualQuery(slot,&info,sizeof info) && info.Protect==PAGE_READONLY);
+    assert(VirtualFree(slot,0,MEM_RELEASE));
+}
 
 void CheckGroup(bool collision, bool incomplete) {
     using Table = std::array<void*, 2>;
@@ -58,6 +91,7 @@ int main() {
     check(true);
     check(false);
     assert(address.Get()==42 && attempts==2);
+    CheckChain();
     CheckGroup(false, false);
     CheckGroup(true, false);
     CheckGroup(false, true);

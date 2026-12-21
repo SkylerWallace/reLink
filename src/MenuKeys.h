@@ -7,6 +7,7 @@ struct KeyBinding {
     void* original{};
     uintptr_t back{};
     uintptr_t handled{};
+    bool external{};
     explicit operator bool() const { return slot && original && back && handled; }
 };
 

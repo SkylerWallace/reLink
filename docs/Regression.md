@@ -126,6 +126,23 @@ check the Options menu from the title and System, and confirm the archive
 adapter and retroFITS activate. If a check fails, preserve the new per-site
 archive and per-stage input diagnostics from the same game session.
 
+For Steam 1.005 with Local Co-op 1.5.0, pass the extracted
+`ue4ss\Mods\LocalSplitScreen\dlls\main.dll` as the second argument to
+`InspectBuild.exe` after the game executable. The test maps the DLL without
+initialization and uses its entry point as a stand-in for the Options callback.
+Check that the callback survives discovery, the stock Back binding matches,
+and callbacks in the inspector itself are rejected. Repeat with a different
+DLL to verify that the result is independent of the filename. RegistrationTests
+checks forwarding, protection restoration, and a changed slot. For field
+input, test with a forwarding XInputGetState import installed first. Verify
+one poll per request, stick movement, and release after closing the menu.
+
+In a separate Steam profile, use the co-op author's UE4SS configuration
+with GuiConsoleEnabled off and the generic SplitScreenMod disabled. Open
+Co-op at the title, change and restore a setting, and press Back. Open
+Options, enter Mods, and back out. Repeat in reverse order, check the
+camera sliders, and verify player two can join in the field.
+
 ### Repeat scans and loose header exceptions
 
 Run IntegrityTests and compare two fresh launches of the same copied

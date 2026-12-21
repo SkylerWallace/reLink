@@ -2,6 +2,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include "MenuKeys.h"
+#include "HookChain.h"
 #include "GameWindow.h"
 #include "SliderPad.h"
 #include <xinput.h>
@@ -340,21 +341,16 @@ bool BindKeys(uintptr_t menu) {
     }
     const auto keys = FindKeys(table);
     if (!keys) return false;
-    DWORD old, ignored;
-    if (!VirtualProtect(keys.slot, sizeof(void*), PAGE_READWRITE, &old)) {
-        Trace("MCM input unavailable: Options slot protection change failed error=%lu",GetLastError());
-        return false;
-    }
-    const auto expected = keys.original;
-    listener = {keys, reinterpret_cast<KeyDown>(expected), table};
-    const auto before = InterlockedCompareExchangePointer(keys.slot,
-        reinterpret_cast<void*>(&OnKey), expected);
-    if (!VirtualProtect(keys.slot, sizeof(void*), old, &ignored))
-        Trace("MCM warning: could not restore key table protection");
-    if (before != expected) {
-        Trace("MCM input unavailable: Options slot changed during installation");
+    listener.keys = keys;
+    listener.table = table;
+    DWORD error{};
+    const bool installed = hooks::Install(keys.slot, keys.original, &OnKey, listener.stock,
+                                          keys.external, error);
+    if (error) Trace("MCM warning: could not restore key table protection error=%lu", error);
+    if (!installed) {
         listener = {};
-    }
-    return before == expected;
+        Trace("MCM input unavailable: could not install Options callback");
+    } else if (keys.external) Trace("MCM input chained through existing Options callback");
+    return installed;
 }
 }

@@ -10,6 +10,7 @@
 #include <cstring>
 #include "LiveSettings.h"
 #include "MenuKeys.h"
+#include "HookChain.h"
 #include "CallSite.h"
 #include "Startup.h"
 #include "Widgets.h"
@@ -36,7 +37,7 @@ std::atomic<unsigned> buttons{noSample};
 
 // PauseMenu is owned by the game. Only isolate input while browsing, then
 // wait for the closing press to clear so it cannot also trigger a field action.
-DWORD WINAPI FieldPad(DWORD index,XINPUT_STATE* state) {
+DWORD WINAPI FieldPad(DWORD index,XINPUT_STATE* state) noexcept {
     const auto result=readPad(index,state);
     if (index || !state) return result;
     thread_local WORD heldButtons{};
@@ -86,8 +87,15 @@ DWORD WINAPI FieldPad(DWORD index,XINPUT_STATE* state) {
     return result;
 }
 
-// Match the loaded game's XInput1_3 import by resolved function identity.
-// Leave any other owner's replacement intact.
+// Steam imports XInput by ordinal. Match against the loaded provider's
+// export instead of assuming every proxy uses the same ordinal.
+bool PadImport(HMODULE module, FARPROC expected, const unsigned char* base, ULONG_PTR name) {
+    if (IMAGE_SNAP_BY_ORDINAL(name))
+        return expected && GetProcAddress(module,MAKEINTRESOURCEA(IMAGE_ORDINAL(name)))==expected;
+    const auto entry = reinterpret_cast<const IMAGE_IMPORT_BY_NAME*>(base+name);
+    return !std::strcmp(entry->Name,"XInputGetState");
+}
+
 bool ConnectPad() {
     auto module=GetModuleHandleW(L"xinput1_3.dll");
     if (!module) return false;
@@ -98,21 +106,32 @@ bool ConnectPad() {
         ImageDirectoryEntryToData(base,TRUE,IMAGE_DIRECTORY_ENTRY_IMPORT,&bytes));
     if (!imports || !expected) return false;
     void** match{};
+    void* observed{};
     for (size_t i=0;i<bytes/sizeof(*imports) && imports[i].Name;++i) {
         if (_stricmp(reinterpret_cast<char*>(base+imports[i].Name),"XINPUT1_3.dll")) continue;
         auto slot=reinterpret_cast<void**>(base+imports[i].FirstThunk);
-        for (int j=0;j<64 && slot[j];++j) if (slot[j]==reinterpret_cast<void*>(expected)) {
+        const auto names = imports[i].OriginalFirstThunk ?
+            reinterpret_cast<const IMAGE_THUNK_DATA*>(base+imports[i].OriginalFirstThunk) : nullptr;
+        for (int j=0;j<64;++j) {
+            auto current = slot[j];
+            if (!current) break;
+            if (names) {
+                const auto name = names[j].u1.AddressOfData;
+                if (!name) break;
+                if (!PadImport(module,expected,base,name)) continue;
+            } else if (current!=reinterpret_cast<void*>(expected)) continue;
             if (match) return false;
             match=slot+j;
+            observed=current;
         }
     }
-    DWORD old{},unused{};
-    if (!match || !VirtualProtect(match,sizeof(*match),PAGE_READWRITE,&old)) return false;
-    readPad=reinterpret_cast<ReadPad>(expected);
-    auto prior=InterlockedCompareExchangePointer(match,reinterpret_cast<void*>(&FieldPad),reinterpret_cast<void*>(expected));
-    VirtualProtect(match,sizeof(*match),old,&unused);
-    if (prior!=reinterpret_cast<void*>(expected)) readPad=nullptr;
-    return prior==reinterpret_cast<void*>(expected);
+    if (!match) return false;
+    const bool external = observed != reinterpret_cast<void*>(expected);
+    DWORD error{};
+    const bool installed = hooks::Install(match, observed, &FieldPad, readPad, external, error);
+    if (error) Trace("Could not restore XInput protection error=%lu", error);
+    if (installed && external) Trace("Field input chained through existing XInput callback");
+    return installed;
 }
 
 Key Button(unsigned mask) {

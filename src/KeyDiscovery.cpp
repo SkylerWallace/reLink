@@ -5,6 +5,7 @@
 #include "rebirth_addr.h"
 #include <cstring>
 #include <mutex>
+#include "HookChain.h"
 
 namespace settings::mcm {
 namespace {
@@ -50,6 +51,17 @@ uintptr_t BackKey(uintptr_t handler) {
         back = p + 26 + displacement;
     }
     return InSection(back,8,".data") ? back : 0;
+}
+
+// Recover the game's Back comparison independently of the current callback.
+uintptr_t OptionsBack(uintptr_t handler) {
+    if (InSection(handler,512,".text")) return BackKey(handler);
+    if (!hooks::External(reinterpret_cast<void*>(handler))) return 0;
+    // Match the Options state checks 78 bytes into the Steam 1.005 handler.
+    const auto stock = ue::scan("45 33 FF 48 89 55 88 49 8B D9 49 8B F8 4C 8B E2 4C 8B F1 "
+                                "4C 39 B9 88 04 00 00 74 10 48 8B CA E8 ?? ?? ?? ?? 49 8B C4 "
+                                "E9 ?? ?? ?? ?? 44 38 B9 B9 05 00 00 74 5D 48 8B 89 C0 05 00 00", -78);
+    return stock ? BackKey(stock.address) : 0;
 }
 
 KeyBinding CheckKeys(uintptr_t table, bool preparing) {
@@ -106,7 +118,7 @@ KeyBinding CheckKeys(uintptr_t table, bool preparing) {
                 if (reinterpret_cast<uintptr_t*>(layout.equipment)[i]!=event.address ||
                     reinterpret_cast<uintptr_t*>(layout.options)[i]!=event.address) continue;
                 const int candidate=i+keyAfterProcessEvent;
-                if (!BackKey(reinterpret_cast<uintptr_t*>(layout.options)[candidate])) continue;
+                if (!OptionsBack(reinterpret_cast<uintptr_t*>(layout.options)[candidate])) continue;
                 if (layout.slot>=0) return fail("ambiguous Options Back key slot");
                 layout.slot=candidate;
             }
@@ -116,16 +128,17 @@ KeyBinding CheckKeys(uintptr_t table, bool preparing) {
     }
     const int slot = layout.slot;
     const auto handler = reinterpret_cast<uintptr_t*>(table)[slot];
-    if (handler != reinterpret_cast<uintptr_t*>(layout.options)[slot] ||
-        !InSection(handler, 512, ".text")) return fail("Options handler differs from reference or is outside game text");
+    if (handler != reinterpret_cast<uintptr_t*>(layout.options)[slot]) return fail("Options handler differs from reference");
 
-    const auto back = BackKey(handler);
+    const bool external = !InSection(handler,512,".text");
+    if (external && table != layout.options) return fail("foreign handler on unrelated table");
+    const auto back = OptionsBack(handler);
     if (!back) return fail("Back key comparison missing, ambiguous, or outside game data");
     if (discover) {
         std::lock_guard<std::mutex> lock(layoutLock);
         verified = layout;
     }
-    return {reinterpret_cast<void**>(table) + slot, reinterpret_cast<void*>(handler), back, handled.address};
+    return {reinterpret_cast<void**>(table) + slot, reinterpret_cast<void*>(handler), back, handled.address, external};
 }
 
 uintptr_t Relative(uintptr_t next) {

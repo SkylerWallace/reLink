@@ -58,6 +58,14 @@ bool PaintedBounds(Obj,Bounds& bounds) { bounds.width=bounds.height=1; return tr
 bool IsDown(NativeKey key) { assert(key.name==99); return held; }
 
 void BackgroundController() {
+    const auto module = GetModuleHandleW(L"kernel32.dll");
+    const auto first = GetProcAddress(module,MAKEINTRESOURCEA(1));
+    assert(first && PadImport(module,first,nullptr,IMAGE_ORDINAL_FLAG64|1));
+    assert(!PadImport(module,first,nullptr,IMAGE_ORDINAL_FLAG64|2));
+    alignas(IMAGE_IMPORT_BY_NAME) unsigned char entry[] = "\0\0XInputGetState";
+    assert(PadImport(module,first,entry,0));
+    entry[8]='S';
+    assert(!PadImport(module,first,entry,0));
     assert(MouseButton(WM_LBUTTONDOWN)==Key::Confirm && MouseButton(WM_RBUTTONDOWN)==Key::Back);
     assert(MouseButton(WM_LBUTTONUP)==Key::None && MouseButton(WM_RBUTTONUP)==Key::None);
     assert(Keyboard(VK_RETURN)==Key::Confirm && Keyboard(VK_ESCAPE)==Key::Back);

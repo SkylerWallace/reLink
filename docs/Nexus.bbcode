@@ -13,6 +13,15 @@ Individual mods can still require their own loaders. Keep original Reunion and i
 
 Want to try a new outfit pack without disturbing your usual setup? Keep your favorites in one folder and your test packs in another. Add both under [b]reLink Settings[/b] and choose which ones to use in each profile. Mods installed directly in the game remain available.
 
+[size=5][color=#69E6FF][b]New in 2.1.0[/b][/color][/size]
+
+[list]
+[*][b]Local Co-op[/b] • Open Mods and [url=https://www.nexusmods.com/finalfantasy7rebirth/mods/2534]Local Co-op[/url] settings in the same session. Local Co-op still requires UE4SS. Follow its installation guide and disable the generic SplitScreenMod.[/*]
+[*][b]Party scrolling[/b] • Frontline and Backline show horizontal indicators when more than three cards are available. Combat Settings, Upgrade Weapons, Spells, and Party show a scrollbar beside the portraits when the list overflows.[/*]
+[*][b]Startup warnings[/b] • If an enabled mod missed its chance to load before the first archive mount, reLink explains why it stayed inactive.[/*]
+[*][b]Bug reports[/b] • Reports now include file names and SHA-256 hashes for extra or changed game binaries and shaders, plus details about menu hooks, retroFITS, and equipment categories.[/*]
+[/list]
+
 [size=5][color=#69E6FF][b]Using the Mods menu[/b][/color][/size]
 
 [b]Hold Pause in free roam[/b] (Menu / Start on controller, Esc on keyboard) to open live mod settings. Tap Pause for the regular menu.
@@ -34,7 +43,7 @@ Supported settings take effect immediately. If you see [b]Restart pending[/b], y
 Close Rebirth before installing or updating.
 
 [b]Another mod uses D3DCompiler_43.dll?[/b]
-If the other mod includes [b]reLink.json[/b], put it and the mod's DLL together in a new folder under [b]End\Binaries\Win64\reLink\Mods[/b] or your external [b]Mods[/b] folder. For standalone DLLs, check the mod author's instructions before moving anything.
+If the other mod includes [b]reFramework.json[/b], put it and the mod's DLL together in a new folder under [b]End\Binaries\Win64\reFramework\Mods[/b] or your external [b]Mods[/b] folder. For standalone DLLs, check the mod author's instructions before moving anything.
 
 [b]Vortex[/b]
 Install using Mod Manager Download, enable reLink, and deploy.
@@ -45,7 +54,7 @@ Extract [b]reLink.zip[/b] into your [b]FINAL FANTASY VII REBIRTH[/b] game folder
 
 Launch Rebirth and open [b]Options → Mods[/b].
 
-[b]Where are my settings?[/b] By default, open [b]%LOCALAPPDATA%\reLink\FF7Rebirth[/b]. Individual mods can also keep their own settings. Back up both before moving your setup.
+[b]Where are my settings?[/b] By default, open [b]%LOCALAPPDATA%\reFramework\FF7Rebirth[/b]. Individual mods can also keep their own settings. Back up both before moving your setup.
 
 [size=5][color=#69E6FF][b]Compatibility and recovery[/b][/color][/size]
 
@@ -69,8 +78,10 @@ If startup is interrupted, the next launch may enter [b]Safe Mode[/b]. Use [b]Op
 
 Start with your existing mod. Many standard archive packages are recognized automatically. An optional JSON sidecar adds a friendly name, description, and icon. Use settings bindings for supported configuration files or the SDK for custom behavior and nested pages.
 
+The [url=https://github.com/SkylerWallace/reLink/blob/v2.1.0/docs/Management.md#self-initializing-dlls]loadLibrary adapter[/url] lets compatible Windows x64 DLLs that initialize themselves on load start through reLink. Install only one copy of the DLL.
+
 The [b]Author Kit[/b] includes templates, examples, a manifest checker, and a searchable catalog of 1,192 native icons. The game supplies the artwork.
 
 [size=5][color=#69E6FF][b]Credits[/b][/color][/size]
 
-Thanks to [b]CaitGPT[/b] for RebirthUI and rebirth_addr and [b]Mark Adler[/b] for puff. See ThirdPartyNotices.txt in the download for the included notices.
+Thanks to [b]CaitGPT[/b] for RebirthUI and rebirth_addr and [b]Mark Adler[/b] for puff. The player DLL embeds the notices. The Author Kit includes ThirdPartyNotices.txt.

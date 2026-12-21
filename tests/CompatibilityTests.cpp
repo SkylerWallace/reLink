@@ -111,7 +111,7 @@ void CheckLoadLibrary(const fs::path& bin, const std::string& stage) {
         write("loadLibrary");
     }
     if (stage == "collision") fs::copy_file(dll,bin / dll.filename());
-    settings::archives::Begin();
+    if (stage != "missed") settings::archives::Begin();
     BootMods();
     auto after = DiscoverMods();
     assert(after.size() == 1);
@@ -122,6 +122,11 @@ void CheckLoadLibrary(const fs::path& bin, const std::string& stage) {
         assert(count && count() == 0); // The adapter must never call InitializeASI.
         assert(Manage(after,0,0,0,error) && PendingRestart(after));
         assert(GetModuleHandleW(dll.c_str()) == module && count() == 0);
+    } else if (stage == "missed") {
+        assert(!module && after[0].FailedStartup() && !PendingRestart(after));
+        assert(after[0].manager.status.find(L"pre-mount") != std::wstring::npos);
+        assert(Manage(after,0,0,0,error) && !PendingRestart(after));
+        assert(Manage(after,0,0,1,error) && PendingRestart(DiscoverMods()));
     } else if (stage == "off") {
         assert(!module && !after[0].fields[0].saved);
         assert(Manage(after,0,0,1,error) && PendingRestart(after) && !GetModuleHandleW(dll.c_str()));

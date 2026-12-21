@@ -439,7 +439,16 @@ void StartPhase(uint32_t phase) noexcept {
                 try { IndexName(mod); } catch (...) { Trace("Archive name unavailable"); }
             }
             for (auto& mod : mods) if (mod.manager.StartupPlugin()) {
-                mod.fields[mod.manager.first].active = 0;
+                auto& enabled = mod.fields[mod.manager.first];
+                enabled.active = 0;
+                // Advance can start discovery after the game's first mount.
+                // A missed phase cannot be replayed safely from Options.
+                if (enabled.saved && mod.manager.phase < phase) {
+                    mod.manager.startupIssue =
+                        L"Inactive. Missed the pre-mount phase. Check the archive loader and other startup mods.";
+                    startup::Failed();
+                    Trace("MCM missed startup phase id=%ls required=%u current=%u", mod.id.c_str(), mod.manager.phase, phase);
+                }
                 CacheManagement(mod);
             }
             ready = true;

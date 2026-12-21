@@ -49,6 +49,17 @@ to Options. This check covers the title menu with the loaders together.
 
 ### Failed activation and compatibility scanning
 
+- Run InspectBuild on the Steam 1.004 and 1.005 executables. Its private
+  image simulates the occupied plugin mount call and restores it.
+- Run CompatibilityTests through load, off, missed, and collision. In the
+  missed case, advance startup without the pre-mount callback. The enabled
+  DLL must stay unloaded, show a failure after rediscovery, and request a
+  restart only after an explicit retry.
+- On an isolated Steam 1.005 test build with archive route installation
+  disabled and retroFITS enabled, open title Options twice. Verify that
+  Conflicts identifies the missed pre-mount phase and Back never requests
+  a restart without edits. Restore the normal build and relaunch. Verify
+  that retroFITS starts and the failure clears without changing its switch.
 - Use CompatibilityTests to verify that a changed DLL stays inactive with
   its saved switch on. Check the failure reason after rediscovery, turn it
   off, and explicitly enable it again. Only the new request should be pending.

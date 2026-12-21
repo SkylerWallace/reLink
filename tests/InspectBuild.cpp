@@ -192,6 +192,19 @@ int wmain(int argc, wchar_t** argv) {
         // The image is private, writable data. Simulate an earlier mod's
         // jump before a fresh resolution, without executing any image bytes.
         if (routes) {
+            // Another loader can replace the six-byte plugin call
+            // during attach. Never overwrite its owner or assume a late mount.
+            auto* plugin = reinterpret_cast<unsigned char*>(routes.plugin.address);
+            const auto first = plugin[0], last = plugin[5];
+            plugin[0] = 0xe8;
+            plugin[5] = 0x90;
+            if (settings::archives::ResolveRoutes())
+                throw std::runtime_error("Occupied plugin mount accepted");
+            plugin[0] = first;
+            plugin[5] = last;
+            if (!settings::archives::ResolveRoutes())
+                throw std::runtime_error("Restored plugin mount unavailable");
+            std::puts("Plugin mount conflict and recovery verified");
             auto* loader = reinterpret_cast<unsigned char*>(routes.loader.address);
             unsigned char saved[5];
             std::memcpy(saved,loader,sizeof saved);

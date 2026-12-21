@@ -13,30 +13,23 @@ Individual mods can still require their own loaders. Keep original Reunion and i
 
 Want to try a new outfit pack without disturbing your usual setup? Keep your favorites in one folder and your test packs in another. Add both under [b]reLink Settings[/b] and choose which ones to use in each profile. Mods installed directly in the game remain available.
 
-[size=5][color=#69E6FF][b]New in 2.1.0[/b][/color][/size]
-
-[list]
-[*][b]Local Co-op[/b] • Open Mods and [url=https://www.nexusmods.com/finalfantasy7rebirth/mods/2534]Local Co-op[/url] settings in the same session. Local Co-op still requires UE4SS. Follow its installation guide and disable the generic SplitScreenMod.[/*]
-[*][b]Party scrolling[/b] • Frontline and Backline show horizontal indicators when more than three cards are available. Combat Settings, Upgrade Weapons, Spells, and Party show a scrollbar beside the portraits when the list overflows.[/*]
-[*][b]Startup warnings[/b] • If an enabled mod missed its chance to load before the first archive mount, reLink explains why it stayed inactive.[/*]
-[*][b]Bug reports[/b] • Reports now include file names and SHA-256 hashes for extra or changed game binaries and shaders, plus details about menu hooks, retroFITS, and equipment categories.[/*]
-[/list]
-
 [size=5][color=#69E6FF][b]Using the Mods menu[/b][/color][/size]
 
 [b]Hold Pause in free roam[/b] (Menu / Start on controller, Esc on keyboard) to open live mod settings. Tap Pause for the regular menu.
 
 For the full manager, open [b]Options → Mods[/b] at the title screen or [b]System → Options → Mods[/b] in game.
 
-[b]Reporting a bug?[/b] Open [b]Mods → reLink Settings → Create Bug Report[/b]. Add your chapter, location, and what happened, then review the text file and attach it to your report. Nothing is uploaded automatically.
+[b]Reporting a bug?[/b] Open [b]Mods → reLink Settings → Create Bug Report[/b]. The report includes mod settings, menu diagnostics, and file names and hashes for added or changed binaries and shaders. Add your chapter, location, and what happened, then review the text file and attach it to your report. Nothing is uploaded automatically.
 [list]
 [*]Highlight a mod and press [b]G[/b], [b]X[/b] on Xbox, or [b]Square[/b] on PlayStation to favorite it. Starred mods stay at the top of the list across loadouts. Press again to unpin. Load order stays the same.[/*]
 [*][b]Search & Filter[/b] helps you find a mod in a long list. Select it to see its settings or what the framework recognized.[/*]
 [*][b]Load Order[/b] lets you enable or disable supported mods. Pick up an entry, move it within its section, then place it. Choose [b]Review[/b] and then [b]Apply Order[/b] to keep the change.[/*]
 [*][b]Loadout Profile[/b] keeps separate settings, load orders, and external directories. Installed files can still load independently of a profile.[/*]
-[*][b]Compatibility[/b] shows blocked archives, shared packages, and recognized legacy plugins. Check here first if something is missing.[/*]
+[*][b]Compatibility[/b] shows blocked archives, shared packages, and recognized legacy plugins. Check here first if something is missing. If a mod needed to load before the first archive mount and missed that step, reLink explains why it stayed inactive.[/*]
 [/list]
 Supported settings take effect immediately. If you see [b]Restart pending[/b], you can restart when leaving Mods or choose [b]Later[/b]. Save your game before restarting.
+
+[b]Party lists[/b] • Frontline and Backline scroll horizontally when more than three cards are available. Combat Settings, Upgrade Weapons, Spells, and Party show a scrollbar beside the portraits when the list overflows.
 
 [size=5][color=#69E6FF][b]Installation[/b][/color][/size]
 
@@ -62,6 +55,8 @@ Each mod still has its own game version and dependency requirements. Some entrie
 
 [b]retroFITS[/b] is a separate download. Install its managed package in [b]End\Mods\retroFITS[/b] on Steam 1.004 or 1.005.
 
+[b][url=https://www.nexusmods.com/finalfantasy7rebirth/mods/2534]Local Co-op[/url][/b] • You can use Mods and Co-op settings in the same session. Local Co-op requires UE4SS. Follow its installation guide and disable the generic SplitScreenMod.
+
 [b]Shader Injector[/b] • Version 2.2.1 can crash at startup with Async Shader Compile 0.7.0. Shader Injector 3.0.0 is expected to fix this. Update to 3.0.0 or later when available.
 
 [b]Temporary workaround for retroFITS users on older versions[/b]
@@ -78,7 +73,7 @@ If startup is interrupted, the next launch may enter [b]Safe Mode[/b]. Use [b]Op
 
 Start with your existing mod. Many standard archive packages are recognized automatically. An optional JSON sidecar adds a friendly name, description, and icon. Use settings bindings for supported configuration files or the SDK for custom behavior and nested pages.
 
-The [url=https://github.com/SkylerWallace/reLink/blob/v2.1.0/docs/Management.md#self-initializing-dlls]loadLibrary adapter[/url] lets compatible Windows x64 DLLs that initialize themselves on load start through reLink. Install only one copy of the DLL.
+The [url=https://github.com/SkylerWallace/reLink/blob/main/docs/Management.md#self-initializing-dlls]loadLibrary adapter[/url] supports Windows x64 DLLs that initialize themselves when loaded and can run before the first archive mount. Install only one copy of the DLL.
 
 The [b]Author Kit[/b] includes templates, examples, a manifest checker, and a searchable catalog of 1,192 native icons. The game supplies the artwork.
 

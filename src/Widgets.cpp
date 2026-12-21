@@ -2099,22 +2099,68 @@ void RestoreActionRows() {
 }
 
 namespace {
-struct AutoBar {
-    Obj list{},slot{};
-    bool owned{},applying{};
+struct PartyViewport {
+    PartyBounds original{},clip{};
+    bool clipped{};
 
-    void Apply(Obj widget,int count) {
+    bool Clip(Obj list,bool enable) {
+        if (enable==clipped) return true;
+        PartyBounds current{},padding{};
+        if (!LayoutValue(list,scrollType,"CullingBoundsExtension",current)) return false;
+        if (enable) {
+            if (!LayoutValue(list,scrollType,"SlotPadding",padding) ||
+                !std::isfinite(current.right) || current.right<0 || current.left<0) return false;
+            original=current;
+            clip=PartyClip(current,padding.right);
+        } else if (current.left!=clip.left || current.right!=clip.right) {
+            clipped=false;
+            return true;
+        }
+        auto next=enable ? clip : current;
+        if (!enable) { next.left=original.left; next.right=original.right; }
+        if (!Invoke(list,scrollType,"SetCullingBoundsExtension",&next,sizeof next)) return false;
+        clipped=enable;
+        return true;
+    }
+};
+
+struct AutoBar {
+    PartyViewport viewport{};
+    Obj list{},slot{};
+    bool owned{},applying{},limited{};
+
+    void Apply(Obj widget,int count,bool party) {
         if (applying) return;
         auto parent=Property(widget,"Slot");
-        if (widget!=list || parent!=slot) { list=widget; slot=parent; owned=false; }
+        if (widget!=list || parent!=slot) { list=widget; slot=parent; owned=limited=false; viewport={}; }
         int capacity{};
         uint8_t position{},orientation{};
         if (!parent || !LayoutValue(list,scrollType,"DesiredCount",capacity) ||
-            !LayoutValue(list,scrollType,"Orientation",orientation) || orientation!=1 ||
+            !LayoutValue(list,scrollType,"Orientation",orientation) || !SupportsAutoBar(orientation,party) ||
             !LayoutValue(list,scrollType,"ScrollBarPosition",position)) return;
+        if (party && orientation==0) {
+            if (capacity!=partyCards) limited=false;
+            int target=PartyDesiredCount(count,capacity,position,limited);
+            if (target>=0) {
+                // Changing the viewport can synchronously set up more cells.
+                applying=true;
+                const bool ok=(!target || viewport.Clip(list,true)) &&
+                    Invoke(list,scrollType,"SetDesiredCount",&target,4);
+                if ((!ok && target) || (ok && !target)) viewport.Clip(list,false);
+                applying=false;
+                Trace("UI party list=%s members=%d desired=%d ok=%d",Name(parent),count,target,ok);
+                if (!ok) return;
+                limited=target!=0;
+                if (limited) capacity=target;
+                // During restoration keep the previous capacity for the
+                // overflow check so it also removes our scrollbar.
+            }
+        }
+        if (party && orientation==0 && limited) return;
         auto change=Overflow(count,capacity,position,owned);
         if (change==BarChange::Release) owned=false;
         if (change!=BarChange::Show && change!=BarChange::Hide) return;
+        // EEndMenuScrollBarPosition::RightOrBottom follows the native axis.
         uint8_t side=change==BarChange::Show ? 1 : 0;
         applying=true;
         if (Invoke(list,scrollType,"SetScrollBarPosition",&side,1)) {
@@ -2131,6 +2177,111 @@ bool SetupMatches(Obj list,Obj menu,const char* callback) {
         bound.serial>0 && ue::live_name(bound.name.index,bound.name.number,name,sizeof name) &&
         !std::strcmp(name,callback);
 }
+
+// Steam 1.005 constructs the party scroll boxes with hidden Slate bars.
+// Updating UMG visibility later leaves the painted bars hidden. Draw two
+// hit-test-invisible images on the row canvas and follow native scrolling.
+struct PartyBar {
+    Obj menu{},list{},canvas{},track{},thumb{};
+    size_t event{};
+    float last=-1;
+    int count{},attempts{};
+
+    bool Attached(Obj image) const {
+        return image && IsA(image,"EndImage") && Property(Property(image,"Slot"),"Parent")==canvas;
+    }
+    void Clear() {
+        if (Attached(thumb)) Detach(thumb);
+        if (Attached(track)) Detach(track);
+        *this={};
+    }
+    bool Draw(Obj& image,float width,float height,bool foreground) {
+        // A solid white texel avoids inheriting an empty stock brush.
+        static constexpr unsigned char pixel[]={
+            137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,
+            0,0,0,1,0,0,0,1,8,6,0,0,0,31,21,196,
+            137,0,0,0,11,73,68,65,84,120,156,99,248,15,4,0,
+            9,251,3,253,251,94,107,43,0,0,0,0,73,69,78,68,
+            174,66,96,130
+        };
+        float color[]{.008f,.025f,.065f,.92f};
+        if (foreground) for (float& channel:color) channel=1.f;
+        if (TextureImage(menu,pixel,sizeof pixel,image) &&
+            Invoke(image,"EndImage","SetColorAndOpacity",color,sizeof color) &&
+            Place(canvas,image,0,0,width,height)) return true;
+        Detach(image);
+        return false;
+    }
+    bool Update() {
+        int current{},visible{};
+        uint8_t visibility{};
+        if (!IsA(menu,"EndMemberChangeWindow") || !SetupMatches(list,menu,events[event].name) ||
+            Property(Property(list,"Slot"),"Parent")!=canvas ||
+            !LayoutValue(menu,"Widget","Visibility",visibility) || visibility==1 || visibility==2 ||
+            !LayoutValue(list,scrollType,"ItemCount",current) || current!=count ||
+            !LayoutValue(list,scrollType,"DesiredCount",visible) || visible!=partyCards) return false;
+        float offset{},maximum{};
+        if (!Invoke(list,scrollType,"GetScrollOffset",&offset,4) ||
+            !Invoke(list,scrollType,"GetMaxScrollOffset",&maximum,4)) return false;
+        if (thumb && (!Attached(thumb) || !Attached(track))) return false;
+        if (thumb && last==offset) return true;
+
+        rui::Geometry box{};
+        if (!Invoke(list,"Widget","GetCachedGeometry",&box,sizeof box)) return false;
+        const float width=box.size.x-24.f;
+        const auto grip=MeasurePartyThumb(width,visible,count,offset,maximum);
+        if (!grip.width || !(box.size.y>0 && box.size.y<1024)) return ++attempts<100;
+        attempts=0;
+        // Use render translations so the decorations never enlarge the
+        // auto-sized canvas. Leave room below the leader badge.
+        const float x=box.position.x+12.f, y=box.position.y+box.size.y+18.f;
+        if (!thumb) {
+            if (!Draw(track,width,7,false) || !Move(track,x,y) ||
+                !Draw(thumb,grip.width,5,true)) return false;
+            Trace("UI party bar %s track=%.1f thumb=%.1f y=%.1f max=%.1f",
+                  events[event].name,width,grip.width,y,maximum);
+        }
+        last=offset;
+        return Move(thumb,x+grip.left,y+1);
+    }
+};
+
+thread_local PartyBar partyBars[2];
+thread_local UINT_PTR partyTimer{};
+void CALLBACK TickPartyBars(HWND,UINT,UINT_PTR timer,DWORD) {
+    if (timer!=partyTimer) return;
+    WidgetBatch draw;
+    bool active=false;
+    for (auto& bar:partyBars) if (bar.list) {
+        if (bar.Update()) active=true;
+        else {
+            if (!bar.thumb) Trace("UI party bar unavailable %s",events[bar.event].name);
+            bar.Clear();
+        }
+    }
+    if (!active) { KillTimer(nullptr,timer); partyTimer=0; }
+}
+
+void TrackPartyBar(Obj menu,Obj list,size_t event,int count,bool limited) {
+    auto& bar=partyBars[event==reserveMember];
+    if (bar.list && (!limited || bar.menu!=menu || bar.list!=list || bar.count!=count)) bar.Clear();
+    if (!limited || bar.list || count<=partyCards) return;
+    uint8_t visibility{},always{},position{};
+    auto canvas=Property(Property(list,"Slot"),"Parent");
+    if (!IsA(canvas,"EndCanvasPanel") ||
+        !LayoutValue(list,scrollType,"ScrollBarVisibility",visibility) ||
+        !LayoutValue(list,scrollType,"AlwaysShowScrollbar",always) ||
+        !LayoutValue(list,scrollType,"ScrollBarPosition",position) || position ||
+        !PartyBarHidden(visibility,always)) return;
+    if (!partyTimer) partyTimer=SetTimer(nullptr,0,16,TickPartyBars);
+    if (!partyTimer) return;
+    bar.menu=menu;
+    bar.list=list;
+    bar.canvas=canvas;
+    bar.event=event;
+    bar.count=count;
+}
+
 }
 
 void AutoScroll(Obj menu,size_t event) noexcept {
@@ -2161,11 +2312,15 @@ void AutoScroll(Obj menu,size_t event) noexcept {
         }
     }
     int count{};
-    if (list && LayoutValue(list,scrollType,"ItemCount",count)) bar.Apply(list,count);
+    if (list && !bar.applying && LayoutValue(list,scrollType,"ItemCount",count)) {
+        const bool party=event==reserveMember || event==battleMember;
+        bar.Apply(list,count,party);
+        if (party) TrackPartyBar(menu,list,event,count,bar.limited);
+    }
 }
 
 namespace {
-// These colors belong to the live equipment list, never to a shared asset.
+// These colors belong to the live roster, never to a shared asset.
 // Resolve the brushes separately from the required equipment layout so a
 // style change in a future build cannot disable scrolling.
 struct RosterThumb {
@@ -2193,7 +2348,7 @@ struct RosterThumb {
         auto widget=reinterpret_cast<void*>(list);
         slot=Property(list,"Slot");
         if (!slot || !rui::ResolveLayout(widget,fields,int(std::size(fields)),info,ue::live_name,&result)) {
-            Trace("UI equipment keeping stock scrollbar tint");
+            Trace("UI roster keeping stock scrollbar tint");
             return;
         }
         for (int i=0;i<3;++i) {
@@ -2208,7 +2363,7 @@ struct RosterThumb {
             if (written==3) brushes[i]={offset,color};
             else for (unsigned k=0;k<written;++k) rui::WriteF32(widget,offset+4*k,color.rgb[k]);
         }
-        Trace("UI equipment white scrollbar=%d",brushes[0].offset!=0);
+        Trace("UI roster white scrollbar=%d",brushes[0].offset!=0);
     }
 
     void Restore(Obj list) {
@@ -2222,6 +2377,61 @@ struct RosterThumb {
         }
     }
 };
+}
+
+// Each verified setup callback owns one viewport. In particular, opening
+// a recovery target list must not replace the Magic caster's scroll state.
+void SharedRoster(Obj owner,size_t event) noexcept {
+    if (!SharedRosterEvent(event)) return;
+    struct State {
+        ScrollRegion region{};
+        RosterThumb thumb{};
+        Obj slot{};
+        bool applying{};
+    };
+    static State states[itemTargets-battleSettingsMembers+1];
+    auto& state=states[event-battleSettingsMembers];
+    if (state.applying) return;
+    const char* type=nullptr;
+    for (auto group:groups) if (group.begin==event) type=group.owner;
+    if (!type || !IsA(owner,type)) return;
+    WidgetBatch draw;
+    const bool target=RecoveryEvent(event);
+    const auto panel=Property(owner,target ? "Recover_List" : "MemberList");
+    const auto list=Property(panel,target ? "Member_List" : "SelectList");
+    const auto slot=Property(list,"Slot");
+    int rows{},desired{};
+    uint8_t orientation{},position{};
+    if (!slot || !IsA(panel,target ? "EndRecoverList" : "EndMemberList") ||
+        !SetupMatches(list,owner,events[event].name) ||
+        !LayoutValue(list,scrollType,"ItemCount",rows) || rows<0 || rows>256 ||
+        !LayoutValue(list,scrollType,"DesiredCount",desired) ||
+        !LayoutValue(list,scrollType,"ScrollBarPosition",position) || position>2 ||
+        !LayoutValue(list,scrollType,"Orientation",orientation) || orientation!=1) {
+        Trace("UI roster unchanged owner=%s target=%d orientation=%u",type,target,unsigned(orientation));
+        return;
+    }
+    auto& region=state.region;
+    if (region.list && (region.list!=list || state.slot!=slot)) state={};
+    const int capacity=RosterCapacity(region.list ? region.desired : desired);
+    if (!capacity) return;
+    state.applying=true;
+    if (region.list && rows<=capacity) {
+        state.thumb.Restore(list);
+        if (region.Restore()) state={};
+    } else if (!region.list && rows>capacity) {
+        // The stock right edge extends beyond the portrait panel.
+        // Only recovery popups have a visible right edge of their own.
+        const auto side=target ? (position ? static_cast<ScrollSide>(position) : ScrollSide::Right)
+                               : ScrollSide::Left;
+        state.slot=slot;
+        const bool ok=region.Fit(list,rows,capacity,side);
+        Trace("UI roster owner=%s target=%d rows=%d desired=%d capacity=%d ok=%d",
+              type,target,rows,desired,capacity,ok);
+        if (ok) state.thumb.Apply(list);
+        else if (region.Restore()) state={};
+    }
+    state.applying=false;
 }
 
 // The stock member selector leaves room for eight rows above Attributes.
@@ -2288,7 +2498,7 @@ extern "C" void RF_EquipmentRoster(void* memberList,float room,bool active) {
 
 extern "C" void RF_EquipmentOverflow(void* box,int rows) {
     static AutoBar page;
-    page.Apply(reinterpret_cast<Obj>(box),rows);
+    page.Apply(reinterpret_cast<Obj>(box),rows,false);
 }
 
 bool ScrollRegion::Fit(Obj widget, int rows, int capacity, ScrollSide side) {

@@ -101,7 +101,7 @@ const char* MenuDiscovery::Discover(Group group, Sites& sites) {
         if (!native) return native.detail;
         if (!fn) return fn.detail;
         if (!image.code.contains(native.exec, 1) ||
-            !image.matches(fn, event, i < coreCount || (i >= editorBegin && i < titleSetup) || i == reserveMember || i == battleMember ? "CellIndex" : "ItemIndex"))
+            !image.matches(fn, event, i < coreCount || (i >= editorBegin && i < titleSetup) || i == reserveMember || i == battleMember || SharedRosterEvent(i) ? "CellIndex" : "ItemIndex"))
             return "native target or parameter mismatch";
         if (Read<uintptr_t>(fn.cache_global)) return "function already registered";
         unsigned matches = 0;

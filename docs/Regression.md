@@ -1865,6 +1865,36 @@ ControlTests exercises 128 fields, the last saved value, and rejection at
 position, immediate confirmation during wrap, and return to a short page.
 The Python suite checks the long example and rejects trace regressions.
 
+### Member and recovery list scrolling
+
+In a disposable source copy, limit the portrait viewport to two rows.
+With at least three members, scroll to the last portrait and back in
+Combat Settings, Party, Upgrade Weapons, Materia & Equipment, and Spells.
+Confirm the white thumb
+is visible to the left of the portraits on each screen. Open a healing spell
+and scroll its target list, then cancel and check the caster selection.
+Repeat with a healing item. Check keyboard and controller navigation,
+complete rows, thumb movement, and reopening. With two eligible members,
+verify there is no forced bar. Check that Change Party Members still
+shows three cards. Repeat with stock limits before release.
+
+### Party menu scrolling
+
+On Steam 1.005, open Change Party Members with three Backline members,
+then repeat with four and a large roster. Keep Frontline at three and
+verify it stays unchanged. If a provider exposes four Frontline members,
+repeat the overflow check on that side. Switch presets back to three
+members and verify the native desired count returns to zero.
+Check that the bar appears below the list only on overflow. In a test
+copy with two visible cards, scroll Frontline to the first member and
+Backline to the last. Alternate sides and directions repeatedly. Check
+that the center gap stays clear once movement settles, the leader badge
+remains visible, and each bottom thumb tracks its own selection. Move left
+and right to both ends with the keyboard and controller, swap a reserve
+member, cancel, and reopen. Verify focus follows the selected portrait,
+the last member remains reachable, and the bar disappears when the list
+fits again. Check vertical party and Changing Room lists separately.
+
 ## Behaviors to preserve
 
 Run affected scenarios during development and the full applicable set before release.

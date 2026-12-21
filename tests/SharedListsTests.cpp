@@ -33,6 +33,10 @@ uint64_t Add(const wchar_t* name,const RF_ListItem* items,unsigned n,bool keep=t
 
 int main() {
     using namespace settings::ui;
+    static_assert(RosterCapacity(0)==8 && RosterCapacity(6)==6 && RosterCapacity(11)==11);
+    static_assert(RosterCapacity(-1)==0 && RosterCapacity(257)==0);
+    static_assert(!FitRoster(8,RosterCapacity(0),0) && FitRoster(9,RosterCapacity(0),0));
+    static_assert(!FitRoster(6,RosterCapacity(6),0) && FitRoster(7,RosterCapacity(6),0));
     static_assert(MemberCapacity(175)==11 && MemberCapacity(149)==10);
     static_assert(MemberCapacity(-1)==0 && MemberCapacity(0)==8);
     static_assert(!FitRoster(11,11,0) && FitRoster(12,11,0));
@@ -42,6 +46,33 @@ int main() {
     static_assert(StockThumb(black,0) && !StockThumb(black,1) && !StockThumb(blue,0));
     static_assert(!StockThumb({{0,0,0},0},0) && OwnsThumb(white,black));
     static_assert(!OwnsThumb(blue,black) && !OwnsThumb({{1,1,1},.5f},black));
+    const auto start=MeasurePartyThumb(450,2,3,-1,225);
+    const auto middle=MeasurePartyThumb(450,2,3,112.5f,225);
+    const auto end=MeasurePartyThumb(450,2,3,260,225);
+    assert(start.width==300 && start.left==0 && middle.left==75 && end.left==150);
+    assert(MeasurePartyThumb(450,3,3,0,0).width==0);
+    assert(MeasurePartyThumb(450,2,3,0,0).width==0);
+    assert(MeasurePartyThumb(450,2,3,NAN,225).width==0);
+    assert(MeasurePartyThumb(450,2,256,100,100).left==434);
+    constexpr auto clipped=PartyClip({100,100,100,100},-26);
+    static_assert(clipped.left==0 && clipped.right==13 && clipped.top==100 && clipped.bottom==100);
+    static_assert(PartyClip(clipped,-26).right==13 && PartyClip(clipped,0).right==0);
+    static_assert(PartyClip({0,5,2,6},-26).right==2);
+    static_assert(PartyBarHidden(2,0) && !PartyBarHidden(0,0) && !PartyBarHidden(2,1));
+    static_assert(SupportsAutoBar(0,true) && !SupportsAutoBar(0,false));
+    static_assert(SupportsAutoBar(1,true) && SupportsAutoBar(1,false));
+    static_assert(!SupportsAutoBar(2,true) && !SupportsAutoBar(255,false));
+    for (int n : {0,1,3,4,8,100}) {
+        const int target=PartyDesiredCount(n,0,0,false);
+        assert(target==(n>3 ? 3 : -1));
+        if (target>0) assert(Overflow(n,target,0,false)==BarChange::Show);
+        assert(PartyDesiredCount(n,3,1,true)==(n<=3 ? 0 : -1));
+        assert(PartyDesiredCount(n,3,1,false)==-1);
+    }
+    static_assert(PartyDesiredCount(8,0,2,false)==-1);
+    static_assert(PartyDesiredCount(8,2,0,false)==-1);
+    static_assert(PartyDesiredCount(3,5,1,true)==-1);
+    static_assert(PartyDesiredCount(65536,0,0,false)==-1);
     for (int n : {0,1,12,13,100,256}) {
         assert(Overflow(n,12,0,false)==(n>12 ? BarChange::Show : BarChange::Keep));
         assert(Overflow(n,12,1,true)==(n>12 ? BarChange::Keep : BarChange::Hide));

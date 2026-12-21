@@ -36,6 +36,12 @@ inline constexpr Event events[] = {
     {"OnBattleMemberListSetupItem", Args::Row},
     {"OnScrollBoxMemberSetupItem", Args::Row},
     {"OnScrollBoxClothesSetupItem", Args::Row},
+    {"OnMemberListSetupItem", Args::Row}, // Battle Settings
+    {"OnMemberListSetupItem", Args::Row}, // Status
+    {"OnMemberListSetupItem", Args::Row}, // Weapon upgrades
+    {"OnMemberListSetupItem", Args::Row}, // Magic caster
+    {"OnRecoverListSetupItem", Args::Row}, // Magic target
+    {"OnRecoverListSetupItem", Args::Row}, // Item target
 };
 inline constexpr size_t coreCount = 6;
 inline constexpr size_t editorBegin = 8;
@@ -48,6 +54,14 @@ inline constexpr size_t quitGame = 17;
 inline constexpr size_t battleMember = 18;
 inline constexpr size_t costumeMembers = 19;
 inline constexpr size_t costumeClothes = 20;
+inline constexpr size_t battleSettingsMembers=21, statusMembers=22, weaponMembers=23,
+                        magicMembers=24, magicTargets=25, itemTargets=26;
+constexpr bool SharedRosterEvent(size_t i) {
+    return i>=battleSettingsMembers && i<=itemTargets;
+}
+constexpr bool RecoveryEvent(size_t i) {
+    return i==magicTargets || i==itemTargets;
+}
 struct Group {
     const char* owner;
     size_t begin;
@@ -65,7 +79,13 @@ inline constexpr Group groups[] = {
     {"EndMemberChangeWindow", reserveMember, quitGame},
     {"EndStartMenu", quitGame, battleMember},
     {"EndMemberChangeWindow", battleMember, costumeMembers},
-    {"EndCostumeMenu", costumeMembers, std::size(events)},
+    {"EndCostumeMenu", costumeMembers, battleSettingsMembers},
+    {"EndBattleSettingWindow", battleSettingsMembers, statusMembers},
+    {"EndStatusWindow", statusMembers, weaponMembers},
+    {"EndWeaponStatusWindow", weaponMembers, magicMembers},
+    {"EndMagicWindow", magicMembers, magicTargets},
+    {"EndMagicWindow", magicTargets, itemTargets},
+    {"EndItemWindow", itemTargets, std::size(events)},
 };
 
 struct Site {

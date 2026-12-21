@@ -204,6 +204,11 @@ void Observe(void* context, void* stack, void* result) {
         sites[I].original(context, stack, result);
         return;
     }
+    if constexpr (SharedRosterEvent(I)) {
+        sites[I].original(context,stack,result);
+        if (decoded.owner && decoded.index==0) ui::SharedRoster(decoded.owner,I);
+        return;
+    }
     if constexpr (I == fieldParty || I == commandMember || I == reserveMember || I == battleMember ||
                   I == costumeMembers || I == costumeClothes) {
         sites[I].original(context, stack, result);

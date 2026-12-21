@@ -26,6 +26,19 @@ bool Register(Group, const Sites&, const Callbacks&) {
 
 static void CheckMenuDiscovery() {
     using namespace settings;
+    static_assert(!SharedRosterEvent(costumeClothes) && !SharedRosterEvent(std::size(events)));
+    const char* expected[]={"EndBattleSettingWindow","EndStatusWindow","EndWeaponStatusWindow",
+                            "EndMagicWindow","EndMagicWindow","EndItemWindow"};
+    size_t checked=0;
+    for (const auto& group:groups) if (SharedRosterEvent(group.begin)) {
+        assert(checked<std::size(expected) && group.end==group.begin+1);
+        assert(std::string_view(group.owner)==expected[checked]);
+        const auto& event=events[group.begin];
+        assert(event.args==Args::Row && RecoveryEvent(group.begin)==(checked>=4));
+        assert(std::string_view(event.name)==(checked>=4 ? "OnRecoverListSetupItem" : "OnMemberListSetupItem"));
+        ++checked;
+    }
+    assert(checked==std::size(expected));
     std::set<std::string> owners;
     unsigned lookups = 0;
     auto resolve = [&](const char* name) {

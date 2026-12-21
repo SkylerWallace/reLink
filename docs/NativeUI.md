@@ -72,10 +72,22 @@ The roster and picker have separate native scroll boxes. Only complete
 extra rows count. Older or unfamiliar layouts keep their stock dimensions.
 When the roster overflows, the native bar appears to the left of the
 portraits. The stock black thumb turns white for contrast on blue.
-The picker keeps its right scrollbar. On recognized stock party
-and Changing Room lists, the adapter requires a vertical list with a known
-visible capacity. It leaves existing custom placement alone. The [matched retroFITS
+The picker keeps its right scrollbar. In the Party menu, battle and
+reserve lists show a horizontal scroll indicator below each overflowing
+row. Each thumb follows the native offset and leaves input to the game.
+Vertical lists use the native right scrollbar on overflow.
+When Change Party Members reports no size limit, reLink gives Frontline
+and Backline independent three-card viewports on overflow. It restores the
+stock limit when the members fit again. Changing Room support remains
+vertical only. Existing custom scrollbar placement is preserved. The [matched retroFITS
 pair](retroFITS.md) supports these pages after the native FITS row.
+
+Combat Settings, Party, Upgrade Weapons, and Spells share the vertical
+member list. Its left scrollbar stays beside the portraits when the list overflows.
+Items and Spells have separate recovery target lists. Each
+list keeps its own selection and scroll position. Explicit row limits
+take precedence. Unbounded lists use the eight-row base roster capacity.
+Materia & Equipment retains its measured layout.
 
 ## Widget helpers
 

@@ -4,6 +4,11 @@
 #include <shellapi.h>
 #include <shlobj.h>
 #include "Startup.h"
+#include "ReportRuntime.h"
+#include "ReportScan.h"
+#include <atomic>
+#pragma comment(lib, "ole32.lib")
+#include <memory>
 #include "ArchiveService.h"
 #include "Management.h"
 #include "Libraries.h"
@@ -175,7 +180,12 @@ bool PreviousGraphicsLoop() noexcept {
 
 // Build one reviewable attachment. Never include raw XML, save data,
 // user-entered text, DLLs, dumps, absolute paths, or arbitrary file contents.
-std::wstring SupportReport(const Registry& mods) noexcept {
+namespace {
+struct Snapshot {
+    fs::path file, root;
+    std::string summary, profile;
+};
+Snapshot CaptureSupportReport(const Registry& mods) noexcept {
     try {
         auto folder=ProfileHome(GameBin())/L"Reports";
         CheckDataPath(folder,true);
@@ -199,6 +209,13 @@ std::wstring SupportReport(const Registry& mods) noexcept {
             if (!ec) out << clean(file) << " bytes=" << size << "\r\n";
         }
         out << "Safe Mode=" << Safe() << " incomplete startup=" << Incomplete() << "\r\n";
+        const bool registered=std::any_of(mods.begin(),mods.end(),[](const Mod& m){return m.id==L"@retrofits";});
+        const auto count=[](int n){return n<0 ? std::string("unknown") : std::to_string(n);};
+        out << "\r\nRuntime integration\r\nretroFITS running=" << report::running
+            << " settingsRegistered=" << registered << " equipmentPaired=" << report::paired
+            << "\r\nRebirthUI=" << report::equipment << " localHooks=" << report::hooks
+            << "\r\nEquipment categories expected=" << count(report::expected)
+            << " actual=" << count(report::actual) << " (" << report::refresh << ")\r\n";
         out << archives::ArchiveSummary();
         const auto plan=Resolve(mods);
         std::ostringstream inventory;
@@ -254,27 +271,56 @@ std::wstring SupportReport(const Registry& mods) noexcept {
         trace(std::to_string(GetCurrentProcessId()),"Current session");
         auto file=folder/(L"reFramework-report-"+std::to_wstring(GetCurrentProcessId())+L"-"+
                           std::to_wstring(GetTickCount64())+L".txt");
-        auto bytes=out.str()+inventory.str();
-        // Keep crash evidence even on very large profiles. End at a complete UTF-8 line.
-        if (bytes.size()>65536) {
-            bytes.resize(bytes.rfind("\r\n",65450));
-            bytes+="\r\n[Report truncated at 64 KiB]\r\n";
-        }
-        if (!fs::exists(file) && WriteConfig(file,bytes)) return file.wstring();
+        return {file,GameBin().parent_path().parent_path().parent_path(),out.str(),inventory.str()};
+    } catch (...) { return {}; }
+}
+
+std::wstring Finish(const Snapshot& data) noexcept {
+    if (data.file.empty()) return {};
+    try {
+        if (fs::exists(data.file)) return {};
+        std::string bytes=data.summary;
+        try { bytes+=scan::Inventory(data.root); }
+        catch (...) { bytes+="\r\nInstallation scan unavailable\r\n"; }
+        bytes+=data.profile;
+        if (WriteFullReport(data.file,bytes)) return data.file.wstring();
     } catch (...) {}
     return {};
 }
 
-bool OpenSupportReport(const Registry& mods) noexcept {
-    const auto path=SupportReport(mods);
-    if (path.empty()) return false;
-    SHELLEXECUTEINFOW open{sizeof(open)};
-    open.fMask=SEE_MASK_FLAG_NO_UI|SEE_MASK_ASYNCOK;
-    open.lpVerb=L"open";
-    open.lpFile=path.c_str();
-    open.nShow=SW_SHOWNORMAL;
-    return ShellExecuteExW(&open)!=FALSE;
+std::atomic<bool> scanning{};
+void CALLBACK Generate(PTP_CALLBACK_INSTANCE callback,void* context) noexcept {
+    std::unique_ptr<Snapshot> data(static_cast<Snapshot*>(context));
+    const auto path=Finish(*data);
+    if (!path.empty()) {
+        SHELLEXECUTEINFOW open{sizeof(open)};
+        open.fMask=SEE_MASK_FLAG_NO_UI|SEE_MASK_NOASYNC;
+        open.lpVerb=L"open";
+        open.lpFile=path.c_str();
+        open.nShow=SW_SHOWNORMAL;
+        const auto com=CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);
+        ShellExecuteExW(&open);
+        if (SUCCEEDED(com)) CoUninitialize();
+    }
+    scanning=false;
+    (void)callback;
 }
+}
+
+std::wstring SupportReport(const Registry& mods) noexcept {
+    return Finish(CaptureSupportReport(mods));
+}
+
+bool OpenSupportReport(const Registry& mods) noexcept {
+    if (scanning.exchange(true)) return false;
+    // reLink stays loaded for the game lifetime. Only immutable values leave the game thread.
+    auto data=new(std::nothrow) Snapshot(CaptureSupportReport(mods));
+    if (data && !data->file.empty() && TrySubmitThreadpoolCallback(Generate,data,nullptr)) return true;
+    delete data;
+    scanning=false;
+    return false;
+}
+
 std::wstring SaveReport() noexcept {
     try {
         if (!Safe()) return {};

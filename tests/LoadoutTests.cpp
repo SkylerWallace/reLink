@@ -203,6 +203,9 @@ int wmain(int argc, wchar_t** argv) {
     page.Insert(menu);
     assert(menu.size() == 1 && menu[0].framework && menu[0].fields.size() == 3 && !PendingRestart(menu));
     assert(menu[0].fields.back().label==L"Create Bug Report");
+    const auto& reports=menu[0].fields.back();
+    assert(reports.saved==0 && reports.choices.size()==1 && reports.directory==-5);
+    assert(reports.choices[0]==L"Open Report...");
     auto saved = ReadLibraries(bin);
     std::wstring error;
     Loadout both{true, {{first}, {second}}};

@@ -49,6 +49,7 @@
 
 #ifdef RF_SHARED_LISTS
 #include "../../../sdk/RetroFitsPair.h"
+#include "../../../src/ReportRuntime.h"
 #endif
 
 namespace rui {
@@ -580,6 +581,10 @@ int32_t SimForeignRefresh(ScreenState* st, void* box)
 // The list's count changed after the framework's refresh: another mod set it later.
 void CountChanged(Registry* r, ScreenState* st, int32_t now)
 {
+#ifdef RF_SHARED_LISTS
+    settings::report::actual = now;
+    settings::report::refresh = "count changed after refresh";
+#endif
     if (now > st->count_set) {
         Log("the category list's count went from %d to %d after the framework's refresh: another mod's rows follow the "
             "framework's", st->count_set, now);
@@ -618,7 +623,15 @@ void RefreshCategories(Registry* r, void* window, void* original)
 #endif
     void* box = ReadPtr(ReadPtr(window, layout::kWindowCategoryList), layout::kListBox);
     int32_t count = -1;
+#ifdef RF_SHARED_LISTS
+    settings::report::expected = settings::report::actual = -1;
+    settings::report::refresh = "unreadable list";
+#endif
     if (!box || !ReadI32(box, layout::kBoxItemCount, &count)) return;
+#ifdef RF_SHARED_LISTS
+    settings::report::actual = count;
+    settings::report::refresh = "unexpected initial count";
+#endif
     ScreenState* st = State(r);
     if (st->window) SetFocus(r, st, -1, WindowMember(st->window));   // the refresh rebuilds the cells
     st->window = window;
@@ -650,6 +663,18 @@ void RefreshCategories(Registry* r, void* window, void* original)
     lead = EquipmentLead(count, settings::fits::HostLayout());
 #endif
     const CellMap map = MapCells(rows, kMaxRows, lead);
+#ifdef RF_SHARED_LISTS
+    settings::report::expected = map.count;
+    // Read the actual count even on early returns from a failed layout operation.
+    struct ObserveCount {
+        void* list;
+        ~ObserveCount() {
+            int32_t observed = -1;
+            settings::report::actual = ReadI32(list, layout::kBoxItemCount, &observed) ? observed : -1;
+            settings::report::refresh = "observed";
+        }
+    } observe{box};
+#endif
     const GameOps& g = Game();
 
     if (count != kVanillaRows) {

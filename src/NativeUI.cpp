@@ -1,4 +1,5 @@
 #include "NativeUI.h"
+#include "ReportRuntime.h"
 #include "../sdk/RetroFitsPair.h"
 #include "SharedLists.h"
 #include "ArchiveBindings.h"
@@ -60,19 +61,27 @@ bool RetroFitsOwnsRoom() { return fitsAttached && !fits::HostLayout(); }
 void StartNativeUI() noexcept {
     if (initialized) return;
     try {
-        if (rui_equipment_hooks_pending()) return;
+        if (rui_equipment_hooks_pending()) {
+            report::equipment = "pending";
+            return;
+        }
         initialized = true;
         if (!mcm::PrepareKeys()) {
+            report::equipment = "skipped (Options input)";
             Trace("UI equipment skipped: could not preserve Options input");
             return;
         }
         equipment = rui_connect(1, 2, "reframework.ui", "1");
         if (equipment && (equipment->major != 1 || equipment->minor < 2 ||
             equipment->size < sizeof(RuiApi))) equipment = nullptr;
+        report::equipment = equipment ? "connected" : "connection failed";
         ConnectLists(equipment);
         Trace("UI equipment available=%d provider=%s retroFITS=%d", !!equipment,
               equipment ? equipment->version() : rui_last_error(), fitsAttached);
-    } catch (...) { Trace("UI equipment unavailable"); }
+    } catch (...) {
+        report::equipment = "initialization exception";
+        Trace("UI equipment unavailable");
+    }
 }
 }
 
@@ -106,10 +115,12 @@ extern "C" int RF_ConnectRetroFITS(const RF_FitsPair* pair) {
     if (!pair) {
         if (!settings::fits::pair) return 0;
         settings::fits::pair=nullptr;
+        settings::report::paired=false;
         settings::ui::fitsAttached=false;
         return 1;
     }
     if (!settings::fits::Connect(pair)) return 0;
+    settings::report::paired=true;
     RF_RetroFITSAttached();
     return 1;
 }

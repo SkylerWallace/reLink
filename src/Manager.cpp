@@ -2,6 +2,7 @@
 #include <windows.h>
 #include <bcrypt.h>
 #include "Management.h"
+#include "ReportRuntime.h"
 #include "RegisteredPages.h"
 #include "../sdk/DualMode.h"
 #include "AutoArchives.h"
@@ -208,6 +209,7 @@ bool Switch(const Mod& mod, bool enable, std::wstring* issue = nullptr) {
             if (removeActions) removeActions(mod.id);
         }
         p.running = enable;
+        if (mod.id == L"retrofits") report::running = enable;
         Trace("MCM plugin id=%ls running=%d", mod.id.c_str(), enable);
         return true;
     } catch (...) {

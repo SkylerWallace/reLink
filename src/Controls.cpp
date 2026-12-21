@@ -833,6 +833,11 @@ Receipt ReadReceipt(const fs::path& file) {
 }
 
 std::string ReadConfig(const fs::path& file) { return Bytes(file, true, 65536); }
+// Support reports are output only. Keep the 64 KiB limit on configuration data.
+bool WriteFullReport(const fs::path& file, const std::string& bytes) {
+    return bytes.size() <= MAXDWORD && Write(file, bytes);
+}
+
 bool WriteConfig(const fs::path& file, const std::string& bytes) {
     return bytes.size() <= 65536 && Write(file, bytes);
 }

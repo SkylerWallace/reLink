@@ -108,3 +108,23 @@ The framework, SDK, and examples use the [MIT License](LICENSE).
 Keep the copyright and license notices with distributed copies.
 See [Third-party notices](ThirdPartyNotices.txt) for bundled dependencies.
 The license does not cover game assets or third-party mods.
+
+### Support reports
+
+Select **Create Bug Report** to open one local text file with mod settings,
+archive decisions, recent crash information, equipment status, and a background
+scan of binaries and shaders. Open Materia & Equipment first to capture its
+category counts. The file is saved in the profile's Reports folder. Review
+filenames before sharing. Nothing is uploaded.
+
+The scan compares game-relative paths, sizes, and SHA-256 hashes against Steam
+1.004 and 1.005. If the executable is unknown or unreadable, exact matches from
+either inventory are omitted. Other readable files are listed as **Unverified**
+with their hashes. They may be stock files from a newer release. This fallback
+requires no database update and does not determine whether reLink can run on a
+future game version.
+
+The scan excludes save folders, linked directories, and the development backup
+folders `retroFITS-auto-stock-smoke` and `retroFITS-startup-smoke-held`.
+For an offline or complete game integrity scan on Windows, use the
+[standalone diagnostics](https://github.com/SkylerWallace/retroFITS/tree/main/tools/rebirth-diagnostics).

@@ -47,6 +47,7 @@ bool StageLibraries(Libraries& saved, Loadout next, std::wstring& error, bool (*
 bool StageProfile(Libraries& saved, const std::wstring& name, std::wstring& error, bool (*schedule)() = ScheduleLibraries);
 bool FinishLibraries(bool deploy);
 std::string ReadConfig(const fs::path& file);
+bool WriteFullReport(const fs::path& file, const std::string& bytes);
 bool WriteConfig(const fs::path& file, const std::string& bytes);
 
 struct LibraryPage {

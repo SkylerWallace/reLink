@@ -2469,3 +2469,16 @@ Run retroFITS tests/SaveState.cmd from the project root.
 
 Keep upgrade, removal, additional display scales, and the Steam 1.004
 pass in release testing. The booth run used a limited outfit collection.
+
+### Support report inventory
+
+On Steam 1.005, select Create Bug Report before opening Materia & Equipment.
+Check for unknown category counts. Open the equipment screen, return to Settings,
+and repeat. Check the recorded counts against the visible rows, both standalone
+and with retroFITS. Verify that a second press during scanning starts no duplicate
+job. Repeat on Proton and verify that the text viewer opens or the report is
+available under Reports. Check a renamed ASI against an independent SHA-256.
+Confirm that one press starts the report without a chooser. Check the last row of
+a profile larger than 64 KiB in the same file. Verify both smoke backup directories
+are absent. In the offline fixture, an unknown executable must yield unverified
+fingerprints without claiming that files were added or modified.

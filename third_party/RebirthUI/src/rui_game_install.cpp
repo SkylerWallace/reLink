@@ -6,6 +6,9 @@
 #include <stdio.h>
 #include "rui_internal.h"
 #include "rui_build.h"
+#ifdef RF_SHARED_LISTS
+#include "../../../src/ReportRuntime.h"
+#endif
 #include "rui_hooks.h"
 #include "rui_sites.h"
 
@@ -24,6 +27,9 @@ bool CheckSites(const BuildInfo& build, char* why, size_t why_size)
 
 bool InstallGameHooks(Registry* r)
 {
+#ifdef RF_SHARED_LISTS
+    settings::report::hooks = "installation failed";
+#endif
     const BuildInfo* build = CurrentBuild();
     if (!build || !build->sites) { CopyText(r->status, sizeof r->status, "this build's sites weren't resolved"); return false; }
     char why[160] = "";
@@ -51,6 +57,9 @@ bool InstallGameHooks(Registry* r)
         Log("hook layer not installed: %s", why);
         return false;
     }
+#ifdef RF_SHARED_LISTS
+    settings::report::hooks = "installed";
+#endif
     snprintf(r->status, sizeof r->status, "installed on %s (%s), %s", build->name, build->brief, plan.note);
     Log("hook layer: installed on %s (%s), %s", build->name, build->brief, plan.note);   // in full (the status keeps 128 chars)
     return true;

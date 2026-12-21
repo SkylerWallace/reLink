@@ -878,11 +878,12 @@ void Editor::Option(const Event& native) {
         return;
     }
     if (e.kind == PressOption && !edit.Active() && mod.Contains(e.index)) {
+        // Reports remain available even when directory configuration is read-only.
         if (mod.framework && mod.fields[e.index].directory==-5) {
             busy=true;
             const bool ok=startup::OpenSupportReport(mods);
             busy=false;
-            ui::SetText(title,ok ? L"Report opened" : L"Could not open report");
+            ui::SetText(title,ok ? L"Report requested" : L"Report busy or unavailable");
             return;
         }
         if (mod.readOnly) return;

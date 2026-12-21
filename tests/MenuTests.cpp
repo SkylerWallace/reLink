@@ -1,6 +1,7 @@
 // Exercise the real menu coordinator with synchronous, recycled test widgets.
 // No game assets, hooks, Unreal installation, or live process are required.
 #include "Menu.h"
+#include "Startup.h"
 #include "LiveSettings.h"
 #include "ModBrowser.h"
 #include "Libraries.h"
@@ -101,6 +102,7 @@ bool SaveFavorites(const Favorites& before, const Favorites& next) noexcept {
 }
 int applied{};
 std::vector<size_t> lastOrder;
+bool reportTest{};
 void LibraryPage::Insert(Registry& mods) {
     if (!frameworkTest) return;
     Mod page;
@@ -108,9 +110,19 @@ void LibraryPage::Insert(Registry& mods) {
     if (browserTest) page.id = L"@framework";
     page.name = L"reLink Settings";
     page.fields = {{L"", L"External Mod Directory", L"Browse", Control::Dropdown, {L"Not configured"}}};
+    if (reportTest) {
+        page.fields.front().choices={L"Open Report..."};
+        page.fields.front().directory=-5;
+    }
     mods.insert(mods.begin(), page);
 }
-namespace startup { bool OpenSupportReport(const Registry&) noexcept { return true; } }
+namespace startup {
+int requestedReport{};
+bool OpenSupportReport(const Registry&) noexcept {
+    ++requestedReport;
+    return true;
+}
+}
 bool LibraryPage::Propose(const Field&, int, std::wstring&) { question = L"Add directory?"; return true; }
 bool LibraryPage::Save(Registry& pages, std::wstring&) {
     auto& page = pages.front();
@@ -969,6 +981,15 @@ int main() {
     scrollAvailable = true;
     frameworkTest = nativeDialogs = true;
     modCount = 0;
+    reportTest=true;
+    ++menu;
+    Begin(7);
+    assert(Before(Category(PressCategory,7))==Action::Open);
+    assert(Before(Category(PressCategory,0))==Action::Consume);
+    assert(Before(Category(PressOption,0))==Action::Consume);
+    assert(startup::requestedReport==1 && !answer);
+    assert(PageKey(menu,true,false) && PageKey(menu,true,false));
+    reportTest=false;
     ++menu;
     Begin(7);
     assert(Before(Category(PressCategory, 7)) == Action::Open && count == 1);

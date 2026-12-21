@@ -1,6 +1,8 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include "Startup.h"
+#include "ReportRuntime.h"
+#include "ReportScan.h"
 #include "ArchiveService.h"
 #include "ArchiveFixture.h"
 #include "StartupLoadout.h"
@@ -66,9 +68,51 @@ int main(int argc, char** argv) {
         sample.front().fields.front().presentation=Presentation::Text;
         settings::archives::RecordBlock(L"sample.pak",L"Rejected by loader");
         settings::archives::RecordBlock(L"private/folder",L"Hidden");
+        assert(scan::Lookup(L"end/binaries/win64/ff7rebirth_.exe",false)->size==124317952);
+        assert(scan::Lookup(L"end/binaries/win64/ff7rebirth_.exe",true)->size==126263624);
+        assert(!scan::Lookup(L"engine/plugins/fsrsubset/binaries/thirdparty/win64/amd_fidelityfx_upscaler_dx12.dll",true));
+        assert(std::string(scan::Identify("64646bbb2928bcccc75d1e68f8905ba9f2fb14982f84fa632c65b6fad14e3ce9"))=="retroFITS 1.2.0");
+        const auto stock=scan::Lookup(L"end/binaries/win64/dstorage.dll",false);
+        assert(scan::Matches(stock,stock->size,stock->hash));
+        assert(!scan::Matches(stock,stock->size,"different"));
+        assert(!scan::Matches(stock,stock->size+1,stock->hash));
+        for (const auto name:{"retroFITS-auto-stock-smoke","retroFITS-startup-smoke-held"}) {
+            const auto backupDir=bin.parent_path()/name;
+            fs::create_directories(backupDir);
+            std::ofstream(backupDir/"backup-test.dll") << "abc";
+        }
+        fs::create_directories(bin.parent_path()/"retroFITS-auto-stock-smoke-other");
+        std::ofstream(bin.parent_path()/"retroFITS-auto-stock-smoke-other"/"keep.dll") << "abc";
+        std::ofstream(bin/"renamed.ASI") << "abc";
+        fs::create_directories(bin/"Saved");
+        std::ofstream(bin/"Saved"/"hidden.dll") << "abc";
+        std::ofstream(bin/"example.fx") << "shader";
+        std::ofstream(bin/"dstorage.dll") << "unknown build";
+        assert(scan::Ignore(L"logs") && scan::Ignore(L".retrocache"));
+        assert(!scan::Candidate(L"mod.pak",L".pak"));
         const fs::path report=startup::SupportReport(sample);
         assert(report.parent_path()==recovery.parent_path()/"Reports");
         const auto contents=ReadConfig(report);
+        assert(contents.find("Executable fingerprint unavailable.")!=contents.npos);
+        assert(contents.find("backup-test.dll")==contents.npos && contents.find("keep.dll")!=contents.npos);
+        // Emulate a later release without launching a game or touching the actual installation.
+        const auto newRoot=bin/"future";
+        const auto future=newRoot/"End/Binaries/Win64";
+        fs::create_directories(future);
+        std::ofstream(future/"ff7rebirth_.exe") << "future release";
+        std::ofstream(future/"new-game-library.dll") << "abc";
+        std::ofstream(future/"dstorage.dll") << "new version";
+        const auto unknown=scan::Inventory(newRoot);
+        assert(unknown.find("Unrecognized executable.")!=unknown.npos);
+        assert(unknown.find("Unverified End/Binaries/Win64/ff7rebirth_.exe bytes=14 sha256=")!=unknown.npos);
+        assert(unknown.find("Unverified End/Binaries/Win64/new-game-library.dll")!=unknown.npos);
+        assert(unknown.find("Unverified End/Binaries/Win64/dstorage.dll")!=unknown.npos);
+        assert(unknown.find("Unverified=3")!=unknown.npos);
+        assert(unknown.find("Added")==unknown.npos && unknown.find("Modified")==unknown.npos);
+        assert(contents.find("End/Binaries/Win64/renamed.ASI bytes=3 sha256=ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")!=contents.npos);
+        assert(contents.find("example.fx")!=contents.npos && contents.find("hidden.dll")==contents.npos);
+        assert(contents.find("Unverified End/Binaries/Win64/dstorage.dll")!=contents.npos && contents.find(bin.u8string())==contents.npos);
+        assert(contents.find("expected=unknown actual=unknown")!=contents.npos);
         assert(contents.find("warning.pak - Warning - ")!=std::string::npos);
         assert(contents.find("sample.pak - Rejected by loader")!=std::string::npos);
         assert(contents.find("private/folder")==std::string::npos);
@@ -76,9 +120,21 @@ int main(int argc, char** argv) {
                contents.find("secret")==contents.npos && contents.find("text index=")==contents.npos);
         sample.front().fields.assign(3000,Field{L"effect",L"",L"",Control::Dropdown,{L"off",L"on"}});
         Sleep(20); // filenames use the process tick count
-        const auto large=ReadConfig(startup::SupportReport(sample));
-        assert(large.size()<=65536 && large.find("Report truncated")!=large.npos &&
-               large.find("Most recent Rebirth crash")!=large.npos);
+        settings::report::expected=4;
+        settings::report::actual=3;
+        settings::report::paired=true;
+        settings::report::running=true;
+        sample.front().id=L"@retrofits";
+        fs::path first=startup::SupportReport(sample);
+        std::ifstream stream(first,std::ios::binary);
+        const std::string full((std::istreambuf_iterator<char>(stream)),{});
+        assert(full.size()>65536 && full.find("Report truncated")==full.npos);
+        assert(full.find("running=1 settingsRegistered=1 equipmentPaired=1")!=full.npos);
+        assert(full.find("expected=4 actual=3")!=full.npos);
+        assert(!fs::exists(first.replace_extension(L"part2.txt")));
+        assert(full.find("Runtime integration")!=full.npos && full.find("Installation inventory")!=full.npos);
+        assert(full.find("renamed.ASI")!=full.npos && full.find("Current profile")!=full.npos);
+        assert(full.find("Most recent Rebirth crash")!=full.npos);
         assert(!startup::TitleReady());
         assert(!fs::file_size(marker) && fs::file_size(good));
         fs::copy_file(good, bin / "baseline.txt");

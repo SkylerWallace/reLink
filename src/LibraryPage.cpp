@@ -95,7 +95,8 @@ void LibraryPage::Build(Mod& page) {
             page.fields.push_back(std::move(row));
         }
     }
-    auto report=Action(L"Create Bug Report",L"Open a local text report with your mod list and recent crash details. Review it before sharing. Nothing is uploaded.",-5);
+    auto report=Action(L"Create Bug Report",
+        L"Open a local report with mod settings, crash details, equipment status, and file hashes. Review before sharing. Nothing is uploaded.",-5);
     report.choices={L"Open Report..."};
     page.fields.push_back(std::move(report));
     for (const auto& id : CurrentDiscovery().duplicates) {

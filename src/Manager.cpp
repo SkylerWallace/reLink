@@ -47,6 +47,7 @@ std::wstring Digest(const fs::path& file) {
 }
 
 fs::path NativeBinary(const Mod& mod) {
+    if (!mod.manager.loadBinary.empty()) return fs::path(mod.folder) / mod.manager.loadBinary;
     if (!mod.manager.dualBinary.empty()) return fs::path(mod.folder) / mod.manager.dualBinary;
     if (!mod.manager.adapterFile.empty()) return fs::path(mod.folder) / mod.manager.adapterFile;
     return fs::path(mod.folder) / (mod.manager.initializeAsi ? L"plugin.asi" : L"reFrameworkPlugin.dll");
@@ -114,7 +115,10 @@ bool Switch(const Mod& mod, bool enable, std::wstring* issue = nullptr) {
                 ~ReadLock() { if (handle != INVALID_HANDLE_VALUE) CloseHandle(handle); }
             } lock;
             const bool dual=!mod.manager.dualBinary.empty();
-            if (dual || (mod.manager.automaticStartup && !p.module)) {
+            const bool loadOnly = !mod.manager.loadBinary.empty();
+            if (loadOnly && (mod.manager.hot || mod.manager.phase != RF_PRE_MOUNT || dual ||
+                             mod.manager.initializeAsi || !mod.manager.adapterFile.empty())) return false;
+            if (loadOnly || dual || (mod.manager.automaticStartup && !p.module)) {
                 if (!dll.is_absolute() || p.module) return false;
                 lock.handle=CreateFileW(dll.c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,
                                         FILE_FLAG_OPEN_REPARSE_POINT,nullptr);
@@ -142,6 +146,17 @@ bool Switch(const Mod& mod, bool enable, std::wstring* issue = nullptr) {
                     Trace("MCM skipped already loaded module id=%ls", mod.id.c_str());
                     return false;
                 }
+                // An executable-side proxy can start independently, even after this phase.
+                if (loadOnly) {
+                    const auto sibling = GameBin() / dll.filename();
+                    if (GetModuleHandleW(sibling.c_str()) || GetFileAttributesW(sibling.c_str()) != INVALID_FILE_ATTRIBUTES ||
+                        GetLastError() != ERROR_FILE_NOT_FOUND) {
+                        if (issue) *issue = L"Check for a standalone copy of " + dll.filename().wstring() +
+                                            L" beside the game. Keep only one installation and restart";
+                        Trace("MCM skipped possible standalone DLL conflict id=%ls", mod.id.c_str());
+                        return false;
+                    }
+                }
                 p.module = LoadLibraryExW(dll.c_str(), nullptr,
                     LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
                 if (!p.module) {
@@ -152,12 +167,17 @@ bool Switch(const Mod& mod, bool enable, std::wstring* issue = nullptr) {
                     return false;
                 p.digest = mod.manager.digest;
                 p.binary = dll;
-                p.start = reinterpret_cast<decltype(p.start)>(GetProcAddress(p.module, "RF_Start"));
-                p.preMount = reinterpret_cast<RF_PreMountFn>(GetProcAddress(p.module, "RF_PreMount"));
-                p.stop = reinterpret_cast<decltype(p.stop)>(GetProcAddress(p.module, "RF_Stop"));
+                if (!loadOnly) {
+                    p.start = reinterpret_cast<decltype(p.start)>(GetProcAddress(p.module, "RF_Start"));
+                    p.preMount = reinterpret_cast<RF_PreMountFn>(GetProcAddress(p.module, "RF_PreMount"));
+                    p.stop = reinterpret_cast<decltype(p.stop)>(GetProcAddress(p.module, "RF_Stop"));
+                }
             }
             if (p.binary != dll || p.digest != mod.manager.digest) return false;
-            if (dual) {
+            if (loadOnly) {
+                // Windows has called DllMain. The DLL owns any asynchronous initialization.
+                Trace("MCM loadLibrary loaded id=%ls file=%ls", mod.id.c_str(), mod.manager.loadBinary.c_str());
+            } else if (dual) {
                 if (!StartDual(mod,p.module)) return false;
             } else if (mod.manager.initializeAsi) {
                 // Explicit startup-only ABI. Do not guess at UE4SS, proxy, or
@@ -218,7 +238,8 @@ const Mod* SamePackage(const Registry& mods, const Mod& mod) {
     for (const auto& m : mods)
         if (m.id == mod.id && m.folder == mod.folder && m.manager.type == mod.manager.type &&
             m.manager.automaticStartup == mod.manager.automaticStartup &&
-            m.manager.dualBinary == mod.manager.dualBinary && m.manager.adapterFile == mod.manager.adapterFile && m.manager.adapterHash == mod.manager.adapterHash) return &m;
+            m.manager.dualBinary == mod.manager.dualBinary && m.manager.loadBinary == mod.manager.loadBinary &&
+            m.manager.adapterFile == mod.manager.adapterFile && m.manager.adapterHash == mod.manager.adapterHash) return &m;
     return nullptr;
 }
 }

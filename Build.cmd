@@ -93,6 +93,10 @@ set "PRELOADED_TEST=%CONTROL_TEST%\Preloaded\End\Binaries\Win64"
 mkdir "%PRELOADED_TEST%" || exit /b 1
 copy /y "%COMPAT_TEST%\CompatibilityTests.exe" "%PRELOADED_TEST%\" >nul || exit /b 1
 "%PRELOADED_TEST%\CompatibilityTests.exe" preloaded || exit /b 1
+set "ATTACH_TEST=%CONTROL_TEST%\Attach\End\Binaries\Win64"
+mkdir "%ATTACH_TEST%" || exit /b 1
+copy /y "%COMPAT_TEST%\CompatibilityTests.exe" "%ATTACH_TEST%\" >nul || exit /b 1
+for %%C in (load off collision) do "%ATTACH_TEST%\CompatibilityTests.exe" %%C || exit /b 1
 set "LEGACY_TEST=%CONTROL_TEST%\Legacy\End\Binaries\Win64"
 mkdir "%LEGACY_TEST%" || exit /b 1
 cl %FLAGS% ..\tests\LegacyDiscoveryTests.cpp %MANAGEMENT% windowsapp.lib /Fe:"%LEGACY_TEST%\LegacyDiscoveryTests.exe" || exit /b 1

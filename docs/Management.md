@@ -205,7 +205,8 @@ meaning. Use **Mods → Compatibility** to check blocked entries.
 
 ### Native plugins
 
-For a proxy that also works standalone, follow the [dual-mode SDK guide](CppSDK.md#ship-one-dll-for-standalone-and-managed-use).
+For a DLL that starts on load, see [self-initializing DLLs](#self-initializing-dlls).
+For a proxy that needs SDK callbacks, follow the [dual-mode SDK guide](CppSDK.md#ship-one-dll-for-standalone-and-managed-use).
 Use an explicit binary filename and `RF_StartDual`. Only DLLs built for
 this interface can opt in.
 
@@ -225,6 +226,47 @@ list setup callback, with an Options fallback if that callback changes.
 Activation order controls initialization. See [startup phases](Archives.md)
 for preMount, postMount, gameReady, and uiReady plugins. Early handlers
 require restarting even when the manifest requests hot loading.
+
+### Self-initializing DLLs
+
+Use `loadLibrary` for an existing Windows x64 DLL that starts when loaded
+and can run from a package directory before the first archive mount.
+Keep the normal standalone installation available. Players choose **one**
+installation per game. With the game closed, place the same DLL alongside
+`reFramework.json` in `End/Mods/Example/` to let reLink manage startup.
+
+```json
+{
+  "schema": 2,
+  "id": "example.attach",
+  "name": "Example",
+  "description": "Starts the existing DLL before archive mounting.",
+  "management": {
+    "type": "native",
+    "phase": "preMount",
+    "adapter": "loadLibrary",
+    "binary": "Example.dll"
+  }
+}
+```
+
+- Use a single DLL filename with a 1–64 character ASCII stem containing
+  only letters, digits, underscores, or hyphens. Paths and `"hot": true`
+  are rejected. The [usual profile and update rules](#native-startup-and-updates)
+  apply. Disabling or reordering takes effect on restart.
+- reLink checks the declared file and loads it once by absolute path. Windows
+  calls `DllMain`. reLink calls no SDK, ASI, or custom entry point and keeps
+  the module resident until exit. A successful load says nothing about when
+  an asynchronous worker finishes. Verify the mod's effects and shutdown.
+- A same-name DLL beside the executable blocks managed loading. Two enabled
+  `loadLibrary` packages with matching filenames or SHA-256 hashes block
+  each other. Remove duplicate installations and disable other loaders
+  for this DLL. reLink cannot identify every renamed or third-party copy.
+- Confirm the mod can find its files from this location. Keep assets and
+  settings where the DLL expects them. A proxy that needs the game to
+  import its exports directly or needs an earlier startup point may require
+  an author change. Use [dual mode](CppSDK.md#ship-one-dll-for-standalone-and-managed-use)
+  for explicit host initialization, archive callbacks, or a registered page.
 
 ### Native startup and updates
 

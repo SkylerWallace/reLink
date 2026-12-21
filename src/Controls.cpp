@@ -464,9 +464,10 @@ void ManagementFields(Mod& mod, const JsonObject& data, AuthorReview* offline) {
     const bool automatic = setup.GetNamedBoolean(L"autoStart", true);
     m.automaticStartup = !offline && automatic && m.type != Package::Archive;
     if (setup.HasKey(L"binary")) {
-        if (m.type != Package::Native || setup.GetNamedString(L"adapter",L"") != L"dualMode" ||
+        const auto adapter = setup.GetNamedString(L"adapter", L"");
+        if (m.type != Package::Native || (adapter != L"dualMode" && adapter != L"loadLibrary") ||
             setup.GetNamedString(L"phase",L"") != L"preMount" || setup.GetNamedBoolean(L"hot",false))
-            throw std::runtime_error("binary requires a preMount dualMode plugin");
+            throw std::runtime_error("binary requires a startup-only preMount dualMode or loadLibrary plugin");
         const auto raw=setup.GetNamedString(L"binary");
         const std::wstring file(raw.c_str(),raw.size());
         auto stem=Path(file).stem().wstring();
@@ -478,7 +479,8 @@ void ManagementFields(Mod& mod, const JsonObject& data, AuthorReview* offline) {
             (stem.size()==4 && stem[3]>=L'0' && stem[3]<=L'9' &&
              (!_wcsnicmp(stem.c_str(),L"COM",3) || !_wcsnicmp(stem.c_str(),L"LPT",3))))
             throw std::runtime_error("expected a plain DLL filename");
-        m.dualBinary=file;
+        if (adapter == L"loadLibrary") m.loadBinary = file;
+        else m.dualBinary = file;
     } else if (setup.HasKey(L"adapter")) {
         if (m.type != Package::Native || setup.GetNamedString(L"adapter") != L"initializeASI" ||
             setup.HasKey(L"phase") || setup.GetNamedBoolean(L"hot", false))
@@ -1225,7 +1227,7 @@ bool SaveManagement(const Mod& before, const Mod& after, bool validateOnly) {
             before.manager.settingsFunction != current.manager.settingsFunction ||
             before.manager.legacyParty != current.manager.legacyParty || before.manager.events != current.manager.events || before.manager.followWorld != current.manager.followWorld ||
             before.manager.automaticStartup != current.manager.automaticStartup ||
-            before.manager.dualBinary != current.manager.dualBinary ||
+            before.manager.dualBinary != current.manager.dualBinary || before.manager.loadBinary != current.manager.loadBinary ||
             before.manager.initializeAsi != current.manager.initializeAsi || before.manager.patches != current.manager.patches ||
             before.manager.phase != current.manager.phase || before.manager.preserveName != current.manager.preserveName ||
             before.manager.hot != current.manager.hot || before.manager.requiresIds != current.manager.requiresIds ||

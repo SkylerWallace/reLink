@@ -173,7 +173,8 @@ Registry FieldMods() {
 void SyncRuntime(Registry& mods) {
     for (auto& mod : mods) {
         auto old = Lookup(mod.id.c_str());
-        if (old && (old->manager.adapterFile != mod.manager.adapterFile ||
+        if (old && (old->manager.loadBinary != mod.manager.loadBinary ||
+                    old->manager.adapterFile != mod.manager.adapterFile ||
                     old->manager.adapterHash != mod.manager.adapterHash)) old = nullptr;
         if (mod.manager.StartupPlugin()) {
             auto& enabled = mod.fields[mod.manager.first];

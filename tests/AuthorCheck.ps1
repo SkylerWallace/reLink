@@ -75,6 +75,24 @@ foreach ($bad in '../test.dll','sub/test.dll','C:test.dll','CON.dll','other.asi'
     Write-Fixture "$work\Dual\reFramework.json" ($dual.Replace('D3DCompiler_43.dll',$bad))
     Expect-Result @('--package',"$work\Dual") 1
 }
+[void](New-Item -ItemType Directory -Path "$work\Attach")
+$load = $dual.Replace('dualMode','loadLibrary').Replace('D3DCompiler_43.dll','Example.dll')
+Write-Fixture "$work\Attach\reFramework.json" $load
+Expect-Result @('--package',"$work\Attach") 1
+Write-Fixture "$work\Attach\Example.dll" 'inert'
+Expect-Result @('--package',"$work\Attach")
+foreach ($invalid in @(
+    $load.Replace('preMount','gameReady'),
+    $load.Replace('"phase":"preMount",',''),
+    $load.Replace('"binary":','"hot":true,"binary":'),
+    $load.Replace('Example.dll','../Example.dll'),
+    $load.Replace('Example.dll','CON.dll'),
+    $load.Replace(',"binary":"Example.dll"',''),
+    $load.Replace('loadLibrary','unknownAdapter')
+)) {
+    Write-Fixture "$work\Attach\reFramework.json" $invalid
+    Expect-Result @('--package',"$work\Attach") 1
+}
 Write-Fixture "$work\Native\reFrameworkPlugin.dll" 'inert'
 Expect-Result @('--package',"$work\Native")
 Write-Fixture "$work\Native\reFramework.state.json" '{}'

@@ -17,6 +17,7 @@ Plan Resolve(const Registry& mods) {
     Plan out;
     out.errors.resize(mods.size());
     std::map<std::wstring, size_t> ids;
+    std::map<std::wstring, size_t> loadNames, loadDigests;
     std::vector<std::vector<size_t>> dependants(mods.size());
     std::vector<size_t> degree(mods.size());
     for (size_t i = 0; i < mods.size(); ++i)
@@ -24,6 +25,21 @@ Plan Resolve(const Registry& mods) {
     for (size_t i = 0; i < mods.size(); ++i) {
         const auto& mod = mods[i];
         if (!Enabled(mod)) continue;
+        if (!mod.manager.loadBinary.empty()) {
+            // Reject both copies before either DLL can run its process-attach code.
+            auto unique = [&](auto& seen, const std::wstring& key) {
+                if (key.empty()) return;
+                const auto [first, inserted] = seen.emplace(key, i);
+                if (!inserted) {
+                    out.errors[first->second] = L"Duplicate startup DLL with " + mod.id;
+                    out.errors[i] = L"Duplicate startup DLL with " + mods[first->second].id;
+                }
+            };
+            auto name = mod.manager.loadBinary;
+            for (auto& c : name) if (c >= L'A' && c <= L'Z') c += L'a' - L'A';
+            unique(loadNames, name);
+            unique(loadDigests, mod.manager.digest);
+        }
         for (const auto& id : mod.manager.requiresIds) {
             auto it = ids.find(id);
             if (it == ids.end() || !Enabled(mods[it->second])) {

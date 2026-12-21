@@ -9,7 +9,7 @@ clients can keep their compiled binaries.
 | --- | --- |
 | Blueprint Actor | [Expose settings](docs/BlueprintConfig.md#direct-actor-settings) · [Step-by-step port](docs/Porting.md#walk-through-one-blueprint-port) |
 | Reunion plugin | [Check loader and client support](docs/ReunionClients.md) |
-| DLL | [Keep your existing loader](docs/CppSDK.md#add-optional-support-to-an-existing-dll) · [Use reLink as the host](docs/CppSDK.md#build-a-managed-plugin) |
+| DLL | [Manage a self-initializing DLL](docs/Management.md#self-initializing-dlls) · [Keep your existing loader](docs/CppSDK.md#add-optional-support-to-an-existing-dll) · [Use reLink as the host](docs/CppSDK.md#build-a-managed-plugin) |
 | PAK or IoStore | [Automatic discovery and optional metadata](docs/AutomaticArchives.md) |
 | INI or JSON settings | [Bind existing keys](docs/Declarative.md#short-manifests) |
 

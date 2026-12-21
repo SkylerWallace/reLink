@@ -1,6 +1,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include "Management.h"
+#include "ArchiveService.h"
 #include "../sdk/Catalog.h"
 #include "Layouts.h"
 #include <cassert>
@@ -73,8 +74,70 @@ void Legacy(const fs::path& root) {
 }
 }
 
-int main(int argc, char**) {
+void CheckLoadLibrary(const fs::path& bin, const std::string& stage) {
+    const auto folder = bin.parent_path().parent_path() / "Mods/Attach";
+    const auto dll = folder / "Example.dll";
+    const auto manifest = folder / "reFramework.json";
+    const auto write = [&](const char* adapter) {
+        std::ofstream(manifest) << R"({"schema":2,"id":"attach","name":"Example","description":"Test.",
+            "management":{"type":"native","phase":"preMount","adapter":")" << adapter <<
+            R"(","binary":"Example.dll"}})";
+    };
+    if (stage == "load") {
+        fs::create_directories(folder);
+        fs::copy_file("LegacyExample.asi", dll);
+        assert(DiscoverMods().empty() && !GetModuleHandleW(dll.c_str()));
+        write("loadLibrary");
+    }
+    auto mods = DiscoverMods();
+    assert(mods.size() == 1 && mods[0].manager.loadBinary == L"Example.dll");
+    assert(!mods[0].manager.hot && mods[0].fields[0].apply == Apply::Restart);
+    assert(!GetModuleHandleW(dll.c_str()));
+    std::wstring error;
+    if (stage == "load") {
+        assert(mods[0].fields[0].saved && !mods[0].fields[0].active);
+        auto copies = mods;
+        copies.push_back(mods.front());
+        copies[1].id = L"second";
+        copies[1].manager.loadBinary = L"Other.dll";
+        assert(Resolve(copies).order.empty()); // Same bytes under another name.
+        copies[1].manager.digest = L"different";
+        copies[1].manager.loadBinary = L"EXAMPLE.dll";
+        assert(Resolve(copies).order.empty());
+        copies[1].fields[0].saved = 0;
+        assert(Resolve(copies).order.size() == 1);
+        write("dualMode");
+        assert(!Manage(mods,0,0,0,error)); // Stale adapter identity.
+        write("loadLibrary");
+    }
+    if (stage == "collision") fs::copy_file(dll,bin / dll.filename());
+    settings::archives::Begin();
+    BootMods();
+    auto after = DiscoverMods();
+    assert(after.size() == 1);
+    const auto module = GetModuleHandleW(dll.c_str());
+    if (stage == "load") {
+        assert(module && after[0].fields[0].active);
+        auto count = reinterpret_cast<unsigned(*)()>(GetProcAddress(module,"StartCount"));
+        assert(count && count() == 0); // The adapter must never call InitializeASI.
+        assert(Manage(after,0,0,0,error) && PendingRestart(after));
+        assert(GetModuleHandleW(dll.c_str()) == module && count() == 0);
+    } else if (stage == "off") {
+        assert(!module && !after[0].fields[0].saved);
+        assert(Manage(after,0,0,1,error) && PendingRestart(after) && !GetModuleHandleW(dll.c_str()));
+    } else {
+        assert(stage == "collision" && !module && after[0].FailedStartup());
+        assert(after[0].manager.status.find(L"standalone") != std::wstring::npos);
+    }
+    std::printf("loadLibrary %s passed\n",stage.c_str());
+}
+
+int main(int argc, char** argv) {
     const auto bin = GameBin();
+    if (argc == 2 && std::string(argv[1]) != "preloaded") {
+        CheckLoadLibrary(bin,argv[1]);
+        return 0;
+    }
     if (argc == 2) {
         // Simulate another loader starting a manually approved ASI before gameReady.
         const auto folder = bin / "reFramework/Mods/AlreadyLoaded";

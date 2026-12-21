@@ -5,6 +5,7 @@
 #include <windows.h>
 #include <winrt/base.h>
 #include "AuthorReview.h"
+#include "Management.h"
 #include <iostream>
 #include <set>
 #include <string_view>
@@ -55,8 +56,7 @@ void Archive(const fs::path& dir,bool blueprint=false) {
 void CheckPackage(const Mod& mod,const fs::path& dir) {
     Require(!fs::exists(dir/"reFramework.state.json"),"remove player state reFramework.state.json");
     if (mod.manager.type==Package::Native) {
-        Plain(dir/(!mod.manager.dualBinary.empty() ? mod.manager.dualBinary :
-                   mod.manager.initializeAsi ? L"plugin.asi" : L"reFrameworkPlugin.dll"));
+        Plain(dir / NativeBinary(mod).filename());
     } else if (mod.manager.type==Package::Blueprint) {
         Plain(dir/"Content",true);
         Plain(dir/"Content/Paks",true);

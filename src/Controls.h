@@ -140,6 +140,7 @@ struct Management {
     bool preserveName{}, initializeAsi{};
     bool automaticStartup{};
     std::wstring dualBinary;
+    std::wstring loadBinary; // Explicit pre-mount DLL with no host callbacks.
     std::wstring adapterFile, adapterHash; // Manifest-free module or Blueprint group
     blueprint::Clients reunion;
     std::vector<ArchivePatch> patches;

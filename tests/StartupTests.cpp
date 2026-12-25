@@ -100,7 +100,7 @@ int main(int argc, char** argv) {
                      "3 t=7 Recovery automatic safe mode snapshot=0\n"
                      "4 t=7 MCM missed startup phase id=retrofits required=1 current=2\n"
                      "5 t=7 Recovery marker C:\\private\\secret\n6 t=7 Archive routes hidden@example.org\n"
-                     "7 t=7 Recovery title callback index=0\n";
+                     "7 t=7 Recovery title hook registered=0\n";
             for (int i=0;i<1200;++i) trace << "8 t=7 MCM focus row=2\n";
             trace << "9 t=7 Recovery title fallback from Options\n10 t=7 MCM focus row=9\n";
         }
@@ -108,7 +108,7 @@ int main(int argc, char** argv) {
         assert(report.parent_path()==recovery.parent_path()/"Reports");
         const auto contents=ReadConfig(report);
         for (auto event:{"Archive discovery","Archive pre-mount","Recovery automatic","MCM missed startup",
-                         "Recovery title callback","Recovery title fallback","MCM focus row=9"}) {
+                         "Recovery title hook registered=0","Recovery title fallback","MCM focus row=9"}) {
             const auto at=contents.find(event);
             assert(at!=contents.npos && contents.find(event,at+1)==contents.npos);
         }

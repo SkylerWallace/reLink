@@ -322,6 +322,8 @@ void Start() {
         const char* failure = failures[n];
         if (!failure && !Register(group, sites, observers)) failure = "registration changed or busy";
 #ifdef REFRAMEWORK_MCM
+        if (group.begin == titleSetup)
+            Trace("Recovery title hook registered=%d", !failure);
         if (group.begin == editorBegin) {
             mcm::EnableEditor(!failure);
             Trace("MCM editor %s", failure ? failure : "registered");

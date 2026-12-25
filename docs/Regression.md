@@ -64,6 +64,20 @@ the checkpoint, and restored Mods. The list included retroFITS, and Back
 returned to Options without a restart prompt. This run covered Retry
 Loadout only. The player's full mod combination remains unverified.
 
+### Bug report startup events
+
+Generate a report after repeated menu navigation. Check that both the
+current log and a matching crash log retain early events, even when the
+last 12,000 bytes contain only menu traffic. Look for title hook registration,
+the index-zero callback, and the Options fallback separately. A missing
+line is inconclusive if the log is unavailable or the selection is limited.
+
+Replaying two Steam 1.005 recovery logs with a synthetic crash record and
+2,200 extra focus events kept the dialog and restart in the earlier session.
+The current session retained retroFITS activation, pre-mount registration,
+and checkpoint success. Native tests also cover path filtering, oversized
+logs, incomplete lines, unavailable logs, and overlapping read windows.
+
 ### Failed activation and compatibility scanning
 
 - Run InspectBuild on the Steam 1.004 and 1.005 executables. Its private

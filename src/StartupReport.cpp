@@ -15,6 +15,7 @@
 #include <fstream>
 #include <algorithm>
 #include <chrono>
+#include <cstring>
 #include <sstream>
 
 namespace settings::mcm::startup {
@@ -219,7 +220,7 @@ void ReportEvents(std::ostream& out, const fs::path& path) {
             if (space==line.npos || space==tick+3 || line[space]!=' ') continue;
             auto matches=[&](std::initializer_list<const char*> prefixes) {
                 for (auto prefix:prefixes)
-                    if (line.find(prefix,space+1)==space+1) return true;
+                    if (line.compare(space+1,strlen(prefix),prefix)==0) return true;
                 return false;
             };
             const bool boot=matches({"Archive discovery ","Archive routes ","Archive adapter ",
@@ -228,7 +229,7 @@ void ReportEvents(std::ostream& out, const fs::path& path) {
                 "MCM editor ","EndStartMenu ","Game restart parent=","Restart handoff failed.",
                 "Recovery automatic ","Recovery marker ","Recovery checkpoint ","Recovery title ",
                 "Recovery restart","Recovery tracking "});
-            if (!boot && (offset+at<recent || !matches({"Archive ","Blueprint registered ",
+            if (!boot && (offset+std::streamoff(at)<recent || !matches({"Archive ","Blueprint registered ",
                 "Blueprint field ","Recovery ","MCM commit ","MCM save-error ","MCM focus ",
                 "UI equipment ","MCM restart "}))) continue;
             if (matches({"MCM plugin id=","MCM plugin unavailable "}) && ++plugins>24) continue;

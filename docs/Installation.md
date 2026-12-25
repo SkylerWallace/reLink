@@ -183,6 +183,12 @@ mod may be unrelated to a delayed failure. The report omits path-bearing
 log lines, raw crash XML, and memory dumps. Review mod names and messages
 before sharing. reLink never uploads the report.
 
+The separate **Create Bug Report** action in reLink Settings keeps selected
+startup and recovery events for the current session and a matching crash
+session. It checks the first 1 MiB and the last 12,000 bytes of each log
+and marks limited selections. It lists recent activity separately. Missing
+events alone cannot confirm that a callback failed.
+
 Both restart choices default to Cancel. Follow the in-game instructions
 if you need to exit and relaunch manually. Rebirth may still show its own
 fatal error at the time of a crash. If the game stays closed, launch Rebirth

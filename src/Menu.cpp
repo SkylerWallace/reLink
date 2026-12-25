@@ -804,8 +804,10 @@ void AfterStock(const Event& e) {
     // Some title replacements skip the stock title list callback. BootMods
     // can first enter Safe Mode here, before the editor reads saved switches.
     // A normal retry must also finish startup and clear the marker.
-    if (e.origin == Origin::Title && startup::TitleReady())
+    if (e.origin == Origin::Title && startup::TitleReady()) {
+        Trace("Recovery title fallback from Options");
         startup::ShowRecovery(e.owner);
+    }
     if (startup::Safe()) return;
     editor.lightBackground = e.origin == Origin::System;
     editor.Prepare(e.owner, e.options);

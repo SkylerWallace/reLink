@@ -179,6 +179,7 @@ void Observe(void* context, void* stack, void* result) {
 #ifdef REFRAMEWORK_MCM
     if constexpr (I == titleSetup) {
         if (decoded.owner && decoded.index == 0) {
+            Trace("Recovery title callback index=0");
             ui::VerifyDispatcher("title");
             archives::Advance(RF_POST_MOUNT);
             ui::StartNativeUI();

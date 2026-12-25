@@ -1,3 +1,10 @@
+# reLink 2.1.1
+
+- **Startup Recovery.** If the title screen skips the recovery window, open Options from the title screen and choose **Retry Loadout**. Safe Mode no longer presents paused mods as pending changes. A successful retry clears the startup marker when you reach title Options.
+- **Bug reports.** Reports keep startup and recovery events separate from recent menu activity. This helps identify missed archive loading, skipped title callbacks, and failed restarts even after a long menu session.
+
+Download **reLink.zip**. The identical **reFramework.zip** supports existing updaters. Install only one. See the [installation guide](docs/Installation.md).
+
 # reLink 2.1.0
 
 - **Local Co-op compatibility.** You can now open Mods and Co-op in the same session. reLink preserves compatible input handlers installed earlier by other DLLs for Options and controller input.

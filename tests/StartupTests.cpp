@@ -90,9 +90,40 @@ int main(int argc, char** argv) {
         std::ofstream(bin/"dstorage.dll") << "unknown build";
         assert(scan::Ignore(L"logs") && scan::Ignore(L".retrocache"));
         assert(!scan::Candidate(L"mod.pak",L".pak"));
+        // Use this disposable game's own temp folder for the live PID.
+        const auto logs=bin/"Saved";
+        assert(SetEnvironmentVariableW(L"TMP",logs.c_str()));
+        const auto log=logs/("reFramework-Settings-"+std::to_string(GetCurrentProcessId())+".log");
+        {
+            std::ofstream trace(log);
+            trace << "1 t=7 Archive discovery plugin=Ok\n2 t=7 Archive pre-mount engine=1 handlers=1\n"
+                     "3 t=7 Recovery automatic safe mode snapshot=0\n"
+                     "4 t=7 MCM missed startup phase id=retrofits required=1 current=2\n"
+                     "5 t=7 Recovery marker C:\\private\\secret\n6 t=7 Archive routes hidden@example.org\n"
+                     "7 t=7 Recovery title callback index=0\n";
+            for (int i=0;i<1200;++i) trace << "8 t=7 MCM focus row=2\n";
+            trace << "9 t=7 Recovery title fallback from Options\n10 t=7 MCM focus row=9\n";
+        }
         const fs::path report=startup::SupportReport(sample);
         assert(report.parent_path()==recovery.parent_path()/"Reports");
         const auto contents=ReadConfig(report);
+        for (auto event:{"Archive discovery","Archive pre-mount","Recovery automatic","MCM missed startup",
+                         "Recovery title callback","Recovery title fallback","MCM focus row=9"}) {
+            const auto at=contents.find(event);
+            assert(at!=contents.npos && contents.find(event,at+1)==contents.npos);
+        }
+        assert(contents.find("secret")==contents.npos && contents.find("hidden@")==contents.npos);
+        assert(contents.size()<24000);
+        {
+            std::ofstream trace(log);
+            trace << "1 t=7 Archive adapter inactive\n" << std::string(1100000,'x')
+                  << "2 t=7 Recovery title forged\n3 t=7 MCM focus row=8\n";
+        }
+        Sleep(20); // Report filenames include the process tick count.
+        const auto limited=ReadConfig(startup::SupportReport(sample));
+        assert(limited.find("Archive adapter inactive")!=limited.npos && limited.find("forged")==limited.npos);
+        assert(limited.find("Startup selection limited")!=limited.npos && limited.find("focus row=8")!=limited.npos);
+        fs::remove(log);
         assert(contents.find("Executable fingerprint unavailable.")!=contents.npos);
         assert(contents.find("backup-test.dll")==contents.npos && contents.find("keep.dll")!=contents.npos);
         // Emulate a later release without launching a game or touching the actual installation.
@@ -128,6 +159,7 @@ int main(int argc, char** argv) {
         fs::path first=startup::SupportReport(sample);
         std::ifstream stream(first,std::ios::binary);
         const std::string full((std::istreambuf_iterator<char>(stream)),{});
+        assert(full.find("Current session (selected events)\r\nUnavailable")!=full.npos);
         assert(full.size()>65536 && full.find("Report truncated")==full.npos);
         assert(full.find("running=1 settingsRegistered=1 equipmentPaired=1")!=full.npos);
         assert(full.find("expected=4 actual=3")!=full.npos);

@@ -181,6 +181,71 @@ bool PreviousGraphicsLoop() noexcept {
 // Build one reviewable attachment. Never include raw XML, save data,
 // user-entered text, DLLs, dumps, absolute paths, or arbitrary file contents.
 namespace {
+// A busy Options session can displace the entire boot sequence from the
+// tail. Keep lifecycle events separate from per-file and per-row traffic.
+void ReportEvents(std::ostream& out, const fs::path& path) {
+    CheckDataPath(path.parent_path(),false);
+    if (GetFileAttributesW(path.c_str()) & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) {
+        out << "Unavailable\r\n";
+        return;
+    }
+    std::ifstream file(path,std::ios::binary | std::ios::ate);
+    const std::streamoff size=file.tellg();
+    if (size<=0) { out << "Unavailable\r\n"; return; }
+    constexpr std::streamoff limit=1024*1024;
+    const auto recent=std::max<std::streamoff>(0,size-12000);
+    std::ostringstream startup, tail;
+    unsigned kept=0, plugins=0;
+    auto read=[&](std::streamoff begin,std::streamoff end) {
+        // Read one preceding byte so a boundary never creates a partial event.
+        const auto offset=begin ? begin-1 : 0;
+        std::string bytes(size_t(end-offset),'\0');
+        file.seekg(offset);
+        if (!file.read(bytes.data(),end-offset)) return;
+        size_t pos=0;
+        while (pos<bytes.size()) {
+            const auto next=bytes.find('\n',pos);
+            if (next==bytes.npos) break;
+            const auto at=pos;
+            pos=next+1;
+            if ((begin && !at) || next-at>301) continue;
+            auto line=bytes.substr(at,next-at);
+            if (!line.empty() && line.back()=='\r') line.pop_back();
+            if (line.size()>300 || line.find_first_of("\\/:<>@")!=line.npos ||
+                std::any_of(line.begin(),line.end(),[](unsigned char c){return c<32 || c==127;})) continue;
+            const auto tick=line.find_first_not_of("0123456789");
+            if (!tick || tick==line.npos || line.compare(tick,3," t=")) continue;
+            const auto space=line.find_first_not_of("0123456789",tick+3);
+            if (space==line.npos || space==tick+3 || line[space]!=' ') continue;
+            auto matches=[&](std::initializer_list<const char*> prefixes) {
+                for (auto prefix:prefixes)
+                    if (line.find(prefix,space+1)==space+1) return true;
+                return false;
+            };
+            const bool boot=matches({"Archive discovery ","Archive routes ","Archive adapter ",
+                "Archive pre-mount ","Archive loader ","Archive phase callback ",
+                "MCM missed startup phase ","MCM startup ","MCM plugin id=","MCM plugin unavailable ",
+                "MCM editor ","EndStartMenu ","Game restart parent=","Restart handoff failed.",
+                "Recovery automatic ","Recovery marker ","Recovery checkpoint ","Recovery title ",
+                "Recovery restart","Recovery tracking "});
+            if (!boot && (offset+at<recent || !matches({"Archive ","Blueprint registered ",
+                "Blueprint field ","Recovery ","MCM commit ","MCM save-error ","MCM focus ",
+                "UI equipment ","MCM restart "}))) continue;
+            if (matches({"MCM plugin id=","MCM plugin unavailable "}) && ++plugins>24) continue;
+            if (boot && ++kept>64) continue;
+            std::wstring wide(line.size(),L'\0');
+            wide.resize(MultiByteToWideChar(CP_ACP,0,line.data(),int(line.size()),wide.data(),int(wide.size())));
+            (boot ? startup : tail) << fs::path(wide).u8string() << "\r\n";
+        }
+    };
+    if (recent<=limit) read(0,size);
+    else { read(0,limit); read(recent,size); }
+    out << "Startup and recovery\r\n" << startup.str();
+    if (!kept) out << "No matching startup events\r\n";
+    if (plugins>24 || kept>64 || recent>limit) out << "Startup selection limited\r\n";
+    out << "Recent events\r\n" << tail.str();
+}
+
 struct Snapshot {
     fs::path file, root;
     std::string summary, profile;
@@ -249,23 +314,9 @@ Snapshot CaptureSupportReport(const Registry& mods) noexcept {
             auto length=GetTempPathW(MAX_PATH,temp);
             if (!length || length>=MAX_PATH || pid.empty()) return;
             const auto path=fs::path(temp)/("reFramework-Settings-"+pid+".log");
-            std::string checked;
-            bool present=false;
-            const auto tail=DiagnosticText(L"\r\nLog: "+path.wstring()+L"\r\n",checked,present);
             out << "\r\n" << label << " (selected events)\r\n";
-            if (!present) { out << "Unavailable\r\n"; return; }
-            std::wistringstream lines(tail);
-            std::wstring line;
-            while (std::getline(lines,line)) {
-                if (!line.empty() && line.back()==L'\r') line.pop_back();
-                auto start=line.find(L" t=");
-                if (start==line.npos || line.size()>300 || line.find_first_of(L"\\/:<>@")!=line.npos) continue;
-                start=line.find(L' ',start+1);
-                if (start==line.npos) continue;
-                for (auto prefix:{L"Archive ",L"Blueprint registered ",L"Blueprint field ",L"Recovery ",
-                                  L"MCM commit ",L"MCM save-error ",L"MCM focus ",L"UI equipment ",L"MCM restart "})
-                    if (line.find(prefix,start+1)==start+1) { out << fs::path(line).u8string() << "\r\n"; break; }
-            }
+            try { ReportEvents(out,path); }
+            catch (...) { out << "Unavailable\r\n"; }
         };
         trace(crashed,"Crash session");
         trace(std::to_string(GetCurrentProcessId()),"Current session");

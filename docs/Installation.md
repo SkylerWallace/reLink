@@ -156,7 +156,9 @@ and a crash can all leave the same marker. The framework skips managed
 plugins, the Mods editor, routed IoStore packs in `End/Mods`, and
 routed archives in `~reFramework` and `~mods`
 before Rebirth reads them. Once the title menu is ready, use the game's
-**Startup Recovery** window.
+**Startup Recovery** window. If the title list never opened recovery,
+open Options from the title screen. Choose **Retry Loadout** after fixing
+the startup problem. An ordinary restart keeps Safe Mode active.
 
 - **Continue in Safe Mode** returns to the title menu. Back does the same.
   The original files and saved choices stay in place. Recovery appears

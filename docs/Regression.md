@@ -47,6 +47,23 @@ Quick HUD in order. Pinning and unpinning Startup Test kept focus on one
 row, preserved Sample Mod in favorites.json, and allowed a normal return
 to Options. This check covers the title menu with the loaders together.
 
+### Safe Mode without title list setup
+
+On a disposable Steam 1.005 profile, interrupt startup and skip the stock
+title list callback. Open title Options. Verify stock categories, a single
+Startup Recovery dialog, and no pending restart on Back. Check that System
+Options cannot trigger recovery. Continue in Safe Mode, relaunch, select
+Retry Loadout, and confirm the saved switches survive a successful startup.
+
+Steam 1.005 live check with retroFITS 2.0.3 and a seeded startup marker
+passed. The standalone DLL showed recovery at the title. With title setup
+registration omitted in a test build, the title stayed quiet and opening
+Options showed one recovery dialog over seven stock categories. Retry
+Loadout restarted the game. Opening Options then cleared the marker, saved
+the checkpoint, and restored Mods. The list included retroFITS, and Back
+returned to Options without a restart prompt. This run covered Retry
+Loadout only. The player's full mod combination remains unverified.
+
 ### Failed activation and compatibility scanning
 
 - Run InspectBuild on the Steam 1.004 and 1.005 executables. Its private

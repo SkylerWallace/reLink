@@ -117,6 +117,19 @@ void LibraryPage::Insert(Registry& mods) {
     mods.insert(mods.begin(), page);
 }
 namespace startup {
+bool safe{}, recoveryShown{};
+uintptr_t recoveryOwner{};
+bool Safe() noexcept { return safe; }
+bool normalTitle{};
+bool TitleReady() noexcept {
+    if (!safe) normalTitle = true;
+    return safe && !recoveryShown;
+}
+void ShowRecovery(uintptr_t owner) noexcept {
+    assert(!recoveryShown);
+    recoveryShown = true;
+    recoveryOwner = owner;
+}
 int requestedReport{};
 bool OpenSupportReport(const Registry&) noexcept {
     ++requestedReport;
@@ -565,12 +578,26 @@ int main() {
     Begin(7);
     assert(writes == 0);
     input = true;
+    // Safe Mode without the stock title callback must never stage the
+    // saved loadout as a restart. Only title Options can offer recovery.
+    startup::safe = true;
+    origin = Origin::System;
+    Begin(7);
+    assert(count == 7 && writes == 0 && !startup::recoveryShown);
+    origin = Origin::Title;
+    Begin(7);
+    assert(count == 7 && writes == 0 && startup::recoveryOwner == menu);
+    Begin(7);
+    assert(count == 7 && writes == 0);
+    startup::safe = false;
+    assert(!startup::normalTitle);
     for (int stock : {7, 7, 8, 12}) {
         // Reopen the same instance with seven categories, then simulate
         // fresh instances on builds with additional native categories.
         origin = stock == 8 ? Origin::System : Origin::Title;
         if (stock != 7) menu = 100 + stock;
         Begin(stock);
+        assert(startup::normalTitle);
         assert(count == stock + 1 && row == L"Mods");
         const int before = writes;
         // The native game also issues setup at zero with the *old*

@@ -1,5 +1,6 @@
 #include "Menu.h"
 #include "Restart.h"
+#include "Startup.h"
 #include "MenuNames.h"
 #include "LiveSettings.h"
 #include "MenuTools.h"
@@ -800,6 +801,12 @@ void AfterStock(const Event& e) {
     }
     editor = {};
     BootMods();
+    // Some title replacements skip the stock title list callback. BootMods
+    // can first enter Safe Mode here, before the editor reads saved switches.
+    // A normal retry must also finish startup and clear the marker.
+    if (e.origin == Origin::Title && startup::TitleReady())
+        startup::ShowRecovery(e.owner);
+    if (startup::Safe()) return;
     editor.lightBackground = e.origin == Origin::System;
     editor.Prepare(e.owner, e.options);
     browser = {};

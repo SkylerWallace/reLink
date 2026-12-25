@@ -99,7 +99,8 @@ void CALLBACK Open(HWND, UINT, UINT_PTR timer, DWORD) {
     if (menu.timer != timer) return;
     KillTimer(nullptr, timer);
     menu.timer = 0;
-    if (ui::IsA(menu.title, "EndStartMenu")) Options(menu.title);
+    if (ui::IsA(menu.title, "EndStartMenu") || ui::IsA(menu.title, "EndMainOptionsMenu"))
+        Options(menu.title);
     else Trace("Recovery title unavailable");
 }
 }

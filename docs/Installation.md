@@ -1,15 +1,14 @@
 # Install, upgrade, or remove reLink
 
 From [GitHub Releases](https://github.com/SkylerWallace/reFramework/releases/latest),
-download **reLink.zip** under Assets. Older releases use **reFramework.zip**.
-When both appear, their contents are identical. Install just one.
+download **reLink.zip** under Assets.
 Leave existing `reFramework` folders, profiles, and manifests in place.
 GitHub's
 source archives contain the project files. The standalone ZIP includes
 `D3DCompiler_43.dll` with embedded third-party notices. For a source checkout,
 follow the [development build instructions](../README.md#test-the-development-build).
 
-Close the game and wait for any optional updater to exit. Use a copied Steam
+Close the game. Use a copied Steam
 installation and backed-up saves while testing. Keep the release ZIP and
 compare its SHA-256 with the published checksums. Use trusted packages
 only. The helper checks file identity, not publisher authenticity.
@@ -35,11 +34,9 @@ See [Using Mods](UsingMods.md) for load order, profiles, and examples.
 
 To check a download in PowerShell, run
 `Get-FileHash -Algorithm SHA256 .\reLink.zip` in its
-folder. Compare the result with the matching filename in the release's
-`SHA256SUMS.txt`. Stop if they differ. Keep the AuthorKit ZIP outside the game.
+folder. Compare the result with the matching filename in the release notes. Stop if they differ. Keep the AuthorKit ZIP outside the game.
 
-The DLL handles restarts on its own. To enable in-game update offers,
-install the [optional updater](Updates.md) as a separate download.
+The DLL handles restarts on its own.
 If replacing an older deployment, follow the [migration steps](DllOnly.md#installing-and-reverting).
 A leftover `End\Content\Paks\~reFramework` can block direct mounts.
 

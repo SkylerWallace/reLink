@@ -28,8 +28,7 @@ format.
   notices with those sources and verify both ZIPs. Preserve attribution
   and describe local changes when updating vendored code.
 - The [MIT license](../LICENSE) covers the framework, SDK, and examples.
-  Retain the license in the player and author notices, as well as in the
-  optional Vortex extension. The icon catalog contains metadata only.
+  Retain the license in the player and author notices. The icon catalog contains metadata only.
 - The [README](../README.md), [installation guide](Installation.md), and
   [roadmap](Roadmap.md) now use the latest release link. Verify the target
   repository, the [compatibility link](LegacyDiscovery.md), and download

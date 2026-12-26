@@ -2,9 +2,8 @@
 
 ## 1.1.0
 
-The [player package](DllOnly.md) uses one DLL. Keep [updates](Updates.md)
-optional. Continue Steam 1.004, Proton, and managed loadout validation
-separately from the Windows release and offline rehearsal tests.
+The [player package](DllOnly.md) uses one DLL. Continue Steam 1.004, Proton, and managed loadout validation
+separately from the Windows release checks.
 
 ## Historical 1.0.0 plan
 
@@ -28,10 +27,6 @@ public. Preserve a private backup of the development history.
 - 5.7 [Cross-version startup, menus, and field entry](SteamCompatibility.md).
   Both Steam builds reached the field. The updated managed retroFITS client supports both versions.
 - 5.8 [Hands-on checks](SteamCompatibility.md#batch-58-with-a-tester).
-- 5.9.0–5.9.3 [Framework updates](Updates.md). Automatic checks, explicit
-  approval, manual installation, the Vortex Nexus Files link, and optional
-  bridge deployment and rollback rehearsals.
-  Verify the public feed and stock Rebirth extension before release.
 - 5.10 [Steam candidate checks](ReleaseCandidate.md) cover standalone,
   independent, and original Reunion installations, search, and recovery.
 - 5.11 [Package rehearsal](ReleaseCandidate.md#511--package-rehearsal)

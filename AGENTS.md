@@ -14,7 +14,6 @@ Final Fantasy VII Rebirth. It must work with no other mods installed.
   current code and regression cases to check historical prototype notes.
 - Keep the author kit, player binaries, and framework source distinct.
   Ship only the [standalone DLL](docs/DllOnly.md) with embedded notices.
-  Keep the [optional updater](docs/Updates.md) in a separate ZIP.
   Verify contents of the actual player ZIP before describing a build as
   installable. Do not infer compatibility from discovery alone.
 

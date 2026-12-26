@@ -1,4 +1,4 @@
-"""Build tested player, author, and optional update packages on Windows. Never upload, tag, or edit a game."""
+"""Build tested player and author packages on Windows. Never upload, tag, or edit a game."""
 import argparse
 import hashlib
 import os
@@ -17,9 +17,7 @@ PROXY = "D3DCompiler_43.dll"
 HOST = "reFrameworkHost.exe"
 CHECKER = "reFrameworkCheck.exe"
 NOTICE = "ThirdPartyNotices.txt"
-UPDATER = "reFrameworkUpdater.exe"
 PLAYER = {PROXY: BUILD / "DllOnly" / PROXY}
-COMPANION = {UPDATER: BUILD / "Updater" / UPDATER}
 BIN = "End/Binaries/Win64/"
 DIRECTORIES = ("End/", "End/Binaries/", BIN)
 SHELL = shutil.which("pwsh") or "powershell.exe"
@@ -64,15 +62,10 @@ def write_player(path, files):
                    directories=DIRECTORIES)
 
 
-def write_player_downloads(stage):
+def write_player_download(stage):
     package = stage / "reLink.zip"
     write_player(package, PLAYER)
-    # Installed updaters and the signing tool use this exact asset name.
-    legacy = stage / "reFramework.zip"
-    shutil.copyfile(package, legacy)
-    if digest(legacy) != digest(package):
-        raise ValueError("Legacy player download differs from reLink.zip")
-    return package, legacy
+    return package
 
 
 def verify_archive(path, expected, author=False, directories=()):
@@ -153,7 +146,6 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("version", help="Artifact label, e.g. 1.1.0")
     parser.add_argument("--previous", type=Path, help="Trusted earlier standalone ZIP for upgrade checks")
-    parser.add_argument("--update-key", type=Path, help="External P-256 signing key for a stable release")
     args = parser.parse_args()
     if not re.fullmatch(r"\d+\.\d+\.\d+(?:-[a-zA-Z0-9]+(?:\.[a-zA-Z0-9]+)*)?", args.version):
         parser.error("Use a numeric version with an optional prerelease suffix")
@@ -166,25 +158,8 @@ def main():
     # Build once, test those exact binaries, stage privately, and promote only on success.
     env = os.environ.copy()
     env["RF_FILE_VERSION"] = args.version
-    env.pop("RF_UPDATE_CONFIG", None)
-    updater = ROOT / "tools/update.cjs"
-    key = args.update_key
-    if key:
-        key = key.resolve(strict=True)
-        if not key.is_file() or ROOT in key.parents:
-            parser.error("Keep the private signing key outside the checkout")
-        if "-" in args.version:
-            parser.error("Only stable releases can use --update-key")
     BUILD.mkdir(exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=BUILD) as cfg:
-        if key:
-            header = Path(cfg) / "release.h"
-            subprocess.run(["node", updater, "config", key, args.version, header], check=True)
-            env["RF_UPDATE_CONFIG"] = str(header)
-        checks = [str(ROOT / "TestBatch.cmd")]
-        if key:
-            checks.append("--rehearse-updates")
-        subprocess.run(checks, cwd=ROOT, check=True, env=env)
+    subprocess.run([str(ROOT / "TestBatch.cmd")], cwd=ROOT, check=True, env=env)
     for name in (PROXY, HOST, CHECKER):
         check_imports((BUILD / (name + ".imports")).read_text(errors="replace"))
     report = (BUILD / "DllOnly" / (PROXY + ".imports")).read_text()
@@ -198,7 +173,7 @@ def main():
     with tempfile.TemporaryDirectory(dir=target.parent) as temp:
         stage = Path(temp) / "assets"
         stage.mkdir()
-        package, legacy = write_player_downloads(stage)
+        package = write_player_download(stage)
         kit = stage / (prefix + "-AuthorKit.zip")
         subprocess.run([SHELL, "-NoProfile", "-NonInteractive", "-File", ROOT / "tools/Build-AuthorKit.ps1",
                         "-OutputFile", kit], check=True)
@@ -206,23 +181,7 @@ def main():
                              "README.md": ROOT / "AuthorGuide.md", "sdk/SettingsPage.h": ROOT / "sdk/SettingsPage.h"},
                        author=True)
         check_install(Path(temp) / "Game copy", package, args.previous)
-        assets = [package, legacy, kit]
-        if key:
-            check_imports((BUILD / "Updater" / (UPDATER + ".imports")).read_text())
-            companion = stage / (prefix + "-Updater.zip")
-            write_player(companion, COMPANION)
-            assets.append(companion)
-            extension = Path(temp) / "reframework-updates"
-            subprocess.run(["node", updater, "extension", key, args.version, extension], check=True)
-            bridge = stage / (prefix + "-VortexExtension.zip")
-            contents = {name: extension / name for name in ("index.js", "info.json", "public.pem")}
-            contents["LICENSE"] = ROOT / "LICENSE"
-            with zipfile.ZipFile(bridge, "x", zipfile.ZIP_DEFLATED) as archive:
-                for name, source in contents.items():
-                    archive.write(source, name)
-            verify_archive(bridge, contents)
-            subprocess.run(["node", updater, "sign", key, args.version, stage], check=True)
-            assets.extend([bridge, stage / "reFramework.update"])
+        assets = [package, kit]
         sums = "".join(f"{digest(file)}  {file.name}\n" for file in assets)
         (stage / "SHA256SUMS.txt").write_text(sums, encoding="ascii")
         stage.rename(target)

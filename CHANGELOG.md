@@ -1,16 +1,17 @@
 # reLink 2.1.2
 
+- **Installation.** Install new versions with Vortex or replace the DLL manually with the game closed. The optional updater has been retired.
 - **Missing FITS row.** If reLink misses the initial equipment refresh with retroFITS installed, it now checks the list when you select a character in Materia & Equipment. It restores the outfit row when only the three standard rows are present and leaves existing extra rows alone.
 - **Bug reports.** Equipment diagnostics now indicate when this fallback restored the row.
 
-Download **reLink.zip**. The identical **reFramework.zip** supports existing updaters. Install only one. See the [installation guide](docs/Installation.md).
+Download **reLink.zip**. See the [installation guide](docs/Installation.md).
 
 # reLink 2.1.1
 
 - **Startup Recovery.** If the title screen skips the recovery window, open Options from the title screen and choose **Retry Loadout**. Safe Mode no longer presents paused mods as pending changes. A successful retry clears the startup marker when you reach title Options.
 - **Bug reports.** Reports keep startup and recovery events separate from recent menu activity. This helps identify missed archive loading, skipped title callbacks, and failed restarts even after a long menu session.
 
-Download **reLink.zip**. The identical **reFramework.zip** supports existing updaters. Install only one. See the [installation guide](docs/Installation.md).
+Download **reLink.zip**. See the [installation guide](docs/Installation.md).
 
 # reLink 2.1.0
 
@@ -20,4 +21,4 @@ Download **reLink.zip**. The identical **reFramework.zip** supports existing upd
 - **Clearer startup failures.** If a mod needed to start before the first archive mount and missed that step, reLink reports it as inactive and leaves it unloaded for the session.
 - **For mod authors.** The new `loadLibrary` manifest adapter supports compatible Windows x64 DLLs that initialize themselves when loaded. See the [author guide](docs/Management.md#author-contract).
 
-Download **reLink.zip**. The identical **reFramework.zip** supports existing updaters. Install only one. See the [installation guide](docs/Installation.md).
+Download **reLink.zip**. See the [installation guide](docs/Installation.md).

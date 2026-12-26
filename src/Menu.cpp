@@ -26,7 +26,6 @@ struct Screen {
     wchar_t original[256]{};
     bool updating{}, renderFailed{}, prompt{};
     bool pendingOptionRefresh{}, automaticRestart{};
-    bool nexusOpenFailed{};
     int focus{}, utility{}, toggle{};
     int fieldCount{},choice{};
     std::vector<std::pair<int,Obj>> categoriesInUse;
@@ -100,10 +99,6 @@ void Show(bool open) {
     if (!open) ListenForMouse(0);
     if (!open) editor.Hints(false);
     if (open && browser.installed) {
-        screen.nexusOpenFailed = false;
-        browser.update = updates::Read();
-        if ((browser.update.state != updates::None) != (browser.At(1) == Browser::Update))
-            browser.Build(editor.mods);
         screen.view.total = int(browser.rows.size());
     }
     // Fourteen category rows fit between the title and the help strip.
@@ -158,8 +153,6 @@ void RootHints() {
     const bool jump = screen.view.Count() > 14;
     if (jump) hint = std::wstring(L"<button=horz>\u00a0Jump 10") + (hint.empty() ? L"" : L"    ") + hint;
     const wchar_t* confirm = L"Confirm";
-    if (index == Browser::Update && browser.update.state == updates::Available) confirm = L"Update on Exit";
-    if (index == Browser::Update && browser.update.state == updates::ManagedOffline) confirm = L"Open Nexus Mods";
     if (index == Browser::Empty && screen.view.total) confirm = L"Clear Filters";
     editor.shortcut.Actions(editor.menu, hint.empty() ? nullptr : hint.c_str(), confirm);
     if (browser.installed) ListenForMouse(editor.menu, jump && !screen.fieldCount);
@@ -325,10 +318,7 @@ void AskRestart() {
     screen.prompt = true;
     editor.shortcut.Actions(editor.menu);
     screen.updating = true;
-    // A replacement game would lock the DLL before the companion can swap it.
-    const auto state = updates::Read().state;
-    const bool installing = state == updates::Requested || state == updates::Downloading || state == updates::Staged;
-    const bool restart = screen.automaticRestart = !installing && RestartAvailable();
+    const bool restart = screen.automaticRestart = RestartAvailable();
     const auto prompt = restart ? L"Restart the game to apply pending changes?\nUnsaved progress will be lost." :
         L"Close the game now? Reopen it manually to apply changes.\nUnsaved progress will be lost.";
     if (ui::Question(screen.menu, prompt, L"Later", restart ? L"Restart Game Now" : L"Exit Game", RestartAnswer)) {
@@ -405,33 +395,7 @@ void Style(const Event& e) {
         }),cells.end());
         cells.emplace_back(e.index,e.cell);
         const int index = browser.At(e.index);
-        if (index == Browser::Update) {
-            auto& update = browser.update;
-            text = L"Update to " + update.version;
-            help = update.managed ? L"Vortex will deploy the verified update after you exit the game." :
-                                    L"Install the verified reLink update when you exit the game.";
-            switch (update.state) {
-            case updates::Requested:
-            case updates::Downloading: text = L"Update requested"; break;
-            case updates::Staged: text = L"Updating on exit"; break;
-            case updates::Failed:
-                text = L"Update unavailable";
-                help = L"Update verification failed. Try again on the next launch.";
-                break;
-            case updates::ManagedOffline:
-                text = L"Update available (v" + update.version + L")";
-                help = screen.nexusOpenFailed
-                    ? L"Couldn't open the browser. Find reLink on Nexus Mods (Rebirth mod 2635)."
-                    : L"Opens the reLink Files page. Close the game before updating through Vortex.";
-                break;
-            case updates::Conflict:
-                text = L"Check installation";
-                help = L"Update blocked. Check the installed files and Vortex ownership.";
-                break;
-            default: break;
-            }
-            key = L"native:U_Icon_Update";
-        } else if (index == Browser::Order) {
+        if (index == Browser::Order) {
             text = L"Load Order";
             help = L"Change the order within each startup phase. Required mods load first.";
             key = L"native:U_Icon_ChapterSelect";
@@ -745,19 +709,7 @@ Action Before(const Event& e) {
         if (index == Browser::Divider) return Action::Consume;
         ui::TrackTitle();
         screen.focus = e.index;
-        if (index == Browser::Update) {
-            if (browser.update.state == updates::ManagedOffline) {
-                // Opening the Files tab never approves an install or queues a restart.
-                screen.nexusOpenFailed = !updates::OpenNexusFiles();
-                Rebuild(index);
-                return Action::Consume;
-            }
-            if (browser.update.state != updates::Available) return Action::Consume;
-            browser.update = updates::Read(browser.update.version);
-            Trace("MCM update request version=%ls state=%ld managed=%d", browser.update.version.c_str(),
-                  long(browser.update.state), browser.update.managed);
-            Rebuild(index);
-        } else if (index == Browser::Order || index == Browser::Filter) {
+        if (index == Browser::Order || index == Browser::Filter) {
             if (!tools.Open(editor, browser, index == Browser::Order ? MenuTools::Order : MenuTools::Filters,
                             e.right)) {
                 if (tools.page) LeaveTool();

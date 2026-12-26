@@ -13,7 +13,6 @@
 #include "ArchiveBindings.h"
 #include "ArchiveService.h"
 #include "Startup.h"
-#include "Updates.h"
 #include "Libraries.h"
 #endif
 #include "rebirth_addr.h"
@@ -186,12 +185,6 @@ void Observe(void* context, void* stack, void* result) {
             mcm::SetBlueprintHost(ui::StartBlueprintActor,decoded.owner);
             mcm::BootMods();
             if (mcm::startup::Safe()) mcm::EnableEditor(false);
-#ifdef RF_DLL_ONLY
-            else {
-                static const bool monitoring = mcm::updates::StartCompanion();
-                if (monitoring) Trace("Optional updater started");
-            }
-#endif
             mcm::SetBlueprintHost(nullptr,0);
             ui::VisitBlueprintWorld(decoded.owner);
         }

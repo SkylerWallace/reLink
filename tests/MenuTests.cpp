@@ -82,17 +82,6 @@ void BootMods() noexcept {}
 bool frameworkTest{}, browserTest{}, groupedTest{};
 Favorites savedFavorites;
 bool failFavorites{};
-updates::View testUpdate;
-int nexusOpens{};
-bool browserAvailable{};
-bool updates::OpenNexusFiles() noexcept {
-    ++nexusOpens;
-    return browserAvailable;
-}
-updates::View updates::Read(const std::wstring& approvedVersion) noexcept {
-    if (approvedVersion == testUpdate.version && testUpdate.state == updates::Available) testUpdate.state = updates::Requested;
-    return testUpdate;
-}
 Favorites ReadFavorites() noexcept { return savedFavorites; }
 bool SaveFavorites(const Favorites& before, const Favorites& next) noexcept {
     assert(before == savedFavorites);
@@ -982,10 +971,8 @@ int main() {
     assert(PageKey(menu, true, false) && PageKey(menu, true, false) && answer);
     assert(settings::ui::confirmLabel == L"Restart Game Now");
     Reply(2);
-    testUpdate = {updates::Staged,L"1.2.3",false};
     assert(restarts == 1 && PageKey(menu, true, false) && answer);
-    assert(settings::ui::confirmLabel == L"Exit Game");
-    testUpdate = {};
+    assert(settings::ui::confirmLabel == L"Restart Game Now");
     Reply(0);
     assert(restarts == 1 && count == 8);
     nativeDialogs = false;
@@ -1070,42 +1057,6 @@ int main() {
             assert(draft.Line(pos) == pos + 1 && draft.Position(pos + 1) == pos);
         }
     }
-    testUpdate = {updates::Available,L"1.2.3",false};
-    Begin(7);
-    assert(Before(Category(PressCategory,7)) == Action::Open && count == 23);
-    Style(Category(SetupCategory,0));
-    assert(rowLabel != L"Update to 1.2.3" && testUpdate.state == updates::Available);
-    assert(drawnSprite == NativeIconPath(L"native:U_Icon_Options"));
-    Style(Category(SetupCategory,1));
-    assert(rowLabel == L"Update to 1.2.3" && testUpdate.state == updates::Available);
-    assert(drawnSprite == NativeIconPath(L"native:U_Icon_Update"));
-    assert(Before(Category(PressCategory,1)) == Action::Consume && testUpdate.state == updates::Requested);
-    Style(Category(SetupCategory,1));
-    assert(rowLabel == L"Update requested");
-    assert(nexusOpens == 0);
-
-    // A managed install without a live bridge has only a browser action.
-    assert(std::wstring(updates::nexusFiles) == L"https://www.nexusmods.com/finalfantasy7rebirth/mods/2635?tab=files");
-    testUpdate = {updates::ManagedOffline,L"1.2.3",true};
-    Begin(7);
-    assert(Before(Category(PressCategory,7)) == Action::Open && count == 23);
-    settings::ui::Select(list,1);
-    Style(Category(SetupCategory,1));
-    assert(rowLabel == L"Update available (v1.2.3)" && helpText.find(L"Vortex") != std::wstring::npos);
-    assert(guide.find(L"Open Nexus Mods") != std::wstring::npos && nexusOpens == 0);
-    assert(Before(Category(PressCategory,1)) == Action::Consume && nexusOpens == 1);
-    Style(Category(SetupCategory,1));
-    assert(helpText.find(L"2635") != std::wstring::npos);
-    browserAvailable = true;
-    assert(Before(Category(PressCategory,1)) == Action::Consume && nexusOpens == 2);
-    Style(Category(SetupCategory,1));
-    assert(testUpdate.state == updates::ManagedOffline && helpText.find(L"2635") == std::wstring::npos);
-
-    testUpdate = {updates::Conflict,L"1.2.3",true};
-    Begin(7);
-    assert(Before(Category(PressCategory,7)) == Action::Open);
-    assert(Before(Category(PressCategory,1)) == Action::Consume && nexusOpens == 2);
-    testUpdate = {};
     Begin(7);
     assert(Before(Category(PressCategory,7)) == Action::Open && count == 22);
     // Directory, load order, search, divider, then 18 installed mods.

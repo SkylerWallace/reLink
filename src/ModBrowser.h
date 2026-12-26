@@ -1,6 +1,5 @@
 #pragma once
 #include "Management.h"
-#include "Updates.h"
 #include <algorithm>
 #include <cwctype>
 
@@ -17,7 +16,7 @@ inline bool Pending(const Mod& mod) {
 // The directory page must remain at registry index zero. Keep synthetic
 // navigation rows out of the registry, SDK, and dependency graph entirely.
 struct Browser {
-    enum Row { Order = -1, Filter = -2, Divider = -3, Empty = -4, Update = -5 };
+    enum Row { Order = -1, Filter = -2, Divider = -3, Empty = -4 };
     enum Mode { All, Enabled, Disabled, Conflicts, Restart, Live };
     static inline constexpr const wchar_t* names[] = {
         L"All Mods", L"Enabled", L"Disabled", L"Conflicts", L"Pending Restart", L"Live Only"
@@ -33,7 +32,6 @@ struct Browser {
     static_assert(std::size(names) == std::size(descriptions));
     std::vector<int> rows;
     Favorites favorites;
-    updates::View update;
     Plan plan;
     Mode mode{};
     std::wstring query;
@@ -88,8 +86,6 @@ struct Browser {
             rows.push_back(Divider);
         } else if (installed) {
             rows.push_back(first++);
-            // Keep Settings focused on entry. An extra Confirm must not accept an update.
-            if (update.state != updates::None) rows.push_back(Update);
             if (std::any_of(mods.begin(), mods.end(), [](const Mod& m) { return m.Managed() && !m.internal; }))
                 rows.push_back(Order);
             if (first < int(mods.size()) && mods[first].id == L"@compatibility") rows.push_back(first++);

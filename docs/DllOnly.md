@@ -1,8 +1,7 @@
 # DLL-only installation for Windows x64
 
 The standalone build runs inside Rebirth. It uses the installed game
-executable for an explicit restart. It ships no companion program, starts no
-updater, and requires no mod manager or extension. The player ZIP contains only
+executable for an explicit restart. It requires no mod manager or extension. The player ZIP contains only
 D3DCompiler_43.dll with the license notices embedded as a Windows resource.
 
 ## Installing and reverting
@@ -16,7 +15,7 @@ D3DCompiler_43.dll with the license notices embedded as a Windows resource.
    can still be scanned by Unreal and blocks new direct mounts.
 3. Extract reLink.zip into the game root. Confirm the DLL
    is in End/Binaries/Win64 beside ff7rebirth_.exe.
-   Use the normal Steam launch. See [optional updates](Updates.md) to enable update offers.
+   Use the normal Steam launch.
 4. To revert, close the game, remove the package through the same method
    used to install it, and restore the previous package and deployment together.
    The existing profile format is shared. Back up settings before changing them.
@@ -57,8 +56,7 @@ This runs TestBatch.cmd, including the standard regression fixtures and the
 DLL-only checks, builds the player DLL, verifies its imports and version, and
 checks the player ZIP against the tested files. It expects a fresh output
 path. Preserve an earlier ZIP elsewhere before rebuilding. The player ZIP is in
-`build/packages/reFramework-1.1.0`. Legacy host fixtures and the optional
-updater stay out of this ZIP even for [signed releases](Release.md).
+`build/packages/reLink-2.1.2`.
 
 ## Live validation checklist
 

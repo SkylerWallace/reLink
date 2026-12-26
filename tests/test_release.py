@@ -21,7 +21,7 @@ class ReleaseTests(unittest.TestCase):
             files = {name: root / name for name in package.PLAYER}
             for name, path in files.items():
                 path.write_bytes(name.encode())
-            release = root / "reFramework.zip"
+            release = root / "reLink.zip"
             package.write_player(release, files)
             with zipfile.ZipFile(release) as archive:
                 self.assertEqual(archive.namelist(), [
@@ -42,20 +42,19 @@ class ReleaseTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "exactly"):
                 package.verify_archive(player, files)
 
-    def test_existing_updaters_receive_identical_player_bytes(self):
+    def test_single_player_download(self):
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)
             source = root / package.PROXY
             source.write_bytes(b"player")
             with patch.object(package, "PLAYER", {package.PROXY: source}):
-                current, legacy = package.write_player_downloads(root)
+                current = package.write_player_download(root)
             self.assertEqual(current.name, "reLink.zip")
-            self.assertEqual(legacy.name, "reFramework.zip")
-            self.assertEqual(current.read_bytes(), legacy.read_bytes())
-
-    def test_companion_is_a_separate_download(self):
-        self.assertEqual(list(package.COMPANION), ["reFrameworkUpdater.exe"])
-        self.assertTrue(package.PLAYER.keys().isdisjoint(package.COMPANION))
+            self.assertEqual(list(root.glob("*.zip")), [current])
+            with zipfile.ZipFile(current) as archive:
+                self.assertEqual(archive.read(package.BIN + package.PROXY), b"player")
+                self.assertEqual([f.filename for f in archive.infolist() if not f.is_dir()],
+                                 [package.BIN + package.PROXY])
 
     def test_kit_offline_links_and_player_separation(self):
         with tempfile.TemporaryDirectory() as work:

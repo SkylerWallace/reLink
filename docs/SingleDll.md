@@ -1,8 +1,7 @@
 # Standalone distribution
 
 Since 1.1.0 the [player DLL](DllOnly.md) handles profile validation, direct
-mounts, folder selection, and restart. The separate [updater](Updates.md)
-can replace the DLL after exit and is the only component that checks GitHub.
+mounts, folder selection, and restart.
 The following design notes describe the earlier deployment host.
 
 ## Historical design

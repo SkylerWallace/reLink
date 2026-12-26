@@ -16,9 +16,9 @@ RegistrationTests.exe || exit /b 1
 call :versionResource || exit /b 1
 cl %FLAGS% /LD reFramework.res ..\src\Bootstrap.cpp ..\src\Observer.cpp ..\src\Registration.cpp Discovery.obj rebirth_addr.obj /link /OUT:D3DCompiler_43.dll || exit /b 1
 cl /nologo /O2 /MT /W3 /c ..\third_party\puff\puff.c || exit /b 1
-cl %FLAGS% /c ..\src\ArchiveIntegrity.cpp ..\src\BlueprintConfig.cpp ..\src\BlueprintData.cpp ..\src\BlueprintGraph.cpp ..\src\Blueprints.cpp ..\src\Controls.cpp ..\src\Runtime.cpp ..\src\Ini.cpp ..\src\Layouts.cpp ..\src\AutoArchives.cpp ..\src\Profiles.cpp ..\src\Libraries.cpp ..\src\Picker.cpp ..\src\LibraryPage.cpp ..\src\UpdateClient.cpp ..\src\Vortex.cpp ..\src\Plan.cpp ..\src\Compatibility.cpp ..\src\LegacyDiscovery.cpp ..\src\LegacyDatabase.cpp ..\src\LegacyAdapter.cpp ..\src\Manager.cpp ..\src\ArchiveService.cpp ..\src\Archives.cpp ..\src\Restart.cpp ..\src\Startup.cpp ..\src\StartupLoadout.cpp ..\src\StartupReport.cpp || exit /b 1
+cl %FLAGS% /c ..\src\ArchiveIntegrity.cpp ..\src\BlueprintConfig.cpp ..\src\BlueprintData.cpp ..\src\BlueprintGraph.cpp ..\src\Blueprints.cpp ..\src\Controls.cpp ..\src\Runtime.cpp ..\src\Ini.cpp ..\src\Layouts.cpp ..\src\AutoArchives.cpp ..\src\Profiles.cpp ..\src\Libraries.cpp ..\src\Picker.cpp ..\src\LibraryPage.cpp ..\src\Vortex.cpp ..\src\Plan.cpp ..\src\Compatibility.cpp ..\src\LegacyDiscovery.cpp ..\src\LegacyDatabase.cpp ..\src\LegacyAdapter.cpp ..\src\Manager.cpp ..\src\ArchiveService.cpp ..\src\Archives.cpp ..\src\Restart.cpp ..\src\Startup.cpp ..\src\StartupLoadout.cpp ..\src\StartupReport.cpp || exit /b 1
 cl %FLAGS% /c ..\src\ManagedMerge.cpp ..\tools\CookedTable.cpp ..\tools\CookedArchive.cpp ..\tools\CookedHash.cpp || exit /b 1
-set "MANAGEMENT=ArchiveIntegrity.obj puff.obj BlueprintConfig.obj BlueprintData.obj BlueprintGraph.obj Blueprints.obj ManagedMerge.obj CookedTable.obj CookedArchive.obj CookedHash.obj Controls.obj Runtime.obj Ini.obj Layouts.obj AutoArchives.obj Profiles.obj Libraries.obj Picker.obj LibraryPage.obj UpdateClient.obj Vortex.obj Plan.obj Compatibility.obj LegacyDiscovery.obj LegacyDatabase.obj LegacyAdapter.obj Manager.obj ArchiveService.obj Archives.obj Restart.obj Startup.obj StartupLoadout.obj StartupReport.obj user32.lib shell32.lib"
+set "MANAGEMENT=ArchiveIntegrity.obj puff.obj BlueprintConfig.obj BlueprintData.obj BlueprintGraph.obj Blueprints.obj ManagedMerge.obj CookedTable.obj CookedArchive.obj CookedHash.obj Controls.obj Runtime.obj Ini.obj Layouts.obj AutoArchives.obj Profiles.obj Libraries.obj Picker.obj LibraryPage.obj Vortex.obj Plan.obj Compatibility.obj LegacyDiscovery.obj LegacyDatabase.obj LegacyAdapter.obj Manager.obj ArchiveService.obj Archives.obj Restart.obj Startup.obj StartupLoadout.obj StartupReport.obj user32.lib shell32.lib"
 cl %FLAGS% ..\tools\AuthorCheck.cpp %MANAGEMENT% CheckerVersion.res windowsapp.lib /Fe:reFrameworkCheck.exe || exit /b 1
 powershell.exe -NoProfile -File ..\tools\DllVersion.ps1 -Verify reFrameworkCheck.exe || exit /b 1
 cl %FLAGS% ..\tools\BlueprintExport.cpp BlueprintData.obj CookedHash.obj /Fe:reFrameworkBlueprintExport.exe || exit /b 1
@@ -236,18 +236,6 @@ for %%C in (absent valid safe unapproved changed extra wrong self preloaded) do 
 )
 "%INTEGRATION%\IntegrationTests.exe" ..\examples DllOnly\D3DCompiler_43.dll || exit /b 1
 dumpbin /nologo /dependents DllOnly\D3DCompiler_43.dll > DllOnly\D3DCompiler_43.dll.imports || exit /b 1
-if defined RF_UPDATE_CONFIG (
-    if not exist Updater mkdir Updater
-    call :compileUpdater "Updater" "%RF_UPDATE_CONFIG%" || exit /b 1
-    dumpbin /nologo /dependents Updater\reFrameworkUpdater.exe > Updater\reFrameworkUpdater.exe.imports || exit /b 1
-)
-if /i "%~1"=="--rehearse-updates" goto rehearse
-exit /b 0
-
-:compileUpdater
-rc.exe /nologo /i . /d RF_UPDATER /fo UpdaterVersion.res ..\src\reFramework.rc || exit /b 1
-cl %FLAGS% /FI"%~2" ..\src\UpdateHost.cpp %MANAGEMENT% UpdaterVersion.res windowsapp.lib /Fe:"%~1\reFrameworkUpdater.exe" || exit /b 1
-powershell.exe -NoProfile -File ..\tools\DllVersion.ps1 -Verify "%~1\reFrameworkUpdater.exe" || exit /b 1
 exit /b 0
 
 :compileProxy
@@ -260,24 +248,4 @@ powershell.exe -NoProfile -File ..\tools\DllVersion.ps1 || exit /b 1
 rc.exe /nologo /i . /fo reFramework.res ..\src\reFramework.rc || exit /b 1
 rc.exe /nologo /i . /d RF_HOST /fo HostVersion.res ..\src\reFramework.rc || exit /b 1
 rc.exe /nologo /i . /d RF_CHECKER /fo CheckerVersion.res ..\src\reFramework.rc || exit /b 1
-exit /b 0
-
-:rehearse
-rem Test keys, the offline updater, and the fixture DLLs stay in an isolated lab.
-setlocal
-set "LAB=UpdateLab-%RANDOM%-%RANDOM%"
-mkdir "%LAB%" || exit /b 1
-node ..\tools\update.cjs key "%LAB%\lab.pem" || exit /b 1
-cl %FLAGS% ..\tests\UpdateGame.cpp %MANAGEMENT% windowsapp.lib /Fe:"%LAB%\ff7rebirth_.exe" || exit /b 1
-node ..\tools\update.cjs lab "%LAB%\lab.pem.pub" 1.0.0 "%CD%\%LAB%\config.h" || exit /b 1
-call :compileUpdater "%LAB%" "%CD%\%LAB%\config.h" || exit /b 1
-for %%v in (1.0.0 1.0.1) do (
-    mkdir "%LAB%\%%v" || exit /b 1
-    set "RF_FILE_VERSION=%%v"
-    call :versionResource || exit /b 1
-    call :compileProxy "%LAB%\%%v" || exit /b 1
-)
-python -B ..\tests\rehearse_update.py "%LAB%" || exit /b 1
-node ..\tests\vortex_update.cjs "%LAB%" || exit /b 1
-echo Signed update tests passed in %LAB%.
 exit /b 0

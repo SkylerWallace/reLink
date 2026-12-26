@@ -303,65 +303,7 @@ the embedded manifest layout.
 
 On Steam 1.005, the DLL-only development build restarted once after an
 explicit title Options confirmation, applied the saved change, and stayed
-closed on normal quit. With the 1.1.0 release DLL and optional updater,
-the title Mods list opened, one updater process started, and both processes
-closed on exit. The test loadout contained a duplicate archive and a
-blocked archive, so the previous recovery checkpoint was retained.
-
-The Windows release checks covered a missing updater, signed offline offers,
-replacement, rollback, and simulated Vortex events. A live upgrade from
-the public feed, Steam 1.004, and Proton remain unverified for this build.
-
-## Framework updates
-
-Use `Build.cmd --rehearse-updates` for signed offline rehearsals.
-A new disposable directory holds two DLL builds, one optional updater, and their signed feed.
-Check that a missing updater leaves the menu offline. After upgrading,
-relaunch with the same updater and verify that the offer disappears.
-Check normal exit, immediate exit, no approval, abnormal exit, invalid
-metadata, mismatched hardlinks, missing Vortex bridge, corrupted ZIP, and
-a forced failure after placing the first file. Verify hashes on restoration.
-MenuTests covers a managed offer without the extension. Opening Mods,
-scrolling, and focusing must never open a browser. Confirm opens only the
-fixed Nexus Files page. A failed launch shows the mod number and permits
-retry. Neither attempt can request an installation. A conflict blocks both
-actions. The signed offline test also submits a version directly and
-checks that a disconnected managed offer cannot become an install request.
-
-The Vortex event tests cover game-root deployment, rollback, tampering,
-unexpected staged files, a changed profile, pending changes, and another mod
-enabled during import.
-
-For a live rehearsal, use isolated Steam 1.005 copies and portable settings.
-Install the lab 1.0.0 ZIP and lab `reFrameworkUpdater.exe` and copy the generated `feed` directory as
-`Win64/UpdateFixture`. For the managed run, use a separate Vortex data
-directory and install the complete lab ZIP via Vortex.
-With verified managed hardlinks and no bridge, check the version, the
-**Open Nexus Mods** hint, and the Files tab for Rebirth mod 2635. Close
-without downloading. Verify that the deployed DLL and receipt
-are unchanged and no request has been staged.
-
-For the optional bridge test, build the extension
-with `node tools/update.cjs extension <lab>/lab.pem.pub 1.0.0 <empty-destination>`
-using a new output path. Check that the signed 1.0.1 offer explains
-the correct owner in title Options → Mods. Confirm once, close normally,
-compare the installed hashes, verify backup or deployment ownership, and
-relaunch. Never target the active Steam installation.
-
-With the previous paired build on 2026-12-16, both Steam 1.005 copies reached the title again with 23
-planned entries. The manual run retained the old pair. Vortex 2.11.0
-imported and deployed all three replacement files with a new hardlink
-receipt. The Vortex run used an isolated game definition with the
-Rebirth Binaries mod type and flat ZIP installer. These were signed local
-fixtures. Live public GitHub downloads and the stock Rebirth extension
-remain release checks. The subsequent change to keep Settings focused
-first and match approval to the displayed version was tested offline.
-
-The extension-free Steam 1.005 rehearsal used a signed local feed and a
-simulated Binaries receipt. Keyboard confirmation opened the Files tab in
-Chrome for mod 2635. All three hardlinks and 1,779 monitored files were
-unchanged after exit. No update work directory was created. The page was
-unpublished. Verify anonymous access before announcing the release.
+closed on normal quit.
 
 ## Source and build hygiene
 

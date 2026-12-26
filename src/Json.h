@@ -1,4 +1,9 @@
 #pragma once
+// Keep MSVC assertion diagnostics without embedding the build machine's path.
+#if defined(_MSC_VER) && !defined(NDEBUG)
+#include <cassert>
+#define JSON_ASSERT(expr) ((expr) ? (void)0 : _wassert(_CRT_WIDE(#expr), L"nlohmann/json.hpp", __LINE__))
+#endif
 #include "../third_party/nlohmann/json.hpp"
 #include "Utf.h"
 #include <stdexcept>

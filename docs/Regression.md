@@ -78,6 +78,16 @@ The current session retained retroFITS activation, pre-mount registration,
 and checkpoint success. Native tests also cover path filtering, oversized
 logs, incomplete lines, unavailable logs, and overlapping read windows.
 
+### Missing equipment refresh
+
+With paired retroFITS, build the embedded RebirthUI with
+`RUI_DEV_SKIP_CATEGORY_REFRESH` for a private test only. On Steam 1.005 load
+a field save, select Cloud in Materia & Equipment, and verify the bypass
+and tick fallback in RebirthUI.log. Expect four rows, a working outfit
+picker, and no duplicate after backing out and switching members. Repeat
+with the normal build and expect four rows without fallback. Leave a
+foreign fourth row, an unreadable list, and unpaired screens alone.
+
 ### Failed activation and compatibility scanning
 
 - Run InspectBuild on the Steam 1.004 and 1.005 executables. Its private

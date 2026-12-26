@@ -36,6 +36,31 @@ constexpr int EquipmentLead(int count, bool paired)
     return count == kVanillaRows && paired ? count + 1 : count;
 }
 
+// A tick can finish an omitted refresh, but must never compete with a
+// refresh that ran and left a different count (including another mod's).
+struct EquipmentRecovery {
+    const void* normalWindow{};
+    const void* attemptedWindow{};
+
+    void Refreshed(const void* window) { normalWindow = window; }
+
+    bool Probe(const void* window, bool paired, bool visibleCategories)
+    {
+        if (!visibleCategories) {
+            attemptedWindow = nullptr;
+            return false;
+        }
+        return paired && window && normalWindow != window && attemptedWindow != window;
+    }
+
+    bool Claim(const void* window, int count)
+    {
+        if (count < kVanillaRows) return false;  // still building
+        attemptedWindow = window;                // never fight an existing extension
+        return count == kVanillaRows;
+    }
+};
+
 // Vanilla rows first (they hold orders 0, 1, 2), then the rows another mod added itself (`lead` is the list's count
 // before the framework's rows: 3, or more when another mod set its own), then framework rows by order, then by id. A
 // row order below 3 still comes after them: the framework never moves rows it doesn't own.

@@ -614,6 +614,11 @@ void Upkeep(Registry* r, ScreenState* st, void* window)
     ChainUpdate(r, &st->chain, window);
 }
 
+#ifdef RF_SHARED_LISTS
+// Private to the active implementation. Keep the shared registry ABI unchanged.
+EquipmentRecovery recovery;
+#endif
+
 void RefreshCategories(Registry* r, void* window, void* original)
 {
     PageCategoryRefresh(r, window);     // pages: the overview is being built: a page left open closes
@@ -954,6 +959,24 @@ void ScreenTick(Registry* r, int32_t, void* window, const void* geometry, float 
     ScreenState* st = State(r);
     const uint8_t was = st->tick_window == window ? st->tick_state : 0xff;
     TrackWindow(st, window);
+#ifdef RF_SHARED_LISTS
+    const bool visible = st->tick_vis == VisVisible || st->tick_vis == VisHitTestInvisible ||
+                         st->tick_vis == VisSelfHitTestInvisible;
+    if (recovery.Probe(window, settings::fits::HostLayout(),
+                       visible && st->tick_state == layout::kWindowStateCategories)) {
+        void* box = ReadPtr(ReadPtr(window, layout::kWindowCategoryList), layout::kListBox);
+        int32_t count = -1;
+        if (box && ReadI32(box, layout::kBoxItemCount, &count) && recovery.Claim(window, count)) {
+            // The game has already built the list. Only run our post-refresh work.
+            RefreshCategories(r, window, nullptr);
+            if (st->window == window) Upkeep(r, st, window);
+            Log("equipment tick fallback: expected %d, actual %d (%s)", settings::report::expected,
+                settings::report::actual, settings::report::refresh);
+            if (settings::report::actual == settings::report::expected && settings::report::actual > kVanillaRows)
+                settings::report::refresh = "recovered on equipment tick";
+        }
+    }
+#endif
     if (st->window == window) LeftTick(&st->left, window, st->plan.layout == LayoutRoomy);
     const uint8_t now = st->tick_state;
     if (st->window == window && !st->left_set_materia && LeavesSetMateria(was, now)) {
@@ -972,9 +995,18 @@ void ScreenCategoryRefresh(Registry* r, int32_t, void* window, void* original)
         if (original) reinterpret_cast<RefreshFn>(original)(window);
         return;
     }
+#if defined(RF_SHARED_LISTS) && defined(RUI_DEV_SKIP_CATEGORY_REFRESH)
+    (void)r;
+    if (original) reinterpret_cast<RefreshFn>(original)(window);
+    Log("test: bypassed category refresh after game callback");
+#else
+#ifdef RF_SHARED_LISTS
+    recovery.Refreshed(window);
+#endif
     RefreshCategories(r, window, original);
     ScreenState* st = State(r);
     if (st->window == window) Upkeep(r, st, window);
+#endif
 }
 
 // pages: an open page sees every exec hook call first (the item list's are its own), and the header after the screen's

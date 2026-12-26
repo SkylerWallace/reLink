@@ -1,3 +1,10 @@
+# reLink 2.1.2
+
+- **Missing FITS row.** If reLink misses the initial equipment refresh with retroFITS installed, it now checks the list when you select a character in Materia & Equipment. It restores the outfit row when only the three standard rows are present and leaves existing extra rows alone.
+- **Bug reports.** Equipment diagnostics now indicate when this fallback restored the row.
+
+Download **reLink.zip**. The identical **reFramework.zip** supports existing updaters. Install only one. See the [installation guide](docs/Installation.md).
+
 # reLink 2.1.1
 
 - **Startup Recovery.** If the title screen skips the recovery window, open Options from the title screen and choose **Retry Loadout**. Safe Mode no longer presents paused mods as pending changes. A successful retry clears the startup marker when you reach title Options.

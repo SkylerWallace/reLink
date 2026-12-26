@@ -1,57 +1,56 @@
 #pragma once
-#include <winrt/Windows.Data.Json.h>
-#include <winrt/Windows.Foundation.Collections.h>
+#include "Json.h"
 #include <algorithm>
 #include <stdexcept>
 
 namespace settings::mcm::author {
-using namespace winrt::Windows::Data::Json;
+using namespace portable_json;
 
 // The installed reader tolerates extensions. Catch misspellings more
 // strictly in the author tool, before shorthand expansion adds properties.
-inline void Keys(const JsonObject& object, std::initializer_list<std::wstring_view> allowed) {
-    for (const auto& entry : object) {
-        if (std::find(allowed.begin(),allowed.end(),std::wstring_view(entry.Key()))==allowed.end())
-            throw std::runtime_error("unknown property " + winrt::to_string(entry.Key()));
+inline void Keys(const Json& object, std::initializer_list<std::wstring_view> allowed) {
+    for (const auto& entry : object.items()) {
+        if (std::find(allowed.begin(),allowed.end(),utf::Wide(entry.key()))==allowed.end())
+            throw std::runtime_error("unknown property " + entry.key());
     }
 }
 
-inline void CheckKeys(const JsonObject& data, bool legacy, std::string& section) {
+inline void CheckKeys(const Json& data, bool legacy, std::string& section) {
     Keys(data,{L"schema",L"id",L"name",L"description",L"version",L"author",L"icon",L"banner",
                L"management",L"config",L"settings",L"capabilities"});
-    if (legacy && (data.HasKey(L"management") || data.HasKey(L"config") || data.HasKey(L"capabilities")))
+    if (legacy && (data.contains("management") || data.contains("config") || data.contains("capabilities")))
         throw std::runtime_error("use reFramework.json for schema 2 features");
-    if (data.HasKey(L"management")) {
+    if (data.contains("management")) {
         section="management";
-        auto setup=data.GetNamedObject(L"management");
+        const auto& setup=AsObject(data.at("management"));
         Keys(setup,{L"type",L"order",L"requires",L"versions",L"conflicts",L"contributions",L"patches",
                     L"variants",L"preserveName",L"phase",L"adapter",L"binary",L"autoStart",L"hot",L"actor",L"provider",
                     L"followWorld",L"settingsFunction",L"callbacks"});
-        if (setup.GetNamedString(L"type")!=L"blueprint")
+        if (JsonText(setup.at("type"))!=L"blueprint")
             for (auto key : {L"actor",L"provider",L"followWorld",L"settingsFunction",L"callbacks"})
-                if (setup.HasKey(key)) throw std::runtime_error("Blueprint property on another package type");
-        if (setup.HasKey(L"contributions"))
-            for (auto entry : setup.GetNamedArray(L"contributions"))
-                Keys(entry.GetObject(),{L"id",L"kind",L"reference",L"label"});
-        if (setup.HasKey(L"patches"))
-            for (auto entry : setup.GetNamedArray(L"patches"))
-                Keys(entry.GetObject(),{L"id",L"path",L"requires",L"versions",L"supersedes"});
+                if (setup.contains(utf::Bytes(key))) throw std::runtime_error("Blueprint property on another package type");
+        if (setup.contains("contributions"))
+            for (const auto& entry : AsArray(setup.at("contributions")))
+                Keys(AsObject(entry),{L"id",L"kind",L"reference",L"label"});
+        if (setup.contains("patches"))
+            for (const auto& entry : AsArray(setup.at("patches")))
+                Keys(AsObject(entry),{L"id",L"path",L"requires",L"versions",L"supersedes"});
     }
-    if (data.HasKey(L"settings")) {
+    if (data.contains("settings")) {
         unsigned index=0;
-        for (auto value : data.GetNamedArray(L"settings")) {
+        for (const auto& value : AsArray(data.at("settings"))) {
             section="settings[" + std::to_string(index++) + "]";
-            auto item=value.GetObject();
+            const auto& item=AsObject(value);
             Keys(item,{L"id",L"type",L"default",L"label",L"help",L"apply",L"min",L"max",L"step",
                        L"choices",L"binding",L"section",L"key",L"control",L"group",L"page",L"visibleWhen",L"preview"});
-            if (legacy && (item.HasKey(L"binding") || item.HasKey(L"apply") || item.HasKey(L"section") || item.HasKey(L"key")))
+            if (legacy && (item.contains("binding") || item.contains("apply") || item.contains("section") || item.contains("key")))
                 throw std::runtime_error("use reFramework.json for setting bindings and apply policies");
-            if (item.HasKey(L"binding"))
-                Keys(item.GetNamedObject(L"binding"),{L"format",L"file",L"section",L"key"});
-            if (item.HasKey(L"type")) {
-                const auto type=item.GetNamedString(L"type");
-                if ((type!=L"dropdown" && item.HasKey(L"choices")) ||
-                    (type!=L"slider" && (item.HasKey(L"min") || item.HasKey(L"max") || item.HasKey(L"step"))))
+            if (item.contains("binding"))
+                Keys(AsObject(item.at("binding")),{L"format",L"file",L"section",L"key"});
+            if (item.contains("type")) {
+                const auto type=JsonText(item.at("type"));
+                if ((type!=L"dropdown" && item.contains("choices")) ||
+                    (type!=L"slider" && (item.contains("min") || item.contains("max") || item.contains("step"))))
                     throw std::runtime_error("control options disagree with type");
             }
         }

@@ -30,9 +30,12 @@ def digest(path):
 def check_imports(report):
     # dumpbin emits a single DLL name on each import line, even on localized systems.
     system = {"bcrypt.dll", "comctl32.dll", "dbghelp.dll", "kernel32.dll",
-              "oleaut32.dll", "version.dll", "winhttp.dll", "shell32.dll", "user32.dll"}
+              "ole32.dll", "oleaut32.dll", "version.dll", "winhttp.dll", "shell32.dll", "user32.dll"}
     names = re.findall(r"^\s*([^\s]+\.dll)\s*$", report.lower(), re.MULTILINE)
     unexpected = {name for name in names if name not in system and not name.startswith("api-ms-win-")}
+    # Keep WinRT and optional hardlink enumeration out of the import table.
+    unexpected.update(name for name in names if name.startswith("api-ms-win-core-winrt"))
+    unexpected.update(re.findall(r"\b(?:Find(?:First|Next)FileNameW|RoGetActivationFactory|RoInitialize)\b", report))
     if not names or unexpected:
         raise ValueError(f"Review native dependencies: {sorted(unexpected) or 'missing report'}")
 

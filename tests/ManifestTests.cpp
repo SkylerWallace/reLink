@@ -61,7 +61,14 @@ void CheckSettings(const fs::path& examples) {
     auto& simple = Find(mods, L"short");
     assert(simple.name == L"Short" && Commit(simple, 0, 1));
     assert(!fs::exists(camera / "values.json") && ReadConfig(simple.valuesPath).find("true") != std::string::npos);
+    // Exercise the same parser used for embedded native clients, without a WinRT apartment.
+    Put(manifest, "\xef\xbb\xbf" R"({"id":"unicode","name":"\u96ea\ud83c\udf1f","settings":[{"id":"x","default":true}]})");
+    mods = DiscoverMods();
+    assert(Find(mods, L"unicode").name == L"\u96ea\U0001f31f");
     const char* invalid[] = {
+        R"("schema":true,"settings":[{"id":"x","default":true}])",
+        R"("settings":{"id":"x","default":true})",
+        R"("name":"\ud800","settings":[{"id":"x","default":true}])",
         R"("config":{"file":"../bad.json"},"settings":[{"id":"x","default":true}])",
         R"("config":{"file":"reFramework.json"},"settings":[{"id":"x","default":true}])",
         R"("config":{"file":"x.ini"},"settings":[{"id":"x","default":true}])",

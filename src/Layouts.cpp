@@ -178,7 +178,7 @@ bool SafeFolder(const fs::path& bin, const fs::path& folder) {
     return !end.empty() && root == end / L"Mods" && Is(root, true);
 }
 
-// Called during registration. Do not parse documents or activate WinRT here.
+// Called during registration. Do not parse documents here.
 bool HasSources(const fs::path& bin) {
     const auto end = End(bin);
     if (!end.empty() && (Is(end / L"Mods", true) || Is(end / L"Content/Paks/~mods", true))) return true;

@@ -19,7 +19,7 @@ cl /nologo /O2 /MT /W3 /c ..\third_party\puff\puff.c || exit /b 1
 cl %FLAGS% /c ..\src\ArchiveIntegrity.cpp ..\src\BlueprintConfig.cpp ..\src\BlueprintData.cpp ..\src\BlueprintGraph.cpp ..\src\Blueprints.cpp ..\src\Controls.cpp ..\src\Runtime.cpp ..\src\Ini.cpp ..\src\Layouts.cpp ..\src\AutoArchives.cpp ..\src\Profiles.cpp ..\src\Libraries.cpp ..\src\Picker.cpp ..\src\LibraryPage.cpp ..\src\Vortex.cpp ..\src\Plan.cpp ..\src\Compatibility.cpp ..\src\LegacyDiscovery.cpp ..\src\LegacyDatabase.cpp ..\src\LegacyAdapter.cpp ..\src\Manager.cpp ..\src\ArchiveService.cpp ..\src\Archives.cpp ..\src\Restart.cpp ..\src\Startup.cpp ..\src\StartupLoadout.cpp ..\src\StartupReport.cpp || exit /b 1
 cl %FLAGS% /c ..\src\ManagedMerge.cpp ..\tools\CookedTable.cpp ..\tools\CookedArchive.cpp ..\tools\CookedHash.cpp || exit /b 1
 set "MANAGEMENT=ArchiveIntegrity.obj puff.obj BlueprintConfig.obj BlueprintData.obj BlueprintGraph.obj Blueprints.obj ManagedMerge.obj CookedTable.obj CookedArchive.obj CookedHash.obj Controls.obj Runtime.obj Ini.obj Layouts.obj AutoArchives.obj Profiles.obj Libraries.obj Picker.obj LibraryPage.obj Vortex.obj Plan.obj Compatibility.obj LegacyDiscovery.obj LegacyDatabase.obj LegacyAdapter.obj Manager.obj ArchiveService.obj Archives.obj Restart.obj Startup.obj StartupLoadout.obj StartupReport.obj user32.lib shell32.lib"
-cl %FLAGS% ..\tools\AuthorCheck.cpp %MANAGEMENT% CheckerVersion.res windowsapp.lib /Fe:reFrameworkCheck.exe || exit /b 1
+cl %FLAGS% ..\tools\AuthorCheck.cpp %MANAGEMENT% CheckerVersion.res /Fe:reFrameworkCheck.exe || exit /b 1
 powershell.exe -NoProfile -File ..\tools\DllVersion.ps1 -Verify reFrameworkCheck.exe || exit /b 1
 cl %FLAGS% ..\tools\BlueprintExport.cpp BlueprintData.obj CookedHash.obj /Fe:reFrameworkBlueprintExport.exe || exit /b 1
 cl %FLAGS% ..\tests\BlueprintDataTests.cpp BlueprintData.obj /Fe:BlueprintDataTests.exe || exit /b 1
@@ -30,7 +30,7 @@ cl %FLAGS% ..\tests\PartyInputTests.cpp /Fe:PartyInputTests.exe || exit /b 1
 PartyInputTests.exe || exit /b 1
 cl %FLAGS% ..\tests\LiveSettingsTests.cpp user32.lib /Fe:LiveSettingsTests.exe || exit /b 1
 LiveSettingsTests.exe || exit /b 1
-cl %FLAGS% ..\src\Host.cpp %MANAGEMENT% HostVersion.res windowsapp.lib /Fe:reFrameworkHost.exe || exit /b 1
+cl %FLAGS% ..\src\Host.cpp %MANAGEMENT% HostVersion.res /Fe:reFrameworkHost.exe || exit /b 1
 powershell.exe -NoProfile -File ..\tools\DllVersion.ps1 -Verify reFrameworkHost.exe || exit /b 1
 cl %FLAGS% /LD ..\examples\Pulse\Pulse.cpp /link /OUT:reFrameworkPlugin.dll || exit /b 1
 if not exist ArchiveObserver mkdir ArchiveObserver
@@ -44,21 +44,21 @@ rem The tests and any child processes must never read the player's profiles.
 set "LOCALAPPDATA=%TEMP%\reFramework-%CONTROL_TEST%"
 mkdir "%LOCALAPPDATA%" || exit /b 1
 powershell.exe -NoProfile -File ..\tests\AuthorCheck.ps1 -Directory "%CONTROL_TEST%\Author" || exit /b 1
-cl %FLAGS% ..\tests\ControlTests.cpp %MANAGEMENT% windowsapp.lib /Fe:"%CONTROL_TEST%\ControlTests.exe" || exit /b 1
+cl %FLAGS% ..\tests\ControlTests.cpp %MANAGEMENT% /Fe:"%CONTROL_TEST%\ControlTests.exe" || exit /b 1
 pushd "%CONTROL_TEST%" || exit /b 1
 ControlTests.exe ..\..\examples\SampleMod\settings.json || exit /b 1
 popd
 set "INTEGRATION=%CONTROL_TEST%\End\Binaries\Win64"
 mkdir "%INTEGRATION%" || exit /b 1
-cl %FLAGS% ..\tests\IntegrationTests.cpp %MANAGEMENT% windowsapp.lib /Fe:"%INTEGRATION%\IntegrationTests.exe" || exit /b 1
+cl %FLAGS% ..\tests\IntegrationTests.cpp %MANAGEMENT% /Fe:"%INTEGRATION%\IntegrationTests.exe" || exit /b 1
 "%INTEGRATION%\IntegrationTests.exe" ..\examples || exit /b 1
 set "INTEGRITY_TEST=%CONTROL_TEST%\Integrity\End\Binaries\Win64"
 mkdir "%INTEGRITY_TEST%" || exit /b 1
-cl %FLAGS% ..\tests\IntegrityTests.cpp %MANAGEMENT% windowsapp.lib /Fe:"%INTEGRITY_TEST%\IntegrityTests.exe" || exit /b 1
+cl %FLAGS% ..\tests\IntegrityTests.cpp %MANAGEMENT% /Fe:"%INTEGRITY_TEST%\IntegrityTests.exe" || exit /b 1
 "%INTEGRITY_TEST%\IntegrityTests.exe" || exit /b 1
 set "ARCHIVE_TEST=%CONTROL_TEST%\Lifecycle\End\Binaries\Win64"
 mkdir "%ARCHIVE_TEST%" || exit /b 1
-cl %FLAGS% ..\tests\ArchiveTests.cpp %MANAGEMENT% windowsapp.lib /Fe:"%ARCHIVE_TEST%\ArchiveTests.exe" || exit /b 1
+cl %FLAGS% ..\tests\ArchiveTests.cpp %MANAGEMENT% /Fe:"%ARCHIVE_TEST%\ArchiveTests.exe" || exit /b 1
 "%ARCHIVE_TEST%\ArchiveTests.exe" ..\examples || exit /b 1
 set "SETUP_TEST=%CONTROL_TEST%\Setup\End\Binaries\Win64"
 mkdir "%SETUP_TEST%" || exit /b 1
@@ -71,23 +71,23 @@ copy /y "%ARCHIVE_TEST%\ArchiveTests.exe" "%SETUP_TEST%\" >nul || exit /b 1
 cl %FLAGS% ..\tools\DataMerge.cpp CookedTable.obj CookedArchive.obj CookedHash.obj /Fe:reFrameworkMerge.exe || exit /b 1
 set "COOKED_TEST=%CONTROL_TEST%\Managed\End\Binaries\Win64"
 mkdir "%COOKED_TEST%" || exit /b 1
-cl %FLAGS% ..\tests\CookedTests.cpp %MANAGEMENT% windowsapp.lib /Fe:"%COOKED_TEST%\CookedTests.exe" || exit /b 1
+cl %FLAGS% ..\tests\CookedTests.cpp %MANAGEMENT% /Fe:"%COOKED_TEST%\CookedTests.exe" || exit /b 1
 "%COOKED_TEST%\CookedTests.exe" "%CONTROL_TEST%\Cooked" || exit /b 1
 powershell.exe -NoProfile -File ..\tests\DataMerge.ps1 -Directory "%CONTROL_TEST%\Merge" || exit /b 1
 set "REUNION_TEST=%CONTROL_TEST%\Reunion\End\Binaries\Win64"
 mkdir "%REUNION_TEST%" || exit /b 1
-cl %FLAGS% ..\tests\ReunionTests.cpp %MANAGEMENT% windowsapp.lib /Fe:"%REUNION_TEST%\ReunionTests.exe" || exit /b 1
+cl %FLAGS% ..\tests\ReunionTests.cpp %MANAGEMENT% /Fe:"%REUNION_TEST%\ReunionTests.exe" || exit /b 1
 "%REUNION_TEST%\ReunionTests.exe" || exit /b 1
 set "BP_TEST=%CONTROL_TEST%\Blueprint\End\Binaries\Win64"
 mkdir "%BP_TEST%" || exit /b 1
-cl %FLAGS% ..\tests\BlueprintTests.cpp %MANAGEMENT% windowsapp.lib /Fe:"%BP_TEST%\BlueprintTests.exe" || exit /b 1
+cl %FLAGS% ..\tests\BlueprintTests.cpp %MANAGEMENT% /Fe:"%BP_TEST%\BlueprintTests.exe" || exit /b 1
 "%BP_TEST%\BlueprintTests.exe" || exit /b 1
-cl %FLAGS% ..\tests\BlueprintConfigTests.cpp %MANAGEMENT% windowsapp.lib /Fe:"%BP_TEST%\BlueprintConfigTests.exe" || exit /b 1
+cl %FLAGS% ..\tests\BlueprintConfigTests.cpp %MANAGEMENT% /Fe:"%BP_TEST%\BlueprintConfigTests.exe" || exit /b 1
 "%BP_TEST%\BlueprintConfigTests.exe" || exit /b 1
 set "COMPAT_TEST=%CONTROL_TEST%\Compatibility\End\Binaries\Win64"
 mkdir "%COMPAT_TEST%" || exit /b 1
 cl %FLAGS% /LD ..\tests\LegacyExample.cpp /link /OUT:LegacyExample.asi || exit /b 1
-cl %FLAGS% ..\tests\CompatibilityTests.cpp %MANAGEMENT% windowsapp.lib /Fe:"%COMPAT_TEST%\CompatibilityTests.exe" || exit /b 1
+cl %FLAGS% ..\tests\CompatibilityTests.cpp %MANAGEMENT% /Fe:"%COMPAT_TEST%\CompatibilityTests.exe" || exit /b 1
 "%COMPAT_TEST%\CompatibilityTests.exe" || exit /b 1
 set "PRELOADED_TEST=%CONTROL_TEST%\Preloaded\End\Binaries\Win64"
 mkdir "%PRELOADED_TEST%" || exit /b 1
@@ -99,11 +99,11 @@ copy /y "%COMPAT_TEST%\CompatibilityTests.exe" "%ATTACH_TEST%\" >nul || exit /b 
 for %%C in (load off missed collision) do "%ATTACH_TEST%\CompatibilityTests.exe" %%C || exit /b 1
 set "LEGACY_TEST=%CONTROL_TEST%\Legacy\End\Binaries\Win64"
 mkdir "%LEGACY_TEST%" || exit /b 1
-cl %FLAGS% ..\tests\LegacyDiscoveryTests.cpp %MANAGEMENT% windowsapp.lib /Fe:"%LEGACY_TEST%\LegacyDiscoveryTests.exe" || exit /b 1
+cl %FLAGS% ..\tests\LegacyDiscoveryTests.cpp %MANAGEMENT% /Fe:"%LEGACY_TEST%\LegacyDiscoveryTests.exe" || exit /b 1
 "%LEGACY_TEST%\LegacyDiscoveryTests.exe" || exit /b 1
 set "VORTEX_TEST=%CONTROL_TEST%\Vortex\Game\End\Binaries\Win64"
 mkdir "%VORTEX_TEST%" || exit /b 1
-cl %FLAGS% ..\tests\VortexTests.cpp %MANAGEMENT% windowsapp.lib /Fe:"%VORTEX_TEST%\VortexTests.exe" || exit /b 1
+cl %FLAGS% ..\tests\VortexTests.cpp %MANAGEMENT% /Fe:"%VORTEX_TEST%\VortexTests.exe" || exit /b 1
 "%VORTEX_TEST%\VortexTests.exe" || exit /b 1
 set "ENDMODS_TEST=%CONTROL_TEST%\EndMods\Vortex\Game\End\Binaries\Win64"
 mkdir "%ENDMODS_TEST%" || exit /b 1
@@ -116,12 +116,12 @@ copy /y "%VORTEX_TEST%\VortexTests.exe" "%EMBEDDED_TEST%\" >nul || exit /b 1
 set "ADAPTER_TEST=%CONTROL_TEST%\Adapter\End\Binaries\Win64"
 mkdir "%ADAPTER_TEST%" || exit /b 1
 cl %FLAGS% /LD /FI..\tests\ExampleTrace.h ..\tests\LegacyExample.cpp /link /OUT:AdapterCounter.dll || exit /b 1
-cl %FLAGS% ..\tests\LegacyAdapterTests.cpp %MANAGEMENT% windowsapp.lib /Fe:"%ADAPTER_TEST%\LegacyAdapterTests.exe" || exit /b 1
+cl %FLAGS% ..\tests\LegacyAdapterTests.cpp %MANAGEMENT% /Fe:"%ADAPTER_TEST%\LegacyAdapterTests.exe" || exit /b 1
 "%ADAPTER_TEST%\LegacyAdapterTests.exe" || exit /b 1
 cl %FLAGS% /LD ..\tests\FailedStart.cpp /link /OUT:FailedStart.dll || exit /b 1
 set "MANAGER_TEST=%CONTROL_TEST%\Management\End\Binaries\Win64"
 mkdir "%MANAGER_TEST%" || exit /b 1
-cl %FLAGS% ..\tests\ManagerTests.cpp %MANAGEMENT% windowsapp.lib /Fe:"%MANAGER_TEST%\ManagerTests.exe" || exit /b 1
+cl %FLAGS% ..\tests\ManagerTests.cpp %MANAGEMENT% /Fe:"%MANAGER_TEST%\ManagerTests.exe" || exit /b 1
 set "RECOVERY_TEST=%CONTROL_TEST%\Recovery\End\Binaries\Win64"
 mkdir "%RECOVERY_TEST%" || exit /b 1
 copy /y "%MANAGER_TEST%\ManagerTests.exe" "%RECOVERY_TEST%\" >nul || exit /b 1
@@ -131,7 +131,7 @@ cl %FLAGS% ..\tests\ObserverTests.cpp ..\src\Observer.cpp rebirth_addr.obj /Fe:"
 "%CONTROL_TEST%\Observer\ff7rebirth_.exe" || exit /b 1
 set "HOST_TEST=%CONTROL_TEST%\Companion\End\Binaries\Win64"
 mkdir "%HOST_TEST%\Delayed" || exit /b 1
-cl %FLAGS% ..\tests\CompanionTests.cpp %MANAGEMENT% windowsapp.lib /Fe:"%HOST_TEST%\ff7rebirth_.exe" || exit /b 1
+cl %FLAGS% ..\tests\CompanionTests.cpp %MANAGEMENT% /Fe:"%HOST_TEST%\ff7rebirth_.exe" || exit /b 1
 copy /y "%HOST_TEST%\ff7rebirth_.exe" "%HOST_TEST%\Delayed\Parent.exe" >nul || exit /b 1
 copy /y "%HOST_TEST%\ff7rebirth_.exe" "%HOST_TEST%\Delayed\reFrameworkHost.exe" >nul || exit /b 1
 "%HOST_TEST%\Delayed\Parent.exe" delayed || exit /b 1
@@ -140,7 +140,7 @@ copy /y reFrameworkHost.exe "%HOST_TEST%\" >nul || exit /b 1
 set "STARTUP_TEST=%CONTROL_TEST%\Startup\End\Binaries\Win64"
 mkdir "%STARTUP_TEST%" || exit /b 1
 cl %FLAGS% /LD ..\tests\AbortStartup.cpp /link /OUT:AbortStartup.dll || exit /b 1
-cl %FLAGS% ..\tests\StartupTests.cpp %MANAGEMENT% windowsapp.lib /Fe:"%STARTUP_TEST%\StartupTests.exe" || exit /b 1
+cl %FLAGS% ..\tests\StartupTests.cpp %MANAGEMENT% /Fe:"%STARTUP_TEST%\StartupTests.exe" || exit /b 1
 "%STARTUP_TEST%\StartupTests.exe" clean || exit /b 1
 "%STARTUP_TEST%\StartupTests.exe" offline || exit /b 1
 "%STARTUP_TEST%\StartupTests.exe" skipped || exit /b 1
@@ -156,24 +156,24 @@ echo changed>>"%MANAGER_TEST%\reFramework\Mods\Pulse\reFrameworkPlugin.dll"
 "%MANAGER_TEST%\ManagerTests.exe" ..\examples restart changed || exit /b 1
 set "LIBRARY_TEST=%CONTROL_TEST%\Library\Game\End\Binaries\Win64"
 mkdir "%LIBRARY_TEST%" || exit /b 1
-cl %FLAGS% ..\tests\LibraryTests.cpp %MANAGEMENT% windowsapp.lib /Fe:"%LIBRARY_TEST%\LibraryTests.exe" || exit /b 1
+cl %FLAGS% ..\tests\LibraryTests.cpp %MANAGEMENT% /Fe:"%LIBRARY_TEST%\LibraryTests.exe" || exit /b 1
 "%LIBRARY_TEST%\LibraryTests.exe" ..\examples || exit /b 1
 "%LIBRARY_TEST%\LibraryTests.exe" ..\examples restart check || exit /b 1
 set "LOADOUT_TEST=%CONTROL_TEST%\Loadouts\Game\End\Binaries\Win64"
 mkdir "%LOADOUT_TEST%" || exit /b 1
-cl %FLAGS% ..\tests\LoadoutTests.cpp %MANAGEMENT% windowsapp.lib /Fe:"%LOADOUT_TEST%\LoadoutTests.exe" || exit /b 1
+cl %FLAGS% ..\tests\LoadoutTests.cpp %MANAGEMENT% /Fe:"%LOADOUT_TEST%\LoadoutTests.exe" || exit /b 1
 "%LOADOUT_TEST%\LoadoutTests.exe" ..\examples || exit /b 1
 set "PROFILE_TEST=%CONTROL_TEST%\Profiles\Game\End\Binaries\Win64"
 mkdir "%PROFILE_TEST%" || exit /b 1
-cl %FLAGS% ..\tests\ProfileTests.cpp %MANAGEMENT% windowsapp.lib /Fe:"%PROFILE_TEST%\ProfileTests.exe" || exit /b 1
+cl %FLAGS% ..\tests\ProfileTests.cpp %MANAGEMENT% /Fe:"%PROFILE_TEST%\ProfileTests.exe" || exit /b 1
 "%PROFILE_TEST%\ProfileTests.exe" || exit /b 1
 set "SHORT_TEST=%CONTROL_TEST%\Short\Game\End\Binaries\Win64"
 mkdir "%SHORT_TEST%" || exit /b 1
-cl %FLAGS% ..\tests\ManifestTests.cpp %MANAGEMENT% windowsapp.lib /Fe:"%SHORT_TEST%\ManifestTests.exe" || exit /b 1
+cl %FLAGS% ..\tests\ManifestTests.cpp %MANAGEMENT% /Fe:"%SHORT_TEST%\ManifestTests.exe" || exit /b 1
 "%SHORT_TEST%\ManifestTests.exe" ..\examples || exit /b 1
 set "AUTO_TEST=%CONTROL_TEST%\Auto\Game\End\Binaries\Win64"
 mkdir "%AUTO_TEST%" || exit /b 1
-cl %FLAGS% ..\tests\AutoArchiveTests.cpp %MANAGEMENT% windowsapp.lib /Fe:"%AUTO_TEST%\AutoArchiveTests.exe" || exit /b 1
+cl %FLAGS% ..\tests\AutoArchiveTests.cpp %MANAGEMENT% /Fe:"%AUTO_TEST%\AutoArchiveTests.exe" || exit /b 1
 "%AUTO_TEST%\AutoArchiveTests.exe" || exit /b 1
 cl %FLAGS% ..\tests\LiveReadTests.cpp /Fe:LiveReadTests.exe || exit /b 1
 LiveReadTests.exe || exit /b 1
@@ -209,12 +209,12 @@ cl %FLAGS% /ISdkSamples /FI..\tests\ExampleTrace.h /LD ..\examples\OptionalClien
 cl %FLAGS% /ISdkSamples /FI..\tests\ExampleTrace.h /LD ..\examples\LiveClient\LiveClient.cpp /link /OUT:SdkSamples\reFrameworkPlugin.dll || exit /b 1
 set "CPP_TEST=%CONTROL_TEST%\CppSdk\End\Binaries\Win64"
 mkdir "%CPP_TEST%" || exit /b 1
-cl %FLAGS% ..\tests\CppSdkTests.cpp %MANAGEMENT% windowsapp.lib /Fe:"%CPP_TEST%\CppSdkTests.exe" || exit /b 1
+cl %FLAGS% ..\tests\CppSdkTests.cpp %MANAGEMENT% /Fe:"%CPP_TEST%\CppSdkTests.exe" || exit /b 1
 "%CPP_TEST%\CppSdkTests.exe" ..\examples Prototype\D3DCompiler_43.dll || exit /b 1
 rem Capture dependencies of the tested release binaries while the VS tools are on PATH.
-dumpbin /nologo /dependents Prototype\D3DCompiler_43.dll > D3DCompiler_43.dll.imports || exit /b 1
-dumpbin /nologo /dependents reFrameworkHost.exe > reFrameworkHost.exe.imports || exit /b 1
-dumpbin /nologo /dependents reFrameworkCheck.exe > reFrameworkCheck.exe.imports || exit /b 1
+dumpbin /nologo /imports Prototype\D3DCompiler_43.dll > D3DCompiler_43.dll.imports || exit /b 1
+dumpbin /nologo /imports reFrameworkHost.exe > reFrameworkHost.exe.imports || exit /b 1
+dumpbin /nologo /imports reFrameworkCheck.exe > reFrameworkCheck.exe.imports || exit /b 1
 :dllOnly
 if not exist DllOnly mkdir DllOnly
 set "FLAGS=%FLAGS% /DRF_DLL_ONLY"
@@ -222,24 +222,24 @@ set "MANAGEMENT=%MANAGEMENT:Restart.obj=GameRestart.obj% CompilerChain.obj"
 cl %FLAGS% /c ..\src\CompilerChain.cpp ..\src\GameRestart.cpp ..\src\Startup.cpp ..\src\AutoArchives.cpp ..\src\Libraries.cpp ..\src\Picker.cpp ..\src\Compatibility.cpp ..\src\Manager.cpp ..\src\Archives.cpp ..\src\StartupReport.cpp || exit /b 1
 set "DIRECT=%CONTROL_TEST%\Direct\End\Binaries\Win64"
 mkdir "%DIRECT%" || exit /b 1
-cl %FLAGS% ..\tests\DllOnlyTests.cpp %MANAGEMENT% windowsapp.lib /Fe:"%DIRECT%\DllOnlyTests.exe" || exit /b 1
+cl %FLAGS% ..\tests\DllOnlyTests.cpp %MANAGEMENT% /Fe:"%DIRECT%\DllOnlyTests.exe" || exit /b 1
 "%DIRECT%\DllOnlyTests.exe" || exit /b 1
 cl %FLAGS% ..\tests\RestartHandoff.cpp GameRestart.obj user32.lib /Fe:"%DIRECT%\ff7rebirth_.exe" || exit /b 1
 "%DIRECT%\ff7rebirth_.exe" "argument with spaces" || exit /b 1
 call :compileProxy "DllOnly" || exit /b 1
 cl %FLAGS% /LD ..\tests\CompilerProxy.cpp /link /OUT:CompilerProxy.dll || exit /b 1
-cl %FLAGS% ..\tests\CompilerChainTests.cpp ..\src\Bootstrap.cpp %MANAGEMENT% windowsapp.lib /Fe:CompilerChainTests.exe || exit /b 1
+cl %FLAGS% ..\tests\CompilerChainTests.cpp ..\src\Bootstrap.cpp %MANAGEMENT% /Fe:CompilerChainTests.exe || exit /b 1
 for %%C in (absent valid safe unapproved changed extra wrong self preloaded) do (
     mkdir "%CONTROL_TEST%\Chain-%%C\End\Binaries\Win64" || exit /b 1
     copy /y CompilerChainTests.exe "%CONTROL_TEST%\Chain-%%C\End\Binaries\Win64\" >nul || exit /b 1
     "%CONTROL_TEST%\Chain-%%C\End\Binaries\Win64\CompilerChainTests.exe" %%C || exit /b 1
 )
 "%INTEGRATION%\IntegrationTests.exe" ..\examples DllOnly\D3DCompiler_43.dll || exit /b 1
-dumpbin /nologo /dependents DllOnly\D3DCompiler_43.dll > DllOnly\D3DCompiler_43.dll.imports || exit /b 1
+dumpbin /nologo /imports DllOnly\D3DCompiler_43.dll > DllOnly\D3DCompiler_43.dll.imports || exit /b 1
 exit /b 0
 
 :compileProxy
-cl %FLAGS% %UIFLAGS% /DREFRAMEWORK_MCM /LD reFramework.res ..\src\SharedLists.cpp ..\src\LiveSettings.cpp ..\src\BlueprintActor.cpp ..\src\NativeUI.cpp ..\src\ArchiveRoutes.cpp EmbeddedRebirthUI.lib ..\src\Bootstrap.cpp ..\src\Observer.cpp ..\src\Registration.cpp ..\src\Widgets.cpp ..\src\Menu.cpp ..\src\MenuTools.cpp ..\src\MenuKeys.cpp ..\src\Editor.cpp ..\src\StartupMenu.cpp %MANAGEMENT% KeyDiscovery.obj Discovery.obj rebirth_addr.obj windowsapp.lib /link /OUT:"%~1\D3DCompiler_43.dll" || exit /b 1
+cl %FLAGS% %UIFLAGS% /DREFRAMEWORK_MCM /LD reFramework.res ..\src\SharedLists.cpp ..\src\LiveSettings.cpp ..\src\BlueprintActor.cpp ..\src\NativeUI.cpp ..\src\ArchiveRoutes.cpp EmbeddedRebirthUI.lib ..\src\Bootstrap.cpp ..\src\Observer.cpp ..\src\Registration.cpp ..\src\Widgets.cpp ..\src\Menu.cpp ..\src\MenuTools.cpp ..\src\MenuKeys.cpp ..\src\Editor.cpp ..\src\StartupMenu.cpp %MANAGEMENT% KeyDiscovery.obj Discovery.obj rebirth_addr.obj /link /OUT:"%~1\D3DCompiler_43.dll" || exit /b 1
 powershell.exe -NoProfile -File ..\tools\DllVersion.ps1 -Verify "%~1\D3DCompiler_43.dll" || exit /b 1
 exit /b 0
 

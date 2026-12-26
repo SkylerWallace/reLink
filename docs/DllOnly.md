@@ -50,13 +50,13 @@ D3DCompiler_43.dll with the license notices embedded as a Windows resource.
 Use a clean checkout with Windows x64, Visual Studio C++ Build Tools, the
 Windows SDK, PowerShell, and Python 3 on PATH. From the project root run
 
-    python -B tools/package_release.py 1.1.0
+    python -B tools/package_release.py 2.1.3
 
 This runs TestBatch.cmd, including the standard regression fixtures and the
 DLL-only checks, builds the player DLL, verifies its imports and version, and
 checks the player ZIP against the tested files. It expects a fresh output
 path. Preserve an earlier ZIP elsewhere before rebuilding. The player ZIP is in
-`build/packages/reLink-2.1.2`.
+`build/packages/reLink-2.1.3`.
 
 ## Live validation checklist
 

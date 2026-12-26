@@ -28,9 +28,16 @@ bool LinkedTo(const fs::path& file, const std::wstring& expected) {
     auto flags = GetFileAttributesW(file.c_str());
     if (flags == INVALID_FILE_ATTRIBUTES || (flags & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)))
         return false;
+    // Proton 10 lacks FindNextFileNameW. Leave the receipt claim in place
+    // but never verify a deployment when link enumeration is unavailable.
+    const auto kernel = GetModuleHandleW(L"kernel32.dll");
+    if (!kernel) return false;
+    const auto first = reinterpret_cast<decltype(&FindFirstFileNameW)>(GetProcAddress(kernel, "FindFirstFileNameW"));
+    const auto next = reinterpret_cast<decltype(&FindNextFileNameW)>(GetProcAddress(kernel, "FindNextFileNameW"));
+    if (!first || !next) return false;
     std::vector<wchar_t> buffer(32768);
     DWORD length = DWORD(buffer.size());
-    auto search = FindFirstFileNameW(file.c_str(), 0, &length, buffer.data());
+    auto search = first(file.c_str(), 0, &length, buffer.data());
     if (search == INVALID_HANDLE_VALUE) return false;
     bool matched = false;
     for (unsigned i = 0; i < 128; ++i) {
@@ -39,7 +46,7 @@ bool LinkedTo(const fs::path& file, const std::wstring& expected) {
             break;
         }
         length = DWORD(buffer.size());
-        if (!FindNextFileNameW(search, &length, buffer.data())) break;
+        if (!next(search, &length, buffer.data())) break;
     }
     FindClose(search);
     return matched;

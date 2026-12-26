@@ -93,8 +93,7 @@ Install only Sample Mod for this test. Start with no saved sample values in a di
 6. Start a new process. Return through Options to the sample. Verify Off,
    6, and Emerald. Back out to the title and exit.
 
-Build with `Build.cmd` using Visual Studio x64 C++ tools and a Windows SDK
-with C++/WinRT. The interactive DLL is under `build\Prototype`. Keep the
+Build with `Build.cmd` using Visual Studio x64 C++ tools and a Windows SDK. The interactive DLL is under `build\Prototype`. Keep the
 separate observer in the parent folder out of this test. Use the two
 `%TEMP%\reFramework-Settings-<pid>.log` files in chronological order.
 

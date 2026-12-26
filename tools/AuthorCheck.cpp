@@ -3,7 +3,7 @@
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
-#include <winrt/base.h>
+#include "Utf.h"
 #include "AuthorReview.h"
 #include "Management.h"
 #include <iostream>
@@ -94,15 +94,15 @@ void Check(fs::path path,AuthorReview& review,std::set<std::wstring>& ids) {
         return;
     }
     if (review.package) CheckPackage(mod,path.parent_path());
-    Require(ids.insert(mod.id).second,"duplicate mod ID " + winrt::to_string(mod.id));
-    std::cout<<"OK "<<path.u8string()<<" ("<<winrt::to_string(mod.id)<<", "
+    Require(ids.insert(mod.id).second,"duplicate mod ID " + utf::Bytes(mod.id));
+    std::cout<<"OK "<<path.u8string()<<" ("<<utf::Bytes(mod.id)<<", "
              <<(mod.Managed() ? mod.manager.first : mod.fields.size())<<" settings)\n";
     if (mod.manager.settingsFunction) {
         std::cout<<"  RF_ApplySettings inputs\n";
         for (size_t i=0;i<mod.manager.first;++i) {
             const auto& f=mod.fields[i];
             const char* type=f.type==Control::Toggle ? "Boolean" : f.type==Control::Slider ? (f.decimal ? "Float" : "Integer") : "String";
-            std::cout<<"    "<<winrt::to_string(f.id)<<"  "<<type<<"\n";
+            std::cout<<"    "<<utf::Bytes(f.id)<<"  "<<type<<"\n";
         }
     }
 }
@@ -123,11 +123,8 @@ int wmain(int argc,wchar_t** argv) {
         try {
             Check(argv[i],review,ids);
             continue;
-        } catch (const winrt::hresult_error& e) {
-            std::cerr<<winrt::to_string(argv[i])<<" ["<<review.section<<"] invalid JSON, required property, or type. "
-                     <<winrt::to_string(e.message())<<"\n";
         } catch (const std::exception& e) {
-            std::cerr<<winrt::to_string(argv[i])<<" ["<<review.section<<"] "<<e.what()<<"\n";
+            std::cerr<<utf::Bytes(argv[i])<<" ["<<review.section<<"] "<<e.what()<<"\n";
         }
         ++failures;
     }

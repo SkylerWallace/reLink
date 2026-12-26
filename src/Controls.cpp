@@ -1,9 +1,7 @@
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
-#include "JsonApartment.h"
-#include <winrt/Windows.Data.Json.h>
-#include <winrt/Windows.Foundation.Collections.h>
+#include "Json.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -32,7 +30,7 @@
 
 namespace settings::mcm {
 namespace {
-using namespace winrt::Windows::Data::Json;
+using namespace portable_json;
 using Path = std::filesystem::path;
 
 struct File {
@@ -61,25 +59,25 @@ std::string Bytes(const Path& path, bool optional, int limit) {
     return bytes;
 }
 
-JsonObject Read(const Path& path, bool optional = false) {
+Json Read(const Path& path, bool optional = false) {
     auto bytes = Bytes(path, optional, 65536);
-    if (bytes.empty()) return JsonObject{};
+    if (bytes.empty()) return Json::object();
     // Some Unreal plugin descriptors are UTF-16LE with a BOM.
     if (path.extension()==L".uplugin" && bytes.compare(0,2,"\xff\xfe")==0) {
         if (bytes.size()%2) throw std::runtime_error("incomplete UTF-16 plugin descriptor");
         std::wstring text((bytes.size()-2)/2,L'\0');
         std::memcpy(text.data(),bytes.data()+2,bytes.size()-2);
-        return JsonObject::Parse(text);
+        return ParseJson(utf::Bytes(text));
     }
     if (bytes.compare(0, 3, "\xef\xbb\xbf") == 0) bytes.erase(0, 3);
-    return JsonObject::Parse(winrt::to_hstring(bytes));
+    return ParseJson(bytes);
 }
 
-std::wstring Text(const winrt::hstring& value, size_t limit) {
+std::wstring Text(const std::wstring& value, size_t limit) {
     if (value.empty() || value.size() > limit || value[0] == L'$' ||
         std::any_of(value.begin(), value.end(), [](wchar_t c) { return c < 32 || c == L'<'; }))
         throw std::runtime_error("invalid UI text");
-    return std::wstring(value.c_str(), value.size());
+    return value;
 }
 
 int Number(double value) {
@@ -107,16 +105,16 @@ std::wstring DisplayNumber(int64_t ticks) {
     return result;
 }
 
-int IndexOf(Field& field, const IJsonValue& value) {
-    if (field.command == Command::Order) return Number(value.GetNumber());
-    if (field.type == Control::Toggle) return value.GetBoolean() ? 1 : 0;
+int IndexOf(Field& field, const Json& value) {
+    if (field.command == Command::Order) return Number(JsonNumber(value));
+    if (field.type == Control::Toggle) return value.get<bool>() ? 1 : 0;
     if (field.presentation==Presentation::Text) {
-        const auto index=field.Stage(std::wstring(value.GetString()));
+        const auto index=field.Stage(JsonText(value));
         if (index<0) throw std::runtime_error("invalid text value");
         return index;
     }
-    const auto name = field.type == Control::Slider ? DisplayNumber(Ticks(value.GetNumber()))
-                                                    : Text(value.GetString(), 24);
+    const auto name = field.type == Control::Slider ? DisplayNumber(Ticks(JsonNumber(value)))
+                                                    : Text(JsonText(value), 24);
     const auto found = std::find(field.choices.begin(), field.choices.end(), name);
     if (found == field.choices.end()) throw std::runtime_error("value outside choices");
     return static_cast<int>(found - field.choices.begin());
@@ -133,15 +131,15 @@ bool ArtworkName(const std::wstring& file) {
           (!_wcsnicmp(stem.c_str(),L"com",3) || !_wcsnicmp(stem.c_str(),L"lpt",3)));
 }
 
-Field ParseField(const JsonObject& item) {
+Field ParseField(const Json& item) {
     Field field;
-    field.id = Text(item.GetNamedString(L"id"), 40);
-    field.label = Text(item.GetNamedString(L"label"), 32);
-    field.help = Text(item.GetNamedString(L"help"), 128);
-    const auto type = item.GetNamedString(L"type");
-    const auto control=item.GetNamedString(L"control",L"");
-    if (item.HasKey(L"page")) {
-        field.page=Text(item.GetNamedString(L"page"),160);
+    field.id = Text(JsonText(item.at("id")), 40);
+    field.label = Text(JsonText(item.at("label")), 32);
+    field.help = Text(JsonText(item.at("help")), 128);
+    const auto type = JsonText(item.at("type"));
+    const auto control=utf::Wide(item.value("control", ""));
+    if (item.contains("page")) {
+        field.page=Text(JsonText(item.at("page")),160);
         size_t start=0;
         for (int depth=1;;++depth) {
             auto end=field.page.find(L'/',start);
@@ -153,9 +151,9 @@ Field ParseField(const JsonObject& item) {
             start=end+1;
         }
     }
-    if (item.HasKey(L"group")) field.group=Text(item.GetNamedString(L"group"),32);
-    if (item.HasKey(L"preview")) {
-        field.preview=Text(item.GetNamedString(L"preview"),48);
+    if (item.contains("group")) field.group=Text(JsonText(item.at("group")),32);
+    if (item.contains("preview")) {
+        field.preview=Text(JsonText(item.at("preview")),48);
         if (!ArtworkName(field.preview))
             throw std::runtime_error("expected a sibling preview PNG");
     }
@@ -169,16 +167,16 @@ Field ParseField(const JsonObject& item) {
         field.type = Control::Slider;
         if (control==L"number") field.presentation=Presentation::Number;
         else if (!control.empty() && control!=L"slider") throw std::runtime_error("expected numeric control");
-        const auto low=Ticks(item.GetNamedNumber(L"min"));
-        const auto high=Ticks(item.GetNamedNumber(L"max"));
-        const auto step=Ticks(item.GetNamedNumber(L"step"));
+        const auto low=Ticks(JsonNumber(item.at("min")));
+        const auto high=Ticks(JsonNumber(item.at("max")));
+        const auto step=Ticks(JsonNumber(item.at("step")));
         field.decimal=(low%scale || step%scale);
         const int limit=control.empty() && !field.decimal ? 10 : 1000;
         if (step<=0 || high<=low || (high-low)%step || (high-low)/step>limit)
             throw std::runtime_error("unsupported gauge range");
         for (auto tick=low;tick<=high;tick+=step) field.choices.push_back(DisplayNumber(tick));
     } else if (type==L"dropdown" && control==L"text") {
-        if (item.HasKey(L"choices")) throw std::runtime_error("text cannot have choices");
+        if (item.contains("choices")) throw std::runtime_error("text cannot have choices");
         field.type=Control::Dropdown;
         field.presentation=Presentation::Text;
     } else if (type == L"dropdown") {
@@ -186,17 +184,17 @@ Field ParseField(const JsonObject& item) {
         if (control==L"radio") field.presentation=Presentation::Radio;
         else if (control==L"search") field.presentation=Presentation::Search;
         else if (!control.empty() && control!=L"dropdown") throw std::runtime_error("expected choice control");
-        const auto choices = item.GetNamedArray(L"choices");
-        if (choices.Size() < 2 || choices.Size() > (control==L"radio" ? 6u : 128u))
+        const auto& choices = AsArray(item.at("choices"));
+        if (choices.size() < 2 || choices.size() > (control==L"radio" ? 6u : 128u))
             throw std::runtime_error("choice count");
         for (auto value : choices) {
-            auto choice = Text(value.GetString(), 24);
+            auto choice = Text(JsonText(value), 24);
             if (std::find(field.choices.begin(), field.choices.end(), choice) != field.choices.end())
                 throw std::runtime_error("duplicate choice");
             field.choices.push_back(choice);
         }
     } else throw std::runtime_error("unknown control");
-    field.saved = field.initial = IndexOf(field, item.GetNamedValue(L"default"));
+    field.saved = field.initial = IndexOf(field, item.at("default"));
     return field;
 }
 
@@ -222,7 +220,7 @@ bool Write(const Path& path, const std::string& bytes) {
     return false;
 }
 
-std::wstring Identifier(const winrt::hstring& value) {
+std::wstring Identifier(const std::wstring& value) {
     auto id = Text(value, 64);
     for (auto& c : id) {
         if (c >= L'A' && c <= L'Z') c += L'a' - L'A';
@@ -237,23 +235,23 @@ bool Same(const std::wstring& a, const std::wstring& b) {
     return !_wcsicmp(a.c_str(), b.c_str());
 }
 
-void ParseBinding(Field& f, const JsonObject& item, bool legacy) {
+void ParseBinding(Field& f, const Json& item, bool legacy) {
     auto& b = f.binding;
     b.file = L"values.json";
     b.key = f.id;
     if (legacy) return;
-    if (item.HasKey(L"variants")) throw std::runtime_error("variants require a mount provider");
-    const auto apply = item.GetNamedString(L"apply", L"restart");
+    if (item.contains("variants")) throw std::runtime_error("variants require a mount provider");
+    const auto apply = utf::Wide(item.value("apply", "restart"));
     if (apply == L"live") f.apply = Apply::Live;
     else if (apply == L"restart") f.apply = Apply::Restart;
     else throw std::runtime_error("unknown apply policy");
-    if (!item.HasKey(L"binding")) return;
+    if (!item.contains("binding")) return;
     b.explicitFile = true;
-    const auto target = item.GetNamedObject(L"binding");
-    const auto format = target.GetNamedString(L"format");
+    const auto& target = AsObject(item.at("binding"));
+    const auto format = JsonText(target.at("format"));
     b.ini = format == L"ini";
     if (!b.ini && format != L"json") throw std::runtime_error("unsupported binding");
-    b.file = Text(target.GetNamedString(L"file"), 80);
+    b.file = Text(JsonText(target.at("file")), 80);
     const Path file(b.file);
     if (b.file.front() == L'.' || b.file.find_first_of(L"/\\:*?\"<>|") != std::wstring::npos ||
         !Same(file.extension().wstring(), b.ini ? L".ini" : L".json") ||
@@ -265,8 +263,8 @@ void ParseBinding(Field& f, const JsonObject& item, bool legacy) {
         Same(stem,L"aux") || (stem.size() == 4 && stem[3] >= L'0' && stem[3] <= L'9' && (Same(stem.substr(0,3),L"com") ||
                                                   Same(stem.substr(0,3),L"lpt"))))
         throw std::runtime_error("invalid configuration name");
-    b.key = Text(target.GetNamedString(L"key"), 80);
-    if (b.ini || target.HasKey(L"section")) b.section = Text(target.GetNamedString(L"section"), 80);
+    b.key = Text(JsonText(target.at("key")), 80);
+    if (b.ini || target.contains("section")) b.section = Text(JsonText(target.at("section")), 80);
     if (b.ini) {
         for (const auto* name : {&b.section, &b.key})
             if (name->find_first_of(L"[];#=") != std::wstring::npos ||
@@ -290,14 +288,15 @@ void CheckMapping(const Field& f, const Field& previous) {
 }
 
 struct Document {
-    JsonObject json;
+    Json json = Json::object();
     Ini ini{L""};
     bool bom{}, custom{};
 
-    JsonObject Section(const Binding& b) {
+    Json& Section(const Binding& b) {
         if (b.section.empty()) return json;
-        if (!json.HasKey(b.section)) json.SetNamedValue(b.section, JsonObject{});
-        return json.GetNamedObject(b.section);
+        const auto key = utf::Bytes(b.section);
+        if (!json.contains(key)) json[key] = Json::object();
+        return AsObject(json.at(key));
     }
 
     void Load(Mod& mod, bool offline) {
@@ -312,18 +311,17 @@ struct Document {
         bom = bytes.compare(0, 3, "\xef\xbb\xbf") == 0;
         if (bom) bytes.erase(0, 3);
         if (!bytes.empty()) {
-            const auto text = winrt::to_hstring(bytes);
-            if (winrt::to_string(text) != bytes || bytes.find('\0') != std::string::npos)
-                throw std::runtime_error("expected UTF-8 configuration");
-            if (first.ini) ini = Ini(std::wstring(text.c_str(), text.size()));
-            else json = JsonObject::Parse(text);
+            if (bytes.find('\0') != std::string::npos) throw std::runtime_error("unexpected NUL in configuration");
+            if (first.ini) ini = Ini(utf::Wide(bytes));
+            else json = ParseJson(bytes);
         }
         for (auto& f : mod.fields) {
             const auto& b = f.binding;
             if (b.ini) f.saved = ini.Read(f);
             else {
-                auto section = Section(b);
-                if (section.HasKey(b.key)) f.saved = IndexOf(f, section.GetNamedValue(b.key));
+                auto& section = Section(b);
+                const auto key = utf::Bytes(b.key);
+                if (section.contains(key)) f.saved = IndexOf(f, section.at(key));
             }
         }
     }
@@ -335,16 +333,16 @@ struct Document {
             if (selected && !Same(f.binding.file, L"values.json") && f.id != selected->id) continue;
             const auto& b = f.binding;
             if (b.ini) { ini.Set(f); continue; }
-            auto section = Section(b);
+            auto& section = Section(b);
             if (f.type == Control::Toggle)
-                section.SetNamedValue(b.key, JsonValue::CreateBooleanValue(f.saved != 0));
+                section[utf::Bytes(b.key)] = f.saved != 0;
             else if (f.type == Control::Slider)
-                section.SetNamedValue(b.key, JsonValue::CreateNumberValue(f.Numeric(f.saved)));
-            else section.SetNamedValue(b.key, JsonValue::CreateStringValue(f.choices[f.saved]));
+                section[utf::Bytes(b.key)] = f.Numeric(f.saved);
+            else section[utf::Bytes(b.key)] = utf::Bytes(f.choices[f.saved]);
         }
         const auto& first = mod.fields.front().binding;
         std::string bytes = bom ? "\xef\xbb\xbf" : "";
-        bytes += first.ini ? winrt::to_string(ini.Text()) : winrt::to_string(json.Stringify());
+        bytes += first.ini ? utf::Bytes(ini.Text()) : json.dump();
         const auto output = custom ? DataFolder(GameBin(), mod.folder, mod.id, true) / first.file
                                    : ValuesFile(GameBin(), mod.id, true);
         return output == mod.valuesPath && WriteConfig(output, bytes);
@@ -353,17 +351,17 @@ struct Document {
 
 // Accept only one child below Patches. A rule can never select an
 // arbitrary path, executable, or the contents of a sibling package.
-ArchivePatch ParsePatch(const JsonObject& rule) {
+ArchivePatch ParsePatch(const Json& rule) {
     ArchivePatch patch;
-    patch.id = Identifier(rule.GetNamedString(L"id"));
-    auto path = Text(rule.GetNamedString(L"path"), 72);
+    patch.id = Identifier(JsonText(rule.at("id")));
+    auto path = Text(JsonText(rule.at("path")), 72);
     if (path.compare(0, 8, L"Patches/") != 0) throw std::runtime_error("invalid patch root");
     patch.folder = path.substr(8);
-    Identifier(winrt::hstring(patch.folder));
+    Identifier(patch.folder);
     if (patch.folder.back() == L'.') throw std::runtime_error("invalid patch folder");
     auto refs = [&](const wchar_t* key, auto& list) {
-        for (auto item : rule.GetNamedArray(key)) {
-            auto id = Identifier(item.GetString());
+        for (const auto& item : AsArray(rule.at(utf::Bytes(key)))) {
+            auto id = Identifier(JsonText(item));
             if (list.size() >= 32 || std::find(list.begin(), list.end(), id) != list.end())
                 throw std::runtime_error("invalid patch reference");
             list.push_back(id);
@@ -371,12 +369,12 @@ ArchivePatch ParsePatch(const JsonObject& rule) {
     };
     refs(L"requires", patch.requiresIds);
     if (patch.requiresIds.empty()) throw std::runtime_error("missing patch targets");
-    if (rule.HasKey(L"supersedes")) refs(L"supersedes", patch.supersedes);
-    if (rule.HasKey(L"versions")) for (auto item : rule.GetNamedObject(L"versions")) {
-        auto id = Identifier(item.Key());
+    if (rule.contains("supersedes")) refs(L"supersedes", patch.supersedes);
+    if (rule.contains("versions")) for (const auto& item : AsObject(rule.at("versions")).items()) {
+        auto id = Identifier(utf::Wide(item.key()));
         if (std::find(patch.requiresIds.begin(), patch.requiresIds.end(), id) == patch.requiresIds.end())
             throw std::runtime_error("version without target");
-        patch.versions.emplace_back(id, Text(item.Value().GetString(), 64));
+        patch.versions.emplace_back(id, Text(JsonText(item.value()), 64));
     }
     return patch;
 }
@@ -391,14 +389,14 @@ Path ManagementFile(const Mod& mod, bool create) {
                          : StateFile(GameBin(), mod.folder, mod.id, create, mod.manager.type == Package::Native);
 }
 
-void AddManagementFields(Mod& mod, const JsonObject& setup, bool offline=false);
+void AddManagementFields(Mod& mod, const Json& setup, bool offline=false);
 
-void ManagementFields(Mod& mod, const JsonObject& data, AuthorReview* offline) {
-    if (!data.HasKey(L"management")) return;
+void ManagementFields(Mod& mod, const Json& data, AuthorReview* offline) {
+    if (!data.contains("management")) return;
     auto& m = mod.manager;
-    const auto setup = data.GetNamedObject(L"management");
-    const auto kind = setup.GetNamedString(L"type");
-    if (kind != L"blueprint" && setup.HasKey(L"settingsFunction"))
+    const auto& setup = AsObject(data.at("management"));
+    const auto kind = JsonText(setup.at("type"));
+    if (kind != L"blueprint" && setup.contains("settingsFunction"))
         throw std::runtime_error("settingsFunction requires a Blueprint actor");
     if (!offline && kind != L"blueprint" && !DedicatedPackage(GameBin(), mod.folder) &&
         !(kind == L"native" && NativeEndPackage(GameBin(), mod.folder)))
@@ -407,7 +405,7 @@ void ManagementFields(Mod& mod, const JsonObject& data, AuthorReview* offline) {
     else if (kind == L"archive") m.type = Package::Archive;
     else if (kind == L"legacyParty") {
         if (offline || Path(mod.folder).parent_path()!=GameBin()/L"reFramework/Mods" ||
-            mod.id!=L"reframework.party" || setup.Size()!=1)
+            mod.id!=L"reframework.party" || setup.size()!=1)
             throw std::runtime_error("invalid legacy party group");
         m.type=Package::Blueprint;
         m.actor=L"BP_ModToolsAPISingleton";
@@ -416,40 +414,40 @@ void ManagementFields(Mod& mod, const JsonObject& data, AuthorReview* offline) {
     }
     else if (kind == L"blueprint") {
         m.type=Package::Blueprint;
-        m.actor=Text(setup.GetNamedString(L"actor"),64);
-        if (setup.HasKey(L"settingsFunction")) m.settingsFunction=setup.GetNamedBoolean(L"settingsFunction");
+        m.actor=Text(JsonText(setup.at("actor")),64);
+        if (setup.contains("settingsFunction")) m.settingsFunction=setup.at("settingsFunction").get<bool>();
         if (m.settingsFunction && !blueprint::ValidInputs(mod.fields))
             throw std::runtime_error("expected distinct Blueprint input names");
-        m.followWorld=setup.GetNamedBoolean(L"followWorld",false);
-        if (setup.HasKey(L"callbacks")) for (auto value : setup.GetNamedArray(L"callbacks")) {
-            if (!blueprint::Add(m.events,Text(value.GetString(),32)))
+        m.followWorld=setup.value("followWorld", false);
+        if (setup.contains("callbacks")) for (const auto& value : AsArray(setup.at("callbacks"))) {
+            if (!blueprint::Add(m.events,Text(JsonText(value),32)))
                 throw std::runtime_error("unknown or duplicate Blueprint callback");
         }
         const Path folder(mod.folder);
         if (offline) {
             if (!BlueprintName(m.actor) || (offline->package && !BlueprintName(folder.filename().wstring())))
                 throw std::runtime_error("invalid Blueprint actor or plugin name");
-            if (setup.HasKey(L"provider") && !BlueprintName(setup.GetNamedString(L"provider").c_str()))
+            if (setup.contains("provider") && !BlueprintName(JsonText(setup.at("provider")).c_str()))
                 throw std::runtime_error("invalid Blueprint provider name");
         } else if (!BlueprintEntry(folder,m.actor)) throw std::runtime_error("invalid Blueprint actor or root");
         const bool templateOnly=offline && !offline->package;
-        const auto descriptor=templateOnly ? JsonObject{} : Read(folder/(folder.filename().wstring()+L".uplugin"));
-        if (descriptor.HasKey(L"Modules")) throw std::runtime_error("expected a content plugin");
-        if (descriptor.HasKey(L"Plugins")) for (auto entry : descriptor.GetNamedArray(L"Plugins")) {
-            auto dep=entry.GetObject();
-            if (!dep.GetNamedBoolean(L"Enabled",true)) continue;
+        const auto descriptor=templateOnly ? Json::object() : Read(folder/(folder.filename().wstring()+L".uplugin"));
+        if (descriptor.contains("Modules")) throw std::runtime_error("expected a content plugin");
+        if (descriptor.contains("Plugins")) for (const auto& entry : AsArray(descriptor.at("Plugins"))) {
+            const auto& dep=AsObject(entry);
+            if (!dep.value("Enabled", true)) continue;
             if (!m.provider.empty()) throw std::runtime_error("multiple Blueprint providers");
-            m.provider=Text(dep.GetNamedString(L"Name"),64);
+            m.provider=Text(JsonText(dep.at("Name")),64);
         }
-        if (!templateOnly && setup.GetNamedString(L"provider",L"")!=m.provider)
+        if (!templateOnly && utf::Wide(setup.value("provider", ""))!=m.provider)
             throw std::runtime_error("declare the Blueprint provider explicitly");
     }
     else throw std::runtime_error("unknown package type");
-    if (setup.HasKey(L"contributions")) {
-        for (auto value : setup.GetNamedArray(L"contributions")) {
-            const auto item = value.GetObject();
-            Contribution entry{Identifier(item.GetNamedString(L"id")), Identifier(item.GetNamedString(L"kind")),
-                Text(item.GetNamedString(L"label"), 28), Text(item.GetNamedString(L"reference"), 192)};
+    if (setup.contains("contributions")) {
+        for (const auto& value : AsArray(setup.at("contributions"))) {
+            const auto& item = AsObject(value);
+            Contribution entry{Identifier(JsonText(item.at("id"))), Identifier(JsonText(item.at("kind"))),
+                Text(JsonText(item.at("label")), 28), Text(JsonText(item.at("reference")), 192)};
             if (entry.kind != L"ui" && entry.kind != L"party" && entry.kind != L"equipment" &&
                 entry.kind != L"appearance" && entry.kind != L"ability" && entry.kind != L"dataobject" &&
                 entry.kind != L"blueprint") throw std::runtime_error("unknown contribution kind");
@@ -459,16 +457,16 @@ void ManagementFields(Mod& mod, const JsonObject& data, AuthorReview* offline) {
             m.contributions.push_back(std::move(entry));
         }
     }
-    if (setup.HasKey(L"autoStart") && m.type == Package::Archive)
+    if (setup.contains("autoStart") && m.type == Package::Archive)
         throw std::runtime_error("autoStart requires a native or Blueprint plugin");
-    const bool automatic = setup.GetNamedBoolean(L"autoStart", true);
+    const bool automatic = setup.value("autoStart", true);
     m.automaticStartup = !offline && automatic && m.type != Package::Archive;
-    if (setup.HasKey(L"binary")) {
-        const auto adapter = setup.GetNamedString(L"adapter", L"");
+    if (setup.contains("binary")) {
+        const auto adapter = utf::Wide(setup.value("adapter", ""));
         if (m.type != Package::Native || (adapter != L"dualMode" && adapter != L"loadLibrary") ||
-            setup.GetNamedString(L"phase",L"") != L"preMount" || setup.GetNamedBoolean(L"hot",false))
+            utf::Wide(setup.value("phase", "")) != L"preMount" || setup.value("hot", false))
             throw std::runtime_error("binary requires a startup-only preMount dualMode or loadLibrary plugin");
-        const auto raw=setup.GetNamedString(L"binary");
+        const auto raw=JsonText(setup.at("binary"));
         const std::wstring file(raw.c_str(),raw.size());
         auto stem=Path(file).stem().wstring();
         if (file.size()>68 || file.size()<5 || _wcsicmp(file.c_str()+file.size()-4,L".dll") ||
@@ -481,38 +479,38 @@ void ManagementFields(Mod& mod, const JsonObject& data, AuthorReview* offline) {
             throw std::runtime_error("expected a plain DLL filename");
         if (adapter == L"loadLibrary") m.loadBinary = file;
         else m.dualBinary = file;
-    } else if (setup.HasKey(L"adapter")) {
-        if (m.type != Package::Native || setup.GetNamedString(L"adapter") != L"initializeASI" ||
-            setup.HasKey(L"phase") || setup.GetNamedBoolean(L"hot", false))
+    } else if (setup.contains("adapter")) {
+        if (m.type != Package::Native || JsonText(setup.at("adapter")) != L"initializeASI" ||
+            setup.contains("phase") || setup.value("hot", false))
             throw std::runtime_error("unsupported adapter or phase");
         m.initializeAsi = true;
     }
-    if (setup.HasKey(L"patches")) {
+    if (setup.contains("patches")) {
         if (m.type != Package::Archive) throw std::runtime_error("expected patch archive");
-        for (auto item : setup.GetNamedArray(L"patches")) {
+        for (const auto& item : AsArray(setup.at("patches"))) {
             if (m.patches.size() >= 32) throw std::runtime_error("too many patches");
-            m.patches.push_back(ParsePatch(item.GetObject()));
+            m.patches.push_back(ParsePatch(AsObject(item)));
         }
     }
-    if (setup.HasKey(L"phase")) {
+    if (setup.contains("phase")) {
         if (m.type != Package::Native) throw std::runtime_error("phase requires a native plugin");
-        const auto phase = setup.GetNamedString(L"phase");
+        const auto phase = JsonText(setup.at("phase"));
         if (phase == L"preMount") m.phase = RF_PRE_MOUNT;
         else if (phase == L"postMount") m.phase = RF_POST_MOUNT;
         else if (phase == L"gameReady") m.phase = RF_GAME_READY;
         else if (phase == L"uiReady") m.phase = RF_UI_READY;
         else throw std::runtime_error("unknown startup phase");
     }
-    m.preserveName = setup.GetNamedBoolean(L"preserveName", false);
+    m.preserveName = setup.value("preserveName", false);
     if (m.preserveName && m.type != Package::Archive) throw std::runtime_error("expected archive");
-    m.hot = setup.GetNamedBoolean(L"hot", false);
+    m.hot = setup.value("hot", false);
     // A request for live activation cannot override an elapsed boot phase.
     if (m.phase <= RF_POST_MOUNT) m.hot = false;
     if (m.hot && m.type != Package::Native) throw std::runtime_error("archive hot loading unsupported");
     auto ids = [&](const wchar_t* name, std::vector<std::wstring>& list) {
-        if (!setup.HasKey(name)) return;
-        for (auto item : setup.GetNamedArray(name)) {
-            auto id = Identifier(item.GetString());
+        if (!setup.contains(utf::Bytes(name))) return;
+        for (const auto& item : AsArray(setup.at(utf::Bytes(name)))) {
+            auto id = Identifier(JsonText(item));
             if (id == mod.id || list.size() == 128 || std::find(list.begin(), list.end(), id) != list.end())
                 throw std::runtime_error("invalid package reference");
             list.push_back(id);
@@ -520,25 +518,25 @@ void ManagementFields(Mod& mod, const JsonObject& data, AuthorReview* offline) {
     };
     ids(L"requires", m.requiresIds);
     ids(L"conflicts", m.conflicts);
-    if (setup.HasKey(L"versions")) for (auto item : setup.GetNamedObject(L"versions")) {
-        const auto id = Identifier(item.Key());
+    if (setup.contains("versions")) for (const auto& item : AsObject(setup.at("versions")).items()) {
+        const auto id = Identifier(utf::Wide(item.key()));
         if (std::find(m.requiresIds.begin(), m.requiresIds.end(), id) == m.requiresIds.end() ||
             std::any_of(m.requiredVersions.begin(), m.requiredVersions.end(),
                 [&](const auto& pair) { return pair.first == id; }))
             throw std::runtime_error("expected one version per required mod");
-        m.requiredVersions.emplace_back(id, Text(item.Value().GetString(), 24));
+        m.requiredVersions.emplace_back(id, Text(JsonText(item.value()), 24));
     }
     AddManagementFields(mod, setup, offline!=nullptr);
 }
 
-void AddManagementFields(Mod& mod, const JsonObject& setup, bool offline) {
+void AddManagementFields(Mod& mod, const Json& setup, bool offline) {
     auto& m = mod.manager;
     m.first = mod.fields.size();
     const auto profiles = offline ? Profiles{} : ActiveProfiles(GameBin());
     if (!offline) mod.profilePath = (profiles.home / L"Profiles" / profiles.current).wstring();
-    const auto state = offline || !m.reunion.empty() ? JsonObject{} : Read(ManagementFile(mod, false), true);
-    if (state.Size() && state.GetNamedString(L"id") != mod.id) throw std::runtime_error("state ID mismatch");
-    if (state.HasKey(L"sha256")) m.digest = state.GetNamedString(L"sha256");
+    const auto state = offline || !m.reunion.empty() ? Json::object() : Read(ManagementFile(mod, false), true);
+    if (state.size() && JsonText(state.at("id")) != mod.id) throw std::runtime_error("state ID mismatch");
+    if (state.contains("sha256")) m.digest = JsonText(state.at("sha256"));
     auto add = [&](Field field, Command command, int fallback) {
         for (const auto& prior : mod.fields)
             if (prior.id == field.id) throw std::runtime_error("reserved management key");
@@ -546,7 +544,7 @@ void AddManagementFields(Mod& mod, const JsonObject& setup, bool offline) {
         if (command==Command::Enabled) field.presentation=Presentation::Switch;
         field.apply = command == Command::Enabled && m.hot ? Apply::Live : Apply::Restart;
         field.saved = field.initial = fallback;
-        if (state.HasKey(field.id)) field.saved = IndexOf(field, state.GetNamedValue(field.id));
+        if (state.contains(utf::Bytes(field.id))) field.saved = IndexOf(field, state.at(utf::Bytes(field.id)));
         if (!field.Contains(field.saved) || !field.Contains(fallback)) throw std::runtime_error("invalid state");
         mod.fields.push_back(std::move(field));
     };
@@ -561,12 +559,12 @@ void AddManagementFields(Mod& mod, const JsonObject& setup, bool offline) {
         !m.reunion.empty() || ((installed || m.type == Package::Archive) && profiles.current == L"Default") ? 1 : 0);
     // Persist the priority for old installations and the deployment host.
     // Only the global editor exposes it, as a position in the resolved plan.
-    add({L"@order", L"Load Order", L"", Control::Slider, {}}, Command::Order, Number(setup.GetNamedNumber(L"order", 5)));
-    if (setup.HasKey(L"variants")) {
+    add({L"@order", L"Load Order", L"", Control::Slider, {}}, Command::Order, Number(setup.contains("order") ? JsonNumber(setup.at("order")) : 5));
+    if (setup.contains("variants")) {
         if (m.type != Package::Archive) throw std::runtime_error("expected archive variants");
         Field variants{L"@variant", L"Variant", L"Choose one archive set.", Control::Dropdown};
-        for (auto item : setup.GetNamedArray(L"variants")) {
-            auto id = Identifier(item.GetString());
+        for (const auto& item : AsArray(setup.at("variants"))) {
+            auto id = Identifier(JsonText(item));
             if (id.size() > 24 || id.find(L'.') != std::wstring::npos ||
                 std::find(variants.choices.begin(), variants.choices.end(), id) != variants.choices.end())
                 throw std::runtime_error("invalid variant");
@@ -577,20 +575,20 @@ void AddManagementFields(Mod& mod, const JsonObject& setup, bool offline) {
     }
 }
 
-void ReadMetadata(Mod& mod, const JsonObject& data) {
-    if (data.HasKey(L"name")) mod.name = Text(data.GetNamedString(L"name"), 28);
-    if (data.HasKey(L"description")) mod.description = Text(data.GetNamedString(L"description"), 128);
-    if (data.HasKey(L"version")) mod.version = Text(data.GetNamedString(L"version"), 24);
-    if (data.HasKey(L"author")) mod.author = Text(data.GetNamedString(L"author"), 40);
-    if (data.HasKey(L"icon")) {
-        const auto value=data.GetNamedString(L"icon");
+void ReadMetadata(Mod& mod, const Json& data) {
+    if (data.contains("name")) mod.name = Text(JsonText(data.at("name")), 28);
+    if (data.contains("description")) mod.description = Text(JsonText(data.at("description")), 128);
+    if (data.contains("version")) mod.version = Text(JsonText(data.at("version")), 24);
+    if (data.contains("author")) mod.author = Text(JsonText(data.at("author")), 40);
+    if (data.contains("icon")) {
+        const auto value=JsonText(data.at("icon"));
         mod.icon=Text(value,std::wstring_view(value.c_str(),value.size()).substr(0,7)==L"native:" ? 64 : 32);
     }
 }
 
-void CheckMetadataKeys(const JsonObject& data) {
-    for (const auto& entry : data) {
-        const auto key = entry.Key();
+void CheckMetadataKeys(const Json& data) {
+    for (const auto& entry : data.items()) {
+        const auto key = utf::Wide(entry.key());
         if (key != L"name" && key != L"description" && key != L"version" &&
             key != L"author" && key != L"icon") throw std::runtime_error("unsupported archive metadata");
     }
@@ -602,14 +600,14 @@ void ArchiveMetadata(Mod& mod) {
     auto file = Path(mod.manager.automatic.pak).replace_extension(L".reFramework.json");
     try {
         const auto data = Read(file, true);
-        if (!data.Size()) return;
+        if (!data.size()) return;
         CheckMetadataKeys(data);
         Mod updated;
         updated.name = mod.name;
         updated.description = mod.description;
         updated.icon = mod.icon;
         ReadMetadata(updated, data);
-        if (data.HasKey(L"name")) mod.menuName.clear();
+        if (data.contains("name")) mod.menuName.clear();
         mod.name.swap(updated.name);
         mod.description.swap(updated.description);
         mod.icon.swap(updated.icon);
@@ -621,47 +619,48 @@ void ArchiveMetadata(Mod& mod) {
 
 Mod LoadFrom(const Path& manifest, Document& document, AuthorReview* offline=nullptr) {
     const bool embedded = manifest.filename() == embeddedClient;
-    const auto data = embedded ? JsonObject::Parse(winrt::to_hstring(EmbeddedManifest(manifest))) : Read(manifest);
+    auto data = embedded ? ParseJson(EmbeddedManifest(manifest)) : Read(manifest);
     if (embedded) {
         // Only a self-describing dual-mode loader can use this path. It cannot
         // redirect activation to a sibling binary or bind local settings files.
-        const auto setup = data.GetNamedObject(L"management");
-        if (data.HasKey(L"settings") || setup.GetNamedString(L"type") != L"native" ||
-            setup.GetNamedString(L"adapter") != L"dualMode" || setup.GetNamedString(L"binary") != embeddedClient)
+        const auto& setup = AsObject(data.at("management"));
+        if (data.contains("settings") || JsonText(setup.at("type")) != L"native" ||
+            JsonText(setup.at("adapter")) != L"dualMode" || JsonText(setup.at("binary")) != embeddedClient)
             throw std::runtime_error("invalid embedded client manifest");
     }
     const auto folder = manifest.parent_path();
     const bool legacy = manifest.filename() == L"settings.json";
     if (offline) author::CheckKeys(data,legacy,offline->section);
-    if (legacy ? data.GetNamedNumber(L"schema") != 1 : data.GetNamedNumber(L"schema", 2) != 2)
+    if (legacy ? JsonNumber(data.at("schema")) != 1 : data.contains("schema") && JsonNumber(data.at("schema")) != 2)
         throw std::runtime_error("unsupported schema");
     Mod next;
     next.manifest = manifest.filename().wstring();
     next.folder = folder.wstring();
-    next.id = Identifier(data.GetNamedString(L"id"));
+    next.id = Identifier(JsonText(data.at("id")));
     next.dataFolder = offline ? next.folder : DataFolder(GameBin(), folder, next.id, false).wstring();
     if (!legacy) manifest::Expand(data, offline ? &offline->section : nullptr);
     if (offline) offline->section="metadata";
     ReadMetadata(next, data);
     if (next.name.empty() || next.description.empty()) throw std::runtime_error("missing metadata");
     // The only artwork source is a fixed sibling file. Never interpret paths or URLs.
-    next.banner = data.GetNamedBoolean(L"banner", false);
-    const bool managed = !legacy && data.HasKey(L"management");
-    const auto fields = data.HasKey(L"settings") ? data.GetNamedArray(L"settings") : JsonArray{};
-    if ((!managed && !fields.Size()) || fields.Size() > maxSettings) throw std::runtime_error("invalid field count");
-    for (auto item : fields) {
+    next.banner = data.value("banner", false);
+    const bool managed = !legacy && data.contains("management");
+    const auto empty = Json::array();
+    const auto& fields = data.contains("settings") ? AsArray(data.at("settings")) : empty;
+    if ((!managed && !fields.size()) || fields.size() > maxSettings) throw std::runtime_error("invalid field count");
+    for (const auto& item : fields) {
         if (offline) offline->section="settings[" + std::to_string(next.fields.size()) + "]";
-        auto field = ParseField(item.GetObject());
-        const auto spec=item.GetObject();
+        const auto& spec = AsObject(item);
+        auto field = ParseField(spec);
         ParseBinding(field, spec, legacy);
-        if (spec.HasKey(L"visibleWhen")) {
-            const auto condition=spec.GetNamedObject(L"visibleWhen");
-            if (condition.Size()!=1) throw std::runtime_error("expected one visibility condition");
-            for (auto entry:condition) {
+        if (spec.contains("visibleWhen")) {
+            const auto& condition=AsObject(spec.at("visibleWhen"));
+            if (condition.size()!=1) throw std::runtime_error("expected one visibility condition");
+            for (const auto& entry : condition.items()) {
                 for (auto& parent:next.fields) {
-                    if (parent.id!=std::wstring(entry.Key()) || parent.presentation==Presentation::Text) continue;
+                    if (parent.id!=utf::Wide(entry.key()) || parent.presentation==Presentation::Text) continue;
                     field.parent=int(&parent-next.fields.data());
-                    field.required=IndexOf(parent,entry.Value());
+                    field.required=IndexOf(parent,entry.value());
                 }
             }
             if (field.parent<0) throw std::runtime_error("visibleWhen needs an earlier fixed setting");
@@ -672,18 +671,18 @@ Mod LoadFrom(const Path& manifest, Document& document, AuthorReview* offline=nul
         next.fields.push_back(std::move(field));
     }
     if (offline) offline->section="capabilities";
-    if (!legacy && data.HasKey(L"capabilities")) {
+    if (!legacy && data.contains("capabilities")) {
         bool live = false, restart = false;
-        for (auto cap : data.GetNamedArray(L"capabilities")) {
-            if (cap.GetString() == L"live") live = true;
-            else if (cap.GetString() == L"restart") restart = true;
+        for (const auto& cap : AsArray(data.at("capabilities"))) {
+            if (JsonText(cap) == L"live") live = true;
+            else if (JsonText(cap) == L"restart") restart = true;
             else throw std::runtime_error("unknown capability");
         }
         if (live != next.live || restart != next.restart)
             throw std::runtime_error("capabilities disagree with settings");
     }
     if (!next.fields.empty()) {
-        if (offline) offline->section="configuration " + winrt::to_string(next.fields.front().binding.file);
+        if (offline) offline->section="configuration " + utf::Bytes(next.fields.front().binding.file);
         document.Load(next, offline!=nullptr);
     }
     if (offline) offline->section="management";
@@ -706,7 +705,7 @@ Mod Adapted(const legacy::Adapter& adapter) {
     mod.manager.initializeAsi = true;
     mod.manager.adapterFile = adapter.binary.filename().wstring();
     mod.manager.adapterHash = rule.sha256;
-    AddManagementFields(mod,JsonObject{});
+    AddManagementFields(mod,Json::object());
     return mod;
 }
 
@@ -738,7 +737,7 @@ Mod ReunionGroup(const ReunionPlan& plan) {
     m.reunion=plan.clients;
     m.actor=m.reunion.front().actor;
     m.adapterHash=plan.digest;
-    AddManagementFields(mod,JsonObject{});
+    AddManagementFields(mod,Json::object());
     return mod;
 }
 
@@ -746,7 +745,7 @@ Mod Inventory(const Path& file) {
     const bool pack = Same(file.extension().wstring(), L".pak");
     Mod mod;
     mod.readOnly = true;
-    mod.name = Text(winrt::hstring(file.stem().wstring()), 255);
+    mod.name = Text(file.stem().wstring(), 255);
     mod.id = (pack ? L"@pak/" : L"@plugin/") + mod.name;
     mod.fileStem = mod.name;
     mod.name = labels::Fit(mod.fileStem);
@@ -757,13 +756,13 @@ Mod Inventory(const Path& file) {
     if (!pack) {
         try {
             auto plugin=Read(file);
-            auto label=plugin.GetNamedString(L"FriendlyName",L"");
+            auto label=utf::Wide(plugin.value("FriendlyName", ""));
             if (!label.empty() && label.size()<=28) mod.name=Text(label,28);
             bool needsReunion=false, needsCommands=false;
-            if (plugin.HasKey(L"Plugins")) for (auto v : plugin.GetNamedArray(L"Plugins")) {
-                auto entry=v.GetObject();
-                if (!entry.GetNamedBoolean(L"Enabled",true)) continue;
-                auto name=entry.GetNamedString(L"Name");
+            if (plugin.contains("Plugins")) for (const auto& v : AsArray(plugin.at("Plugins"))) {
+                const auto& entry=AsObject(v);
+                if (!entry.value("Enabled", true)) continue;
+                auto name=JsonText(entry.at("Name"));
                 if (Same(name.c_str(),L"FF7RML")) needsReunion=true;
                 if (Same(name.c_str(),L"FF7RModToolsAPI")) needsCommands=true;
             }
@@ -785,7 +784,7 @@ Mod Inventory(const Path& file) {
                 constexpr auto provider=L"FF7RML/FF7RML.uplugin";
                 bool independent=false;
                 try {
-                    independent=Read(mods/provider).GetNamedString(L"FriendlyName",L"")==
+                    independent=utf::Wide(Read(mods/provider).value("FriendlyName", ""))==
                         L"reFramework experimental legacy provider";
                 } catch (...) {}
                 dependency(independent ? L"Independent provider" : L"Reunion",provider);
@@ -807,22 +806,20 @@ Mod Inventory(const Path& file) {
 }
 
 Receipt ReadReceipt(const fs::path& file) {
-    JsonApartment apartment;
     auto bytes = Bytes(file, false, 8 * 1024 * 1024);
     if (bytes.compare(0, 3, "\xef\xbb\xbf") == 0) bytes.erase(0, 3);
-    auto data = JsonObject::Parse(winrt::to_hstring(bytes));
+    auto data = ParseJson(bytes);
     Receipt receipt;
-    auto stringValue = [](const JsonObject& object, const wchar_t* key) {
-        const auto value = object.GetNamedString(key, L"");
-        return std::wstring(value.c_str(), value.size());
+    auto stringValue = [](const Json& object, const wchar_t* key) {
+        return utf::Wide(object.value(utf::Bytes(key), ""));
     };
     receipt.staging = stringValue(data, L"stagingPath");
     receipt.target = stringValue(data, L"targetPath");
-    receipt.hardlinks = data.GetNamedNumber(L"version", 0) == 1 &&
+    receipt.hardlinks = (data.contains("version") ? JsonNumber(data.at("version")) : 0) == 1 &&
                        stringValue(data, L"gameId") == L"finalfantasy7rebirth" &&
                        stringValue(data, L"deploymentMethod") == L"hardlink_activator";
-    for (auto row : data.GetNamedArray(L"files")) {
-        auto entry = row.GetObject();
+    for (const auto& row : AsArray(data.at("files"))) {
+        const auto& entry = AsObject(row);
         Path fileName(stringValue(entry, L"relPath"));
         Path target(stringValue(entry, L"target"));
         if (fileName.empty() || fileName.has_root_path() || fileName.native().find(L'\0') != std::wstring::npos ||
@@ -846,8 +843,8 @@ namespace {
 Favorites ParseFavorites(const std::string& bytes) {
     Favorites ids;
     if (!bytes.empty()) {
-        for (auto value : JsonArray::Parse(winrt::to_hstring(bytes)))
-            ids.insert(Text(value.GetString(), 512));
+        for (const auto& value : ParseJson(bytes, Json::value_t::array))
+            ids.insert(Text(JsonText(value), 512));
     }
     return ids;
 }
@@ -855,7 +852,6 @@ Favorites ParseFavorites(const std::string& bytes) {
 
 Favorites ReadFavorites() noexcept {
     try {
-        JsonApartment apartment;
         const auto home = ProfileHome(GameBin());
         CheckDataPath(home, false);
         return ParseFavorites(ReadConfig(home / L"favorites.json"));
@@ -867,16 +863,15 @@ Favorites ReadFavorites() noexcept {
 
 bool SaveFavorites(const Favorites& before, const Favorites& next) noexcept {
     try {
-        JsonApartment apartment;
         const auto home = ProfileHome(GameBin());
         CheckDataPath(home, true);
         const auto path = home / L"favorites.json";
         // Preserve invalid files and changes made since opening the browser.
         if (ParseFavorites(ReadConfig(path)) != before) return false;
-        JsonArray values;
+        Json values = Json::array();
         for (const auto& id : next)
-            values.Append(JsonValue::CreateStringValue(Text(winrt::hstring(id), 512)));
-        return WriteConfig(path, winrt::to_string(values.Stringify()));
+            values.push_back(utf::Bytes(Text(id, 512)));
+        return WriteConfig(path, values.dump());
     } catch (...) { return false; }
 }
 
@@ -897,7 +892,6 @@ static std::vector<unsigned char> BannerBytes(const Path& folder,const std::wstr
 }
 
 Mod AuthorReview::Inspect(const Path& path, bool metadata) {
-    JsonApartment apartment;
     const auto checkIcon=[](const Mod& mod) {
         if (mod.icon.compare(0,7,L"native:")==0 && !NativeIconPath(mod.icon))
             throw std::runtime_error("unknown native icon (see docs/NativeIcons.md)");
@@ -905,7 +899,7 @@ Mod AuthorReview::Inspect(const Path& path, bool metadata) {
     if (metadata) {
         section="archive metadata";
         const auto data=Read(path);
-        if (!data.Size()) throw std::runtime_error("empty archive metadata");
+        if (!data.size()) throw std::runtime_error("empty archive metadata");
         CheckMetadataKeys(data);
         Mod mod;
         ReadMetadata(mod,data);
@@ -916,7 +910,7 @@ Mod AuthorReview::Inspect(const Path& path, bool metadata) {
     auto mod=LoadFrom(path,document,this);
     checkIcon(mod);
     if (package) for (const auto& f:mod.fields) if (!f.preview.empty()) {
-        section=winrt::to_string(f.preview);
+        section=utf::Bytes(f.preview);
         if (BannerBytes(path.parent_path(),f.preview).empty()) throw std::runtime_error("unsupported preview PNG");
     }
     if (package && mod.banner) {
@@ -946,8 +940,8 @@ bool ContentArchive(Mod& mod, const Path& descriptor, const Vortex& vortex) {
         fs::exists(folder/L"Binaries") || fs::exists(folder/L"Scripts")) return false;
     try {
         auto info=Read(descriptor);
-        if (!info.GetNamedBoolean(L"CanContainContent",false) || info.HasKey(L"Modules") ||
-            info.HasKey(L"Plugins")) return false;
+        if (!info.value("CanContainContent", false) || info.contains("Modules") ||
+            info.contains("Plugins")) return false;
         const auto pak=folder/L"Content/Paks/WindowsNoEditor"/(name+L"End-WindowsNoEditor.pak");
         return DescribeArchive(mod,{pak,false,folder.parent_path(),true},vortex);
     } catch (...) { return false; }
@@ -968,7 +962,6 @@ const DiscoveryReport& CurrentDiscovery() { return lastDiscovery; }
 void PublishDiscovery(DiscoveryReport report) { lastDiscovery = std::move(report); }
 
 Registry ScanRoots(DiscoveryReport& report) {
-    JsonApartment apartment;
     Registry mods;
     std::map<std::wstring, int> counts;
     const auto bin = GameBin();
@@ -988,12 +981,12 @@ Registry ScanRoots(DiscoveryReport& report) {
             auto mod = source.manifest ? LoadFrom(source.path, document) : Inventory(source.path);
             if (!source.archiveRoot.empty() && DescribeArchive(mod, source, vortex)) {
                 ArchiveMetadata(mod);
-                AddManagementFields(mod, JsonObject{});
+                AddManagementFields(mod, Json::object());
                 Trace("MCM detected archive id=%ls loose=%d", mod.id.c_str(), int(source.loose));
             }
             if (!source.manifest && source.archiveRoot.empty() && ContentArchive(mod,source.path,vortex))
             {
-                AddManagementFields(mod, JsonObject{});
+                AddManagementFields(mod, Json::object());
                 Trace("MCM content mount control id=%ls file=%ls", mod.id.c_str(),source.path.filename().c_str());
             }
             const bool unknown = vortex.Uncertain(folder) || vortex.Uncertain(mod.dataFolder);
@@ -1121,7 +1114,6 @@ namespace {
 // sees the new indices only once a single replace of the configuration file succeeds.
 bool Save(Mod& mod, const Field* changed, int index,const std::wstring& scope={}) noexcept {
     try {
-        JsonApartment apartment;
         if (mod.readOnly || !SafeFolder(GameBin(), mod.folder)) return false;
         const Path folder(mod.folder);
         const auto file = folder / L"reFramework.json";
@@ -1163,29 +1155,27 @@ bool Save(Mod& mod, const Field* changed, int index,const std::wstring& scope={}
 }
 
 static bool WriteManagement(const Mod& after) {
-    JsonObject state;
+    Json state = Json::object();
     if (!after.manager.digest.empty())
-        state.SetNamedValue(L"sha256", JsonValue::CreateStringValue(after.manager.digest));
-    state.SetNamedValue(L"id", JsonValue::CreateStringValue(after.id));
+        state["sha256"] = utf::Bytes(after.manager.digest);
+    state["id"] = utf::Bytes(after.id);
     for (size_t i = after.manager.first; i < after.fields.size(); ++i) {
         const auto& f = after.fields[i];
-        if (f.command == Command::Enabled) state.SetNamedValue(f.id, JsonValue::CreateBooleanValue(f.saved != 0));
-        if (f.command == Command::Order) state.SetNamedValue(f.id, JsonValue::CreateNumberValue(f.saved));
-        if (f.command == Command::Variant) state.SetNamedValue(f.id, JsonValue::CreateStringValue(f.choices[f.saved]));
+        if (f.command == Command::Enabled) state[utf::Bytes(f.id)] = f.saved != 0;
+        if (f.command == Command::Order) state[utf::Bytes(f.id)] = f.saved;
+        if (f.command == Command::Variant) state[utf::Bytes(f.id)] = utf::Bytes(f.choices[f.saved]);
     }
     auto output = ManagementFile(after, true);
-    return WriteConfig(output, winrt::to_string(state.Stringify()));
+    return WriteConfig(output, state.dump());
 }
 
 // Only used in a new, unpublished profile with already validated fields.
 bool WriteRecoveryState(const Mod& mod) {
-    JsonApartment apartment;
     return WriteManagement(mod);
 }
 
 bool SaveManagement(const Mod& before, const Mod& after, bool validateOnly) {
     try {
-        JsonApartment apartment;
         if (!before.Managed()) return false;
         const auto& archive = before.manager.automatic;
         if (!archive.Present() && !SafeFolder(GameBin(), before.folder)) return false;
@@ -1217,7 +1207,7 @@ bool SaveManagement(const Mod& before, const Mod& after, bool validateOnly) {
             }
             if (!archive.copies.empty() && !SameArchive(archive, vortex)) return false;
             if (current.manager.automatic.stamp != archive.stamp || current.folder != before.folder) return false;
-            AddManagementFields(current, JsonObject{});
+            AddManagementFields(current, Json::object());
         } else {
             const auto name = before.manifest == embeddedClient ? embeddedClient : L"reFramework.json";
             current = LoadFrom(folder / name, document);

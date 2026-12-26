@@ -1,3 +1,12 @@
+# reLink 2.1.3
+
+- **Steam Deck and Linux.** Fixed a Proton issue where the Mods menu could list outfit packs but omit Load Order and retroFITS. reLink now reads mod manifests, settings, and profiles without Windows Runtime JSON.
+- **Vortex.** Hardlink detection is now optional. On Proton, a deployment can remain read-only if the system cannot verify the links. We recommend manual installation there.
+
+A player confirmed the fix on Proton with both test builds. If you use retroFITS, update to [retroFITS 2.0.4](https://github.com/SkylerWallace/retroFITS/releases/tag/v2.0.4) or later as well.
+
+Download **reLink.zip**. See the [installation guide](docs/Installation.md).
+
 # reLink 2.1.2
 
 - **Installation.** Install new versions with Vortex or replace the DLL manually with the game closed. The optional updater has been retired.

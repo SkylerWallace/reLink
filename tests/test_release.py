@@ -10,10 +10,16 @@ from tools import package_release as package
 
 class ReleaseTests(unittest.TestCase):
     def test_imports_need_review_for_new_dependencies(self):
-        package.check_imports("  KERNEL32.dll\n    api-ms-win-core-file-l1-1-0.dll\n")
+        package.check_imports("  KERNEL32.dll\n    ole32.dll\n    api-ms-win-core-file-l1-1-0.dll\n")
         for text in ("", "   UE4SS.dll", "    user32.dll\n    unexpected.dll"):
             with self.assertRaises(ValueError):
                 package.check_imports(text)
+
+    def test_proton_dependencies_are_optional(self):
+        for item in ("api-ms-win-core-winrt-l1-1-0.dll", "RoInitialize", "RoGetActivationFactory",
+                     "FindFirstFileNameW", "FindNextFileNameW"):
+            with self.subTest(item=item), self.assertRaises(ValueError):
+                package.check_imports(f"  KERNEL32.dll\n    {item}\n")
 
     def test_standalone_must_match_build_and_exclude_extras(self):
         with tempfile.TemporaryDirectory() as work:

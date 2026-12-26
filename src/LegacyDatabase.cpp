@@ -1,9 +1,7 @@
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
-#include <winrt/Windows.Data.Json.h>
-#include <winrt/Windows.Foundation.Collections.h>
-#include "JsonApartment.h"
+#include "Json.h"
 #include "LegacyAdapter.h"
 #include "Blueprints.h"
 #include "Libraries.h"
@@ -12,7 +10,7 @@
 
 namespace settings::mcm::legacy {
 namespace {
-using namespace winrt::Windows::Data::Json;
+using namespace portable_json;
 using String = std::wstring;
 
 // File fingerprints from the Steam 1.005 compatibility fixtures. In particular,
@@ -90,23 +88,22 @@ void Require(bool ok) {
     if (!ok) throw std::runtime_error("invalid compatibility rule");
 }
 
-String Text(const winrt::hstring& s, size_t limit) {
+String Text(const std::wstring& s, size_t limit) {
     Require(!s.empty() && s.size() <= limit);
-    String result(s.c_str(), s.size());
-    for (auto c : result) Require(c >= 32 && c != L'<' && c != L'>' && c != L'$');
-    return result;
+    for (auto c : s) Require(c >= 32 && c != L'<' && c != L'>' && c != L'$');
+    return s;
 }
 
-String Id(const winrt::hstring& s) {
+String Id(const std::wstring& s) {
     auto id = Text(s,48);
     Require(id.find_first_not_of(L"abcdefghijklmnopqrstuvwxyz0123456789._-") == String::npos);
     return id;
 }
 
-std::vector<String> References(const JsonObject& object, const wchar_t* key, const String& owner) {
+std::vector<String> References(const Json& object, const wchar_t* key, const String& owner) {
     std::vector<String> result;
-    if (object.HasKey(key)) for (const auto& item : object.GetNamedArray(key)) {
-        auto id = Id(item.GetString());
+    if (object.contains(utf::Bytes(key))) for (const auto& item : AsArray(object.at(utf::Bytes(key)))) {
+        auto id = Id(JsonText(item));
         Require(result.size() < 8 && id != owner && std::find(result.begin(),result.end(),id) == result.end());
         result.push_back(id);
     }
@@ -116,57 +113,57 @@ std::vector<String> References(const JsonObject& object, const wchar_t* key, con
 Rule Parse(const fs::path& path) {
     auto bytes = ReadConfig(path);
     if (bytes.compare(0,3,"\xef\xbb\xbf") == 0) bytes.erase(0,3);
-    auto obj = JsonObject::Parse(winrt::to_hstring(bytes));
-    for (auto entry : obj) {
-        auto key = entry.Key();
+    auto obj = ParseJson(bytes);
+    for (const auto& entry : obj.items()) {
+        auto key = utf::Wide(entry.key());
         Require(key == L"schema" || key == L"id" || key == L"name" || key == L"file" ||
                 key == L"sha256" || key == L"version" || key == L"note" ||
                 key == L"actor" || key == L"bundleSha256" || key == L"sibling" ||
                 key == L"adapter" || key == L"requires" || key == L"conflicts" || key == L"oneOf");
     }
-    Require(obj.GetNamedNumber(L"schema") == 1);
+    Require(JsonNumber(obj.at("schema")) == 1);
     Rule rule;
-    rule.id = Id(obj.GetNamedString(L"id"));
-    rule.name = Text(obj.GetNamedString(L"name"),28);
-    rule.file = Text(obj.GetNamedString(L"file"),128);
+    rule.id = Id(JsonText(obj.at("id")));
+    rule.name = Text(JsonText(obj.at("name")),28);
+    rule.file = Text(JsonText(obj.at("file")),128);
     Require(rule.file.find_first_of(L"/\\:*?\"|") == String::npos && rule.file.front() != L'.');
     const auto ext = fs::path(rule.file).extension().wstring();
     Require(!_wcsicmp(ext.c_str(),L".dll") || !_wcsicmp(ext.c_str(),L".asi") ||
             !_wcsicmp(ext.c_str(),L".uplugin") || !_wcsicmp(ext.c_str(),L".utoc"));
-    rule.sha256 = Text(obj.GetNamedString(L"sha256"),64);
+    rule.sha256 = Text(JsonText(obj.at("sha256")),64);
     Require(rule.sha256.size() == 64 && rule.sha256.find_first_not_of(L"0123456789abcdefABCDEF") == String::npos);
-    if (obj.HasKey(L"version")) rule.version = Text(obj.GetNamedString(L"version"),24);
-    rule.note = Text(obj.GetNamedString(L"note"),120);
+    if (obj.contains("version")) rule.version = Text(JsonText(obj.at("version")),24);
+    rule.note = Text(JsonText(obj.at("note")),120);
     rule.dependencies = References(obj,L"requires",rule.id);
     rule.conflicts = References(obj,L"conflicts",rule.id);
     rule.oneOf = References(obj,L"oneOf",rule.id);
-    if (obj.HasKey(L"sibling")) {
+    if (obj.contains("sibling")) {
         // Folder relationships are diagnostic only. Never expand an adapter's trusted file set.
-        Require(!obj.HasKey(L"adapter") && !_wcsicmp(ext.c_str(),L".dll"));
-        rule.sibling = Id(obj.GetNamedString(L"sibling"));
+        Require(!obj.contains("adapter") && !_wcsicmp(ext.c_str(),L".dll"));
+        rule.sibling = Id(JsonText(obj.at("sibling")));
         Require(rule.sibling != rule.id);
     }
     for (const auto& id : rule.dependencies)
         Require(std::find(rule.conflicts.begin(),rule.conflicts.end(),id) == rule.conflicts.end());
     for (const auto& id : rule.oneOf)
         Require(std::find(rule.conflicts.begin(),rule.conflicts.end(),id) == rule.conflicts.end());
-    if (obj.GetNamedString(L"adapter",L"")==L"reunionActor") {
+    if (utf::Wide(obj.value("adapter", ""))==L"reunionActor") {
         const auto name=fs::path(rule.file).stem().wstring();
         Require(ext==L".uplugin" && BlueprintName(name));
         Require(rule.dependencies.empty() && rule.oneOf.empty() && rule.conflicts.empty());
         for (auto reserved : {L"FF7RML",L"PartyModMenu",L"FF7RModToolsAPI"})
             Require(_wcsicmp(name.c_str(),reserved)!=0);
         for (const auto& known : Defaults()) Require(rule.id!=known.id);
-        rule.actor=Text(obj.GetNamedString(L"actor"),64);
+        rule.actor=Text(JsonText(obj.at("actor")),64);
         Require(BlueprintName(rule.actor));
-        rule.bundle=Text(obj.GetNamedString(L"bundleSha256"),64);
+        rule.bundle=Text(JsonText(obj.at("bundleSha256")),64);
         Require(rule.bundle.size()==64 && rule.bundle.find_first_not_of(L"0123456789abcdefABCDEF")==String::npos);
         for (auto& c : rule.bundle) if (c>=L'A' && c<=L'F') c+=L'a'-L'A';
         return rule;
     }
-    Require(!obj.HasKey(L"actor") && !obj.HasKey(L"bundleSha256"));
-    if (obj.HasKey(L"adapter")) {
-        Require(obj.GetNamedString(L"adapter") == L"initializeASI" && rule.id.back() != L'.');
+    Require(!obj.contains("actor") && !obj.contains("bundleSha256"));
+    if (obj.contains("adapter")) {
+        Require(JsonText(obj.at("adapter")) == L"initializeASI" && rule.id.back() != L'.');
         Require(!_wcsicmp(ext.c_str(),L".dll") || !_wcsicmp(ext.c_str(),L".asi"));
         Require(!IsProxy(rule.file));
         for (auto reserved : {L"reFramework.dll",L"reFrameworkPlugin.dll",L"UE4SS.dll",L"main.dll"})
@@ -182,21 +179,20 @@ Rule Parse(const fs::path& path) {
 
 bool StandardClient(const fs::path& descriptor, bool* needsGraph) {
     if (needsGraph) *needsGraph=false;
-    JsonApartment apartment;
     auto bytes=ReadConfig(descriptor);
     if (bytes.compare(0,3,"\xef\xbb\xbf")==0) bytes.erase(0,3);
-    const auto data=JsonObject::Parse(winrt::to_hstring(bytes));
-    if (!data.GetNamedBoolean(L"CanContainContent",false) || data.HasKey(L"Modules")) return false;
-    if (!data.HasKey(L"Plugins")) {
+    const auto data=ParseJson(bytes);
+    if (!data.value("CanContainContent", false) || data.contains("Modules")) return false;
+    if (!data.contains("Plugins")) {
         if (!needsGraph) return false;
         *needsGraph=true;
         return true;
     }
     bool reunion{};
-    for (auto item : data.GetNamedArray(L"Plugins")) {
-        auto entry=item.GetObject();
-        if (!entry.GetNamedBoolean(L"Enabled",true)) continue;
-        auto name=entry.GetNamedString(L"Name");
+    for (const auto& item : AsArray(data.at("Plugins"))) {
+        const auto& entry=AsObject(item);
+        if (!entry.value("Enabled", true)) continue;
+        auto name=JsonText(entry.at("Name"));
         if (name==L"FF7RML") reunion=true;
         else if (name!=L"FF7RModToolsAPI") return false;
     }
@@ -217,7 +213,6 @@ std::vector<Rule> Database(const fs::path& bin, std::vector<Finding>& warnings) 
             Require(paths.size() <= 128);
         }
         std::sort(paths.begin(),paths.end());
-        JsonApartment apartment;
         for (const auto& path : paths) {
             try { rules.push_back(Parse(path)); }
             catch (...) { warnings.push_back({L"Legacy definition",L"Invalid",path.filename().wstring()}); }

@@ -186,6 +186,13 @@ session. It checks the first 1 MiB and the last 12,000 bytes of each log
 and marks limited selections. It lists recent activity separately. Missing
 events alone cannot confirm that a callback failed.
 
+For a missing outfit row, select a character in **Materia & Equipment**,
+then create the report before restarting the game. The report records which
+equipment callbacks ran, the first layout failure, the most recent layout
+result, and how often reLink restored the outfit row. If the full layout is
+unavailable, reLink can fit four rows above Materia while keeping Attributes
+in one column. This requires retroFITS and a verifiable three-row list.
+
 Both restart choices default to Cancel. Follow the in-game instructions
 if you need to exit and relaunch manually. Rebirth may still show its own
 fatal error at the time of a crash. If the game stays closed, launch Rebirth

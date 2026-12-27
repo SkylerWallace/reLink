@@ -227,6 +227,10 @@ cl %FLAGS% ..\tests\DllOnlyTests.cpp %MANAGEMENT% /Fe:"%DIRECT%\DllOnlyTests.exe
 cl %FLAGS% ..\tests\RestartHandoff.cpp GameRestart.obj user32.lib /Fe:"%DIRECT%\ff7rebirth_.exe" || exit /b 1
 "%DIRECT%\ff7rebirth_.exe" "argument with spaces" || exit /b 1
 call :compileProxy "DllOnly" || exit /b 1
+if "%RF_BUILD_FIELD_TEST%"=="1" (
+    if not exist FieldMenuTest mkdir FieldMenuTest
+    call :compileProxy "FieldMenuTest" /DRF_FIELD_MENU_TEST || exit /b 1
+)
 cl %FLAGS% /LD ..\tests\CompilerProxy.cpp /link /OUT:CompilerProxy.dll || exit /b 1
 cl %FLAGS% ..\tests\CompilerChainTests.cpp ..\src\Bootstrap.cpp %MANAGEMENT% /Fe:CompilerChainTests.exe || exit /b 1
 for %%C in (absent valid safe unapproved changed extra wrong self preloaded) do (
@@ -239,7 +243,7 @@ dumpbin /nologo /imports DllOnly\D3DCompiler_43.dll > DllOnly\D3DCompiler_43.dll
 exit /b 0
 
 :compileProxy
-cl %FLAGS% %UIFLAGS% /DREFRAMEWORK_MCM /LD reFramework.res ..\src\SharedLists.cpp ..\src\LiveSettings.cpp ..\src\BlueprintActor.cpp ..\src\NativeUI.cpp ..\src\ArchiveRoutes.cpp EmbeddedRebirthUI.lib ..\src\Bootstrap.cpp ..\src\Observer.cpp ..\src\Registration.cpp ..\src\Widgets.cpp ..\src\Menu.cpp ..\src\MenuTools.cpp ..\src\MenuKeys.cpp ..\src\Editor.cpp ..\src\StartupMenu.cpp %MANAGEMENT% KeyDiscovery.obj Discovery.obj rebirth_addr.obj /link /OUT:"%~1\D3DCompiler_43.dll" || exit /b 1
+cl %FLAGS% %UIFLAGS% %2 /DREFRAMEWORK_MCM /LD reFramework.res ..\src\SharedLists.cpp ..\src\LiveSettings.cpp ..\src\BlueprintActor.cpp ..\src\NativeUI.cpp ..\src\ArchiveRoutes.cpp EmbeddedRebirthUI.lib ..\src\Bootstrap.cpp ..\src\Observer.cpp ..\src\Registration.cpp ..\src\Widgets.cpp ..\src\Menu.cpp ..\src\MenuTools.cpp ..\src\MenuKeys.cpp ..\src\Editor.cpp ..\src\StartupMenu.cpp %MANAGEMENT% KeyDiscovery.obj Discovery.obj rebirth_addr.obj /link /OUT:"%~1\D3DCompiler_43.dll" || exit /b 1
 powershell.exe -NoProfile -File ..\tools\DllVersion.ps1 -Verify "%~1\D3DCompiler_43.dll" || exit /b 1
 exit /b 0
 

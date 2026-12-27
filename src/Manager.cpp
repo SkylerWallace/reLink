@@ -559,6 +559,10 @@ bool Reconcile(const Registry& previous, Registry& next, size_t index, std::wstr
 // optimistic state validation and atomic replacement, including Vortex
 // checks. Reverse completed replacements if a later one fails.
 bool SaveOrder(Registry& mods, const std::vector<size_t>& order, bool defaults, std::wstring& error) {
+    for (const auto& page:mods) if (page.isolationLock) {
+        error = L"Restore your loadout in Compatibility > Isolation Mode first.";
+        return false;
+    }
     const auto original = GroupedOrder(mods, Resolve(mods));
     auto before = original;
     auto sorted = order;

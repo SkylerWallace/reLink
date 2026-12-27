@@ -152,6 +152,10 @@ void Capture(const Registry& mods) noexcept {
     std::lock_guard lock(session.io);
     if (session.progress == INVALID_HANDLE_VALUE || Safe() || session.finished) return;
     session.captured = true;
+    for (const auto& mod:mods) if (mod.isolated) {
+        Trace("Isolation test in progress. Keeping the previous recovery checkpoint.");
+        return;
+    }
     if (session.failed) return;
     try {
         const auto bin = GameBin();

@@ -951,11 +951,43 @@ void LeavingSetMateria(Registry* r, ScreenState* st, void* window, uint8_t from,
 
 }  // namespace
 
+#ifdef RF_SHARED_LISTS
+extern "C" const char* RF_CompactEquipment(void* window);
+
+static void RecoverWithoutLayout(void* window)
+{
+    static void* attempted = nullptr;
+    if (!window || !settings::fits::HostLayout()) return;
+    uint8_t state = 0xff;
+    if (!WindowStateOffset() || !ReadU8(window, layout::kWindowState, &state)) {
+        settings::report::compact = "window state unavailable";
+        return;
+    }
+    if (state != layout::kWindowStateCategories) {
+        attempted = nullptr;
+        return;
+    }
+    if (attempted == window) return;
+    attempted = window;
+    settings::report::compact = RF_CompactEquipment(window);
+    Log("compact equipment: %s, expected %d, actual %d", settings::report::compact,
+        settings::report::expected, settings::report::actual);
+}
+#endif
+
 // Refresh provider content once per Set Materia visit on the way back to the overview.
 void ScreenTick(Registry* r, int32_t, void* window, const void* geometry, float delta, void* original)
 {
     if (original) reinterpret_cast<TickFn>(original)(window, geometry, delta);
-    if (!ScreenLayoutReady(window)) return;     // the layout isn't known: the window is the game's alone
+#ifdef RF_SHARED_LISTS
+    settings::report::tickSeen = true;
+#endif
+    if (!ScreenLayoutReady(window)) {
+#ifdef RF_SHARED_LISTS
+        RecoverWithoutLayout(window);
+#endif
+        return;
+    }
     ScreenState* st = State(r);
     const uint8_t was = st->tick_window == window ? st->tick_state : 0xff;
     TrackWindow(st, window);
@@ -991,6 +1023,9 @@ void ScreenTick(Registry* r, int32_t, void* window, const void* geometry, float 
 
 void ScreenCategoryRefresh(Registry* r, int32_t, void* window, void* original)
 {
+#ifdef RF_SHARED_LISTS
+    settings::report::refreshSeen = true;
+#endif
     if (!ScreenLayoutReady(window)) {
         if (original) reinterpret_cast<RefreshFn>(original)(window);
         return;

@@ -17,6 +17,7 @@
 #include "ManifestDefaults.h"
 #include "MenuNames.h"
 #include "Libraries.h"
+#include "Isolation.h"
 #include "Profiles.h"
 #include "Vortex.h"
 #include "Management.h"
@@ -1089,6 +1090,8 @@ Registry DiscoverMods(bool includeLegacy) noexcept {
         DiscoveryReport report;
         if (includeLegacy) report.legacyFiles.emplace();
         auto mods = ScanPackages(report);
+        try { isolation::Current().Apply(mods); }
+        catch (...) { Trace("Isolation state unreadable. Using the saved loadout."); }
         PublishDiscovery(std::move(report));
         SyncRuntime(mods);
         Describe(mods);

@@ -1,6 +1,6 @@
 # Compatibility and shared content
 
-Use **Options → Mods → Compatibility** for a read-only snapshot. Reopen
+Use **Options → Mods → Compatibility** to inspect your loadout. Reopen
 Options to refresh. The page appears when there is content to inspect. The number beside
 **Compatibility** counts issue rows at the last scan. One mod can cause
 several issues. Shared packages alone do not count as failures.
@@ -29,18 +29,53 @@ load order. Reordering alone cannot satisfy a version mismatch. The report
 is limited to 128 rows, including merge and shared package details.
 
 The scanner reads package IDs from UE4 IoStore v2 and single-partition
-v3 export-bundle entries under End/Mods, ~mods, and ~reFramework. It ignores
+v3 export-bundle entries in End/Mods, ~mods, ~reFramework, local mod folders, and active libraries. It ignores
 hidden cache directories. The scan covers installed archives before any
 runtime substitutions. An overlap can be intentional. A shared package ID
 does not prove a gameplay conflict or tell you which property changed.
 PAK-only and unsupported sources need manual inspection. The scan is
 bounded to 20,000 filesystem entries and 200,000 chunks. If a directory cannot be read, reLink counts it under **Unscanned** and
 continues with the remaining directories. When the list exceeds 128 rows,
-the page description gives the total and the number shown. Sources use paths relative to End, so two archives
-named Main.utoc in separate folders remain distinct. Consult the settings
+the page description gives the total and the number shown. The scanner distinguishes archives with the same name in different folders. Consult the settings
 trace for additional overlaps. The opt-in [party host](PartyPreview.md)
 also rejects a second owner of its verified packages before activation.
 Ordinary package overlaps remain informational.
+
+## Conflict Inspector
+
+Open **Options → Mods → Compatibility → Conflict Inspector**. Select a pair
+to see all contributing archives and shared package IDs. Highlight a source
+to see its filename and select a managed source to open its settings.
+
+**Blocked** indicates a load plan error. **Inactive overlap** means fewer
+than two known sources are planned. **Possible conflict** means several
+sources are planned. **Check loader** includes an unknown or externally
+controlled source. Higher planned numbers load later. Game priority,
+runtime replacements, variants, and compatibility patches can affect what
+you see. The inspector compares installed files, including inactive ones.
+Reopen Options after changes. **Create Bug Report** includes a bounded
+summary with filenames and IDs.
+
+## Isolation Mode
+
+1. Open **Options → Mods → Compatibility → Isolation Mode**. Start with a
+   problem you can reproduce. Finish any pending restart first.
+2. Select essentials to **Keep enabled**. Native and Blueprint mods start
+   in this group. Required dependencies stay protected. Only enabled mods
+   that reLink manages can participate. Leave at least two candidates.
+3. Choose **Start isolation**, confirm, and restart. Half the candidates
+   are paused. Repeat the same steps without saving your game.
+4. Return to Isolation Mode. Choose **Problem still happens** or
+   **Problem went away**, confirm, and restart for the next round.
+   When one candidate remains, make a note of it and restart to restore
+   your loadout. Verify it separately. Multiple causes and intermittent
+   problems can lead to misleading results.
+
+Use **Restore original loadout** to stop early. The profile keeps its
+saved choices, load order, and recovery checkpoint. Changes to management
+settings are locked during testing. If the saved inventory changes,
+restore and start again. With the game closed, removing only the active
+profile’s `isolation.txt` also ends a test.
 
 ## Local compatibility patches
 

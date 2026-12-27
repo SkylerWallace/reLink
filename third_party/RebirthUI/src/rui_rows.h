@@ -61,6 +61,12 @@ struct EquipmentRecovery {
     }
 };
 
+// Only extend a stock list. Other providers may own extra rows or a custom capacity.
+constexpr bool CanFitOutfit(int count, int desired, int orientation)
+{
+    return count == kVanillaRows && desired == kVanillaRows && orientation == 1;
+}
+
 // Vanilla rows first (they hold orders 0, 1, 2), then the rows another mod added itself (`lead` is the list's count
 // before the framework's rows: 3, or more when another mod set its own), then framework rows by order, then by id. A
 // row order below 3 still comes after them: the framework never moves rows it doesn't own.

@@ -282,6 +282,12 @@ Snapshot CaptureSupportReport(const Registry& mods) noexcept {
             << "\r\nRebirthUI=" << report::equipment << " localHooks=" << report::hooks
             << "\r\nEquipment categories expected=" << count(report::expected)
             << " actual=" << count(report::actual) << " (" << report::refresh << ")\r\n";
+        out << "Equipment callbacks refresh=" << report::refreshSeen << " tick=" << report::tickSeen
+            << " layout attempts=" << report::layoutAttempts << "\r\n";
+        if (report::firstFailure[0]) out << "First equipment failure: " << report::firstFailure << "\r\n";
+        if (report::lastLayout[0]) out << "Latest equipment " << report::lastLayout << "\r\n";
+        out << "Compact equipment list recoveries=" << report::compactRecoveries
+            << " last check=" << report::compact << "\r\n";
         out << archives::ArchiveSummary();
         const auto plan=Resolve(mods);
         std::ostringstream inventory;
@@ -289,13 +295,20 @@ Snapshot CaptureSupportReport(const Registry& mods) noexcept {
         auto order=GroupedOrder(mods,plan);
         for (size_t i=0;i<mods.size();++i) {
             const auto& m=mods[i];
-            if (m.framework || m.id==L"@compatibility") continue;
+            if (m.id==L"@compatibility") {
+                out << "\r\nConflict Inspector (installed IoStore packages)\r\n";
+                for (const auto& finding:m.findings) out << clean(finding) << "\r\n";
+                if (m.isolationLock) out << "Isolation mode=" << (m.libraryPending ? "restart queued" : "active") << "\r\n";
+                continue;
+            }
+            if (m.framework) continue;
             inventory << clean(m.DisplayName()) << " " << clean(m.version) << " [" << clean(m.id) << "]";
             if (m.Managed()) {
                 const auto& flag=m.fields.at(m.manager.first);
                 inventory << " enabled=" << flag.saved << " active=" << flag.active << " blocked=" << flag.blocked;
                 auto it=std::find(order.begin(),order.end(),i);
                 if (it!=order.end()) inventory << " order=" << 1+(it-order.begin());
+                if (m.isolated) inventory << " temporarilyPaused=1";
                 if (m.FailedStartup()) inventory << " startupFailed=1 " << clean(m.manager.startupIssue);
                 if (!plan.errors[i].empty()) inventory << " " << clean(plan.errors[i]);
             }

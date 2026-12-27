@@ -272,6 +272,17 @@ bool FieldPause() {
     const auto request=reinterpret_cast<Action>(binding.pressed)();
     if (!hud.owner || !hud.eligible) return request;
     if (hud.showing || hud.wantOpen) return false;
+#ifdef RF_FIELD_MENU_TEST
+    // Test DLL only. Ask the game to take its own short-press branch once,
+    // after the field has settled. Never generate a system key or pad event.
+    static const auto ready=GetTickCount64()+5500;
+    static bool sent{};
+    if (!sent && GetTickCount64()>=ready && hud.Available()) {
+        sent=true;
+        Trace("FieldMenu test: requested game menu");
+        return true;
+    }
+#endif
     if (!request && !hud.pause.pending) return false;
     NativeKey key{};
     std::memcpy(&key.name,reinterpret_cast<const void*>(binding.key),sizeof key.name);

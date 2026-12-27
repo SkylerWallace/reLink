@@ -8,6 +8,8 @@
 #include "NativeUI.h"
 #include "Overflow.h"
 #include "rui_game.h"
+#include "ReportRuntime.h"
+#include "rui_rows.h"
 #include "rui_layout.h"
 #include "Controls.h"
 #include "SettingArt.h"
@@ -2494,6 +2496,54 @@ extern "C" void RF_EquipmentRoster(void* memberList,float room,bool active) {
         } else Trace("UI equipment roster unchanged owner=%s list=%s",ClassName(owner),ClassName(list));
     }
     busy=false;
+}
+
+// The full RebirthUI layout can be unavailable because of an unrelated panel.
+// Resolve just the native list through reLink's independent live widget reader.
+// retroFITS owns setup, selection, and presses for the fourth category.
+extern "C" const char* RF_CompactEquipment(void* window) {
+    const auto owner=reinterpret_cast<Obj>(window);
+    Obj list{}, box{};
+    if (!LayoutValue(owner,"EndEquipWindow","Equip_CategoryList",list) ||
+        !LayoutValue(list,"EndEquipCategoryList","EquipCategoryList",box) ||
+        !IsA(box,scrollType)) return "category widgets unavailable";
+    int count{}, desired{};
+    uint8_t orientation{};
+    rui::Margin padding{};
+    if (!LayoutValue(box,scrollType,"ItemCount",count) ||
+        !LayoutValue(box,scrollType,"DesiredCount",desired) ||
+        !LayoutValue(box,scrollType,"Orientation",orientation) ||
+        !LayoutValue(box,scrollType,"SlotPadding",padding) ||
+        !std::isfinite(padding.left) || !std::isfinite(padding.right) ||
+        !std::isfinite(padding.top) || !std::isfinite(padding.bottom)) return "list properties unavailable";
+    report::actual=count;
+    if (!rui::CanFitOutfit(count,desired,orientation))
+        return count>rui::kVanillaRows ? "existing extra rows" : "nonstandard list";
+    auto* widget=reinterpret_cast<void*>(box);
+    const auto& game=rui::Game();
+    const auto plan=rui::PlanLayout(rui::kVanillaRows+1);
+    auto compact=padding;
+    compact.bottom=plan.row_pitch-rui::kCellPx;
+    report::expected=plan.item_count;
+    report::refresh="compact list failed";
+    if (!game.set_padding(widget,compact)) return "padding unavailable";
+    if (game.set_desired_count(widget,plan.desired_count) &&
+        game.set_item_count(widget,plan.item_count) && game.refresh_items(widget) &&
+        LayoutValue(box,scrollType,"ItemCount",report::actual) && report::actual==plan.item_count) {
+        ++report::compactRecoveries;
+        report::refresh="recovered with compact list";
+        return "restored FITS";
+    }
+    // Restore each changed property even when a different setter failed.
+    const bool resetCount=game.set_item_count(widget,count);
+    const bool resetDesired=game.set_desired_count(widget,desired);
+    const bool resetPadding=game.set_padding(widget,padding);
+    const bool refreshed=game.refresh_items(widget);
+    report::actual=-1;
+    LayoutValue(box,scrollType,"ItemCount",report::actual);
+    if (!resetCount || !resetDesired || !resetPadding || !refreshed || report::actual!=count)
+        return "list restoration incomplete";
+    return "list update failed, stock list restored";
 }
 
 extern "C" void RF_EquipmentOverflow(void* box,int rows) {

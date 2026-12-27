@@ -9,6 +9,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <new>
+#ifdef RF_SHARED_LISTS
+#include "../../../src/ReportRuntime.h"
+#endif
 #include "rui_layout.h"
 #include "rui_build.h"
 #include "rui_sites.h"
@@ -481,6 +484,9 @@ bool LayoutResolveFrom(const void* window)
         Log("layout probe: the address map's live_property_offset agrees on %d of %d plain entries%s%s", agree, asked,
             agree == asked ? "" : "; differ: ", differ);
     }
+#endif
+#ifdef RF_SHARED_LISTS
+    settings::report::RecordLayout(g_ready, g_result.status);
 #endif
     if (!g_ready) memset(g_layout, 0, sizeof g_layout);
     return g_ready;

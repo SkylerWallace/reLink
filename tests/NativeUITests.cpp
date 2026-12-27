@@ -30,6 +30,9 @@ int main() {
     auto cells = rui::MapCells(records, 2);
     assert(cells.count == 5 && cells.cells[2].vanilla == 2 && cells.cells[3].row == 1);
     static_assert(rui::EquipmentLead(3,false)==3 && rui::EquipmentLead(5,true)==5);
+    static_assert(rui::CanFitOutfit(3,3,1));
+    static_assert(!rui::CanFitOutfit(4,3,1) && !rui::CanFitOutfit(3,4,1));
+    static_assert(!rui::CanFitOutfit(-1,3,1) && !rui::CanFitOutfit(3,3,0));
     rui::EquipmentRecovery recovery;
     int first{}, second{};
     assert(!recovery.Probe(&first,false,true));

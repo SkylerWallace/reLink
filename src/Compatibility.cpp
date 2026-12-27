@@ -9,6 +9,7 @@
 #include "Settings.h"
 #include "Startup.h"
 #ifdef RF_DLL_ONLY
+#include "CompatibilityTools.h"
 #include "CompilerChain.h"
 #include "ShaderCompatibility.h"
 #endif
@@ -128,6 +129,10 @@ void AddCompatibilityPage(Registry& mods, const fs::path& bin) noexcept {
             scan.Directory(end / "Content/Paks/~mods");
             scan.Directory(end / "Content/Paks/~reFramework");
         }
+#ifdef RF_DLL_ONLY
+        if (Plain(bin / "reFramework")) scan.Directory(bin / "reFramework/Mods");
+        for (const auto& root:ActiveLibraries(bin)) scan.Directory(root / "Mods");
+#endif
         Mod page;
         page.id = L"@compatibility";
         page.name = L"Compatibility";
@@ -222,7 +227,13 @@ void AddCompatibilityPage(Registry& mods, const fs::path& bin) noexcept {
         const auto legacyFiles = discovery.legacyFiles ? *discovery.legacyFiles : legacy::Inspect(bin);
         const auto* catalog = RF_GetCatalog(RF_CATALOG_V1);
         const auto count = catalog->list(nullptr, nullptr, 0);
-        if (legacyFiles.empty() && !scan.scanned && !scan.skipped && !count &&
+#ifdef RF_DLL_ONLY
+        const bool toolsAvailable=isolation::Current().Locked() ||
+            std::any_of(mods.begin(),mods.end(),[](const Mod& m) { return m.Managed() && !m.internal; });
+#else
+        constexpr bool toolsAvailable=false;
+#endif
+        if (!toolsAvailable && legacyFiles.empty() && !scan.scanned && !scan.skipped && !count &&
             page.fields.size() == 4 && page.fields.back().choices.front() == L"0") return;
         if (count) row(L"Registered content", std::to_wstring(count), L"Declarations from active mods. The relevant game integration must support each kind.");
         Trace("MCM compatibility scanned=%zu skipped=%zu shared=%zu", scan.scanned, scan.skipped, overlaps);
@@ -238,7 +249,9 @@ void AddCompatibilityPage(Registry& mods, const fs::path& bin) noexcept {
                 names += label;
             }
             Trace("MCM shared package %ls sources=%.320ls", hex, names.c_str());
+#ifndef RF_DLL_ONLY
             row(hex, L"Shared", names);
+#endif
         }
         if (count) {
             std::vector<RF_Contribution> items((std::min)(count, maxSettings));
@@ -267,6 +280,9 @@ void AddCompatibilityPage(Registry& mods, const fs::path& bin) noexcept {
         if (totalRows > page.fields.size())
             page.description += L" Showing the first " + std::to_wstring(page.fields.size()) +
                 L" of " + std::to_wstring(totalRows) + L" entries.";
+#ifdef RF_DLL_ONLY
+        compatibility::Install(page,mods,scan.owners,plan);
+#endif
         mods.insert(mods.begin(), std::move(page));
     } catch (...) { Trace("MCM compatibility unavailable"); }
 }

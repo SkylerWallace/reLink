@@ -175,7 +175,7 @@ void Editor::Hints(bool open) {
                 mod.fields[focused].command==Command::Enabled);
             ui::FocusActionRow(list,action ? rows.Position(focused)+radioChoice : -1);
         }
-        const bool info = mod.readOnly || (mod.framework && mod.Contains(focused) && mod.fields[focused].directory == -3);
+        const bool info = (mod.readOnly && !(mod.inspect && mod.Contains(focused) && !mod.fields[focused].id.empty())) || (mod.framework && mod.Contains(focused) && mod.fields[focused].directory == -3);
         if (Typing() && mod.fields[edit.row].presentation==Presentation::Search)
             shortcut.Actions(menu, ActiveField().choices.size()>popupRows ?
                 L"<button=vert>\u00a0Choose    <button=horz>\u00a0Jump    <button=R3>\u00a0Steam Keyboard" :
@@ -886,6 +886,32 @@ void Editor::Option(const Event& native) {
             ui::SetText(title,ok ? L"Report requested" : L"Report busy or unavailable");
             return;
         }
+        if (mod.inspect && !mod.fields[e.index].id.empty()) {
+            const auto row=mod.fields[e.index].id;
+            const auto count=stockCount;
+            busy=true;
+            int target=-1;
+            try { target=mod.inspect(mod,mods,e.index); }
+            catch (...) {
+                busy=false;
+                ui::SetText(title,L"Reopen Options and try again");
+                return;
+            }
+            busy=false;
+            Trace("MCM compatibility action=%ls target=%d",row.c_str(),target);
+            if (target<0) {
+                busy=true;
+                failed=!Relayout(mod.Contains(e.index) && mod.fields[e.index].id==row ? e.index : 0);
+                busy=false;
+                Hints(true);
+            } else failed=!Close() || !Open(count,target);
+            return;
+        }
+        if (mod.framework || mod.fields[e.index].command!=Command::None)
+            for (const auto& page:mods) if (page.isolationLock) {
+                ui::SetText(title,L"Restore your loadout in Isolation Mode first");
+                return;
+            }
         if (mod.readOnly) return;
         if (mod.framework && mod.fields[e.index].directory == -3) return;
         if (mod.framework && mod.fields[e.index].directory == -1)

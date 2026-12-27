@@ -221,7 +221,7 @@ bool MenuTools::OrderRow(Editor& e, VisibleRow& item) {
     const auto& mod = e.mods[draft.PackageAt(pos)];
     if (!draft.Ranked(pos)) {
         const bool blockedMod = EnabledPackage(mod);
-        auto name = mod.DisplayName() + (blockedMod ? L"  [Blocked]" : L"  [Off]");
+        auto name = mod.DisplayName() + (blockedMod ? L"  [Blocked]" : mod.isolated ? L"  [Paused]" : L"  [Off]");
         if (Pending(mod)) name += L"    [Pending]";
         const auto help = blockedMod ? mod.manager.status : L"Disabled mods have no load order position.";
         return ui::ActionRow(item.cell,item.line,ui::RowStyle::Muted,0,name) &&

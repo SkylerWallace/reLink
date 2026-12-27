@@ -1,6 +1,8 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <chrono>
+#include "CompatibilityTools.h"
+#include "Startup.h"
 #include "ArchiveService.h"
 #include "Libraries.h"
 #include "Management.h"
@@ -35,6 +37,88 @@ static void CheckShaderCompatibility(const fs::path& bin) {
     assert(!Installed(bin));
     assert(fs::file_size(bin / "dsound.dll") == 2012672);
     assert(fs::file_size(bin / "d3d12.dll") == 812755);
+}
+
+static void CheckCompatibilityTools(const Registry& installed) {
+    using namespace isolation;
+    auto baseline=installed;
+    auto& session=Current();
+    session=Session{};
+    session.Apply(baseline);
+    assert(session.started && !session.Locked() && !PendingRestart(baseline));
+    auto trial=Trial{{L"a",L"b",L"c",L"d",L"e"}};
+    assert(trial.Paused()==Ids({L"a",L"b",L"c"}));
+    assert(trial.Answer(true).candidates==Ids({L"d",L"e"}));
+    assert(trial.Answer(false).candidates==trial.Paused());
+    auto required=baseline;
+    required[1].manager.requiresIds.push_back(L"a");
+    assert(Eligible(required)==Ids({L"b"}));
+    Trial decoded;
+    const auto encoded=Encode(baseline,Trial{{L"a",L"b"}});
+    assert(Decode(baseline,encoded,decoded));
+    assert(!Decode(required,encoded,decoded) && !Decode(baseline,encoded+"extra",decoded));
+    auto changed=baseline;
+    changed.front().fields[0].saved=0;
+    assert(!Decode(changed,encoded,decoded));
+
+    compatibility::Owners owners;
+    for (auto id:{8,9}) for (const auto& mod:baseline)
+        owners[id].insert((fs::path(mod.folder)/"Packages/Main.utoc").wstring());
+    Registry pages=baseline;
+    Mod page;
+    page.id=L"@compatibility";
+    page.readOnly=true;
+    compatibility::Install(page,pages,owners,Resolve(pages));
+    pages.insert(pages.begin(),page);
+    auto& menu=pages.front();
+    auto press=[&](std::wstring action) {
+        for (size_t i=0;i<menu.fields.size();++i)
+            if (menu.fields[i].id==action) return menu.inspect(menu,pages,int(i));
+        assert(false);
+        return -1;
+    };
+    press(L"groups");
+    assert(menu.fields.size()==2 && menu.fields[1].choices[0]==L"Possible conflict");
+    press(L"group:0");
+    assert(menu.fields.size()==6 && menu.fields[2].id==L"open:b");
+    assert(press(L"open:a")==1 && press(L"open:b")==2);
+    assert(menu.findings.size()==4 && menu.findings[1].find(L"packages=2")!=std::wstring::npos);
+    auto report=startup::SupportReport(pages);
+    assert(!report.empty() && ReadConfig(report).find("Possible conflict packages=2")!=std::string::npos);
+    press(L"groups");
+    press(L"home");
+    press(L"isolate");
+    press(L"pin:a");
+    assert(menu.fields[1].id.empty());
+    press(L"pin:a");
+    press(L"start");
+    press(L"isolate"); // Cancel.
+    assert(!session.Locked());
+    press(L"start");
+    press(L"apply");
+    assert(menu.isolationLock && PendingRestart(pages) && !session.Stage(pages,{}));
+    std::wstring error;
+    assert(!Manage(pages,1,0,0,error));
+    auto same=baseline;
+    session.Apply(same);
+    assert(!same.front().isolated);
+    Session restart;
+    auto isolated=baseline;
+    restart.Apply(isolated);
+    assert(isolated.front().isolated && !isolated.front().fields[0].active && isolated[1].fields[0].active);
+    assert(!PendingRestart(isolated) && restart.round.candidates.size()==2);
+    assert(restart.Stage(isolated,restart.round.Answer(false)) && restart.suspect==L"a");
+    Session restored;
+    same=baseline;
+    restored.Apply(same);
+    assert(!restored.Locked() && same[0].fields[0].active && same[1].fields[0].active);
+    assert(restored.Stage(same,Trial{{L"a",L"b"}}));
+    Session stale;
+    stale.Apply(changed);
+    assert(stale.stale && !changed.front().isolated && stale.Stage(changed,{}));
+    session=Session{};
+    session.Apply(same);
+    assert(!session.Locked());
 }
 
 int main() {
@@ -172,6 +256,7 @@ int main() {
     MountStartupArchives([](const fs::path&,unsigned,uint64_t){ assert(false); return false; });
     auto mods = DiscoverMods();
     assert(mods.size()==2 && mods[0].fields[0].active && mods[1].fields[0].active);
+    CheckCompatibilityTools(mods);
     assert(Manage(mods,1,0,0,error) && PendingRestart(mods));
     assert(!fs::exists(paks / "~reFramework") && ReadConfig(root / "B/Packages/B.pak")=="b");
     assert(!RestartAvailable() && ScheduleExit(false) && !ScheduleExit(true));

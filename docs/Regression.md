@@ -9,6 +9,49 @@ the packaged pair on 1.004 and 1.005 with controls for startup failures.
 [Batches 5.10 and 5.11](ReleaseCandidate.md) record the candidate hashes,
 original Reunion coexistence, field entry, and native recovery results.
 
+### Compatibility tools and hands-free field testing
+
+In a private Steam 1.005 copy, compare a plain Paks folder with at least
+two enabled archives against a copy with an extra matching UTOC index in
+an unmanaged End/Mods subfolder. Open the Conflict Inspector, check source
+status and IDs, jump to settings, and return to the browser. Generate a bug
+report and check the overlap summary. Also test an empty result set.
+
+In Isolation Mode, pin a mod, cancel once, start a round, and restart.
+Compare the excluded archives to the paused rows. Check that the original
+profile and recovery checkpoint are intact. Exercise both answers,
+including an odd candidate count, stale inventory, and early restoration.
+Verify normal launch and load order after restoration.
+
+For an optional controller-free field pass, set RF_BUILD_FIELD_TEST=1
+before running TestBatch.cmd. Only build/FieldMenuTest receives the one-time
+native menu request. Use that DLL exclusively in a private test copy. Load
+a free-roam save, wait for Main Menu, and use Down, Enter, Enter, Up, and
+Enter to open Cloud's FITS picker. Check the field request trace. Repeat
+with the normal build and verify the menu stays closed until requested.
+Never distribute the field test DLL.
+
+### 2.2.0 release checks
+
+On December 27, 2026, the Windows x64 player DLL
+`f28f674a9388493feae2a1e73a18510009297fc074fd417ba496c1a198ab770a`
+reached free roam from a copied Chapter 13 save on Steam 1.004 and 1.005,
+both standalone and with retroFITS 2.0.4. The release package passed
+upgrade, rollback, and removal from 2.1.3.
+
+On 1.005, the player DLL detected one deliberately duplicated index. With
+three managed archives, pinning the left wristbands and starting a round
+paused only the right wristbands. Answering that the symptom went away
+identified that candidate. Restart Game Now restored all three archives
+and retroFITS. The recovery checkpoint matched the original byte for byte.
+These were controlled inputs, with no evidence of an actual wristband bug.
+
+The development build also tested 36 candidates, paging, navigation to a
+source's settings, and an empty result set. The field test DLL opened the
+menu with the full Claymore loadout. Cloud and Cait Sith each opened the correct FITS picker. The separate layout fault test covers
+the compact FITS fallback. The original player's environment remains
+unverified.
+
 ### Optional compiler chain
 
 Run CompilerChainTests in a fresh directory per case. Only the approved
@@ -87,6 +130,24 @@ and tick fallback in RebirthUI.log. Expect four rows, a working outfit
 picker, and no duplicate after backing out and switching members. Repeat
 with the normal build and expect four rows without fallback. Leave a
 foreign fourth row, an unreadable list, and unpaired screens alone.
+
+### Equipment layout failure
+
+In a private build, copy rui_layout.cpp, rui_layout.h, and rui_layout_table.inc
+to a test folder. Keep the ReportRuntime.h include pointed at the source
+checkout. Change just the InfoBaseBlack property name in the copied table
+to SimulatedMissingBaseBlack and link the resulting layout object in place
+of the normal one. Never ship that DLL.
+
+On Steam 1.005 with retroFITS 2.0.4, load a copied field save and select Cloud.
+The original failure leaves the outfit beside Cloud but only three rows on
+the left. Expect four compact rows above Materia and single-column Attributes.
+Open FITS, cancel, change to Cait Sith, and open FITS again. Check for one
+outfit row and the correct character's list. In System → Options → Mods →
+reLink Settings, generate a bug report. Check the first missing field, latest
+layout result, refresh and tick flags, four actual categories, and at least
+one compact recovery even after leaving the picker. With a complete layout
+expect normal spacing and zero compact recoveries.
 
 ### Failed activation and compatibility scanning
 

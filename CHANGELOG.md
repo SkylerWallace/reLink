@@ -1,3 +1,12 @@
+# reLink 2.2.0
+
+- **Conflict Inspector.** Open **Options → Mods → Compatibility** to compare archives that share assets, check planned load order, and jump to a mod’s settings. Shared assets can be intentional.
+- **Isolation Mode.** Choose which mods to keep enabled, restart, and tell reLink whether the problem is still there. Each round narrows the list without overwriting your loadout. You can restore it at any time.
+- **FITS in Materia & Equipment.** When reLink can verify the three standard rows but cannot resolve the full layout, it can now fit the outfit row above Materia. Requires retroFITS.
+- **Bug reports.** Reports include archive overlaps, isolation status, and details of equipment layout failures and recovery.
+
+Download **reLink.zip**. See the [installation guide](docs/Installation.md).
+
 # reLink 2.1.3
 
 - **Steam Deck and Linux.** Fixed a Proton issue where the Mods menu could list outfit packs but omit Load Order and retroFITS. reLink now reads mod manifests, settings, and profiles without Windows Runtime JSON.

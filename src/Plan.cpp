@@ -151,7 +151,7 @@ void Describe(Registry& mods) {
         // A failed activation is not a staged edit. Independent order changes still count.
         if (m.FailedStartup()) enabled.blocked = true;
         if (m.manager.status.empty()) {
-            if (!positions[i]) m.manager.status = L"Disabled";
+            if (!positions[i]) m.manager.status = m.isolated ? L"Paused by Isolation Mode" : L"Disabled";
             else m.manager.status = std::wstring(GroupName(GroupOf(m))) + L"  #" + std::to_wstring(positions[i]);
         }
         if (enabled.apply == Apply::Live && enabled.saved && !enabled.active && !enabled.blocked)
@@ -170,6 +170,10 @@ void Describe(Registry& mods) {
 
 bool Manage(Registry& mods, int selected, int row, int index, std::wstring& reason) {
     if (selected < 0 || size_t(selected) >= mods.size()) return false;
+    for (const auto& page:mods) if (page.isolationLock) {
+        reason = L"Restore your loadout in Compatibility > Isolation Mode first.";
+        return false;
+    }
     auto& mod = mods[selected];
     if (mod.internal || !mod.Managed() || !mod.Contains(row) || mod.fields[row].command == Command::None ||
         !mod.fields[row].Contains(index)) return false;

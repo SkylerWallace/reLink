@@ -1,4 +1,5 @@
 #pragma once
+#include <functional>
 #include <string>
 #include <set>
 #include "../sdk/Archives.h"
@@ -173,6 +174,9 @@ struct Mod {
     bool attachedPage{};
     bool reunionWardrobe{}; // Recognized read-only Dresscode client.
     bool internal{}; // Verified runtime services stay out of player-facing lists.
+    bool isolated{}, isolationLock{};
+    std::function<int(Mod&, std::vector<Mod>&, int)> inspect;
+    std::vector<std::wstring> findings;
     const std::wstring& DisplayName() const { return menuName.empty() ? name : menuName; }
     bool Managed() const { return manager.type != Package::External; }
     bool FailedStartup() const {

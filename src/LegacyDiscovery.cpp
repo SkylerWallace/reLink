@@ -7,6 +7,9 @@
 #include "Libraries.h"
 #include "Settings.h"
 #include <algorithm>
+#include <array>
+#include <fstream>
+#include <new>
 #include <map>
 #include <optional>
 #include <sstream>
@@ -43,6 +46,7 @@ struct Candidate {
     uintmax_t size{};
     String version;
     bool loaded{}, ual{}, duplicate{}, ignored{}, repeated{};
+    std::vector<unsigned char> verified;
 };
 
 bool Asi(const fs::path& path) { return Same(path.extension().wstring(),L".asi"); }
@@ -97,6 +101,42 @@ struct LoaderOptions {
     }
 };
 
+// Bound both retained data and the worst-case comparisons per block. If
+// either limit is exceeded the entire size group uses the normal hash path.
+constexpr size_t maxVerifiedBytes = 4 * 1024 * 1024;
+constexpr size_t maxComparisons = 8;
+
+struct ExactMatches {
+    struct Match {
+        AsiClient* client;
+        const unsigned char* data;
+    };
+    std::array<Match,maxComparisons> matches;
+    size_t count{};
+
+    // Even after the last mismatch, check for read errors and size changes.
+    // Publish matches only after a complete, successful read.
+    bool Read(const Candidate& file) {
+        if (!Plain(file.path,false)) return false;
+        std::ifstream input(file.path,std::ios::binary);
+        if (!input) return false;
+        unsigned char block[32768];
+        size_t offset{};
+        while (input.read(reinterpret_cast<char*>(block),sizeof block) || input.gcount()) {
+            const auto n=size_t(input.gcount());
+            if (n>file.size-offset) return false;
+            for (size_t i=0;i<count;) {
+                if (memcmp(block,matches[i].data+offset,n)) matches[i]=matches[--count];
+                else ++i;
+            }
+            offset+=n;
+        }
+        if (!input.eof() || input.bad() || offset!=file.size) return false;
+        for (size_t i=0;i<count;++i) matches[i].client->duplicate=true;
+        return true;
+    }
+};
+
 // Inspect only documented locations. No runtime module loading, recursive
 // search, edits to descriptors, or changes to the managed registry.
 struct Scanner {
@@ -109,6 +149,7 @@ struct Scanner {
     const Vortex* inventory{};
     std::vector<Candidate> extras;
     LoaderOptions options;
+    size_t scratch{};
 
     // Supplemental findings never enter the rule, collision, or adapter sets.
     void Component(const fs::path& path, const String& label, Location location, const String& kind) {
@@ -207,17 +248,55 @@ struct Scanner {
         if (!file.digest.empty()) return true;
         if (!size || size>bytes || size>32*1024*1024) return false;
         bytes-=size;
-        file.digest=Digest(file.path);
+        file.digest=Digest(file.path,file.verified.empty()?nullptr:&file.verified);
         return !file.digest.empty();
     }
 
-    // Only hash candidates of a matching size. An unverifiable candidate
-    // leaves the affected adapter blocked for this scan.
-    void Compare(std::vector<AsiClient>& clients) {
+    // Capture only potential legacy adapters that have an external peer.
+    // These bytes live in this scanner and never cross a plugin callback.
+    void PrepareCopy(Candidate& file, const String& name, uintmax_t size) {
+        if (!size || size>scratch || size>bytes || file.location!=Location::Libraries) return;
+        if (std::none_of(rules.begin(),rules.end(),[&](const Rule& rule) {
+            return rule.initializeAsi && Same(name,rule.file);
+        })) return;
+        if (std::none_of(files.begin(),files.end(),[&](const Candidate& other) {
+            return (other.location==Location::Bin || other.location==Location::Loader) &&
+                   !other.ignored && other.size==size;
+        })) return;
+        try {
+            file.verified.resize(size_t(size));
+            scratch-=size_t(size);
+        } catch (const std::bad_alloc&) {
+            scratch=0; // Hash normally if scratch space is unavailable.
+        }
+    }
+
+    // False requests the SHA-256 fallback. A failed read blocks all clients
+    // of this size without retrying against a potentially different file.
+    bool CompareBytes(Candidate& f, std::vector<AsiClient>& clients,
+                      const std::vector<Candidate*>& sources) {
+        if (!f.digest.empty() || !f.size || f.size>bytes || sources.size()!=clients.size()) return false;
+        ExactMatches group;
+        for (size_t i=0;i<clients.size();++i) {
+            if (clients[i].size!=f.size) continue;
+            const auto& copy=sources[i]->verified;
+            if (copy.size()!=f.size || group.count==maxComparisons) return false;
+            group.matches[group.count++]={&clients[i],copy.data()};
+        }
+        if (!group.count) return false;
+        bytes-=f.size;
+        if (!group.Read(f)) {
+            for (auto& client:clients) if (client.size==f.size) client.uncertain=true;
+        } else if (group.count) f.duplicate=true;
+        return true;
+    }
+
+    void Compare(std::vector<AsiClient>& clients, const std::vector<Candidate*>& sources={}) {
         if (clients.empty()) return;
         for (auto& f: files) {
             if ((f.location!=Location::Bin && f.location!=Location::Loader) ||
                 !Asi(f.path) || f.ignored) continue;
+            if (!sources.empty() && CompareBytes(f,clients,sources)) continue;
             const auto size=f.size;
             for (auto& client: clients) {
                 if (client.size!=size) continue;
@@ -250,6 +329,7 @@ struct Scanner {
         if (!Named(name)) return;
         std::error_code ec;
         const auto size = fs::file_size(file.path,ec);
+        if (!ec && scratch) PrepareCopy(file,name,size);
         if (ec || !Fingerprint(file,size)) { file.status = L"Not checked"; return; }
         const auto& hash=file.digest;
         for (const auto& rule : rules) {
@@ -465,7 +545,7 @@ void Report(const Scanner& scan, std::vector<Finding>& result, const fs::path& b
 }
 
 std::vector<Finding> Collect(const fs::path& bin, std::vector<Adapter>* adapters, const Vortex* receipts,
-                             bool includeFindings) {
+                             bool includeFindings, AdapterScan mode) {
     std::vector<Finding> result;
     try {
         if (!Same(bin.filename().wstring(),L"Win64") ||
@@ -481,6 +561,7 @@ std::vector<Finding> Collect(const fs::path& bin, std::vector<Adapter>* adapters
         if (!receipts) receipts = &local.emplace(bin);
         Scanner scan{rules};
         if (includeFindings) scan.inventory = receipts;
+        else if (mode==AdapterScan::Startup) scan.scratch=maxVerifiedBytes;
         const auto end = bin.parent_path().parent_path();
         scan.External(bin);
         if (Plain(bin/L"ue4ss",true)) {
@@ -505,7 +586,8 @@ std::vector<Finding> Collect(const fs::path& bin, std::vector<Adapter>* adapters
             candidates.push_back(&file);
             clients.push_back({fs::file_size(file.path),file.digest});
         }
-        scan.Compare(clients);
+        if (mode==AdapterScan::Startup && !includeFindings) scan.Compare(clients,candidates);
+        else scan.Compare(clients);
         for (size_t i=0;i<clients.size();++i)
             candidates[i]->duplicate=clients[i].duplicate || clients[i].uncertain;
         if (includeFindings) scan.RepeatedPlugins();
@@ -563,13 +645,13 @@ std::string LoaderReport(const fs::path& bin, ReportHashes* hashes) noexcept {
 }
 
 std::vector<Finding> Inspect(const fs::path& bin, const Vortex* receipts) noexcept {
-    return Collect(bin,nullptr,receipts,true);
+    return Collect(bin,nullptr,receipts,true,AdapterScan::Standard);
 }
 
 std::vector<Adapter> Adapters(const fs::path& bin, const Vortex* receipts,
-                              std::vector<Finding>* findings) {
+                              std::vector<Finding>* findings, AdapterScan mode) {
     std::vector<Adapter> result;
-    auto rows=Collect(bin,&result,receipts,findings!=nullptr);
+    auto rows=Collect(bin,&result,receipts,findings!=nullptr,mode);
     if (findings) *findings=std::move(rows);
     return result;
 }

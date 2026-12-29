@@ -14,7 +14,9 @@ std::vector<SelectedPatch> SelectPatches(const Registry& mods, const Plan& plan)
 void AddCompatibilityPage(Registry& mods, const std::filesystem::path& bin) noexcept;
 
 std::filesystem::path NativeBinary(const Mod& mod);
-std::wstring Digest(const std::filesystem::path& file);
+// An optional, pre-sized buffer receives the exact bytes hashed. A length
+// change invalidates the result. Only use the copy after a successful match.
+std::wstring Digest(const std::filesystem::path& file, std::vector<unsigned char>* copy = nullptr);
 void DropStartupListeners(const std::wstring& owner) noexcept;
 void CacheManagement(const Mod& mod);
 Plan Resolve(const Registry& mods);
@@ -28,6 +30,8 @@ std::wstring OriginalArchiveName(const std::wstring& name);
 using MountSource = std::function<bool(const std::filesystem::path&, unsigned, uint64_t)>;
 void MountInstalledArchives(Registry& mods, const MountSource& mount);
 void MountStartupArchives(const MountSource& mount) noexcept;
+Registry DiscoverStartupMods() noexcept;
+bool ValidateStartupAdapter(const Mod& mod);
 void StartPhase(uint32_t phase) noexcept;
 void BootMods() noexcept;
 bool NeedsStartup(const Mod& mod);

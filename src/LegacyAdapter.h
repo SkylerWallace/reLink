@@ -9,7 +9,8 @@ struct Adapter {
 };
 
 std::vector<Adapter> Adapters(const fs::path& bin, const Vortex* receipts = nullptr,
-                              std::vector<Finding>* findings = nullptr);
+                              std::vector<Finding>* findings = nullptr,
+                              AdapterScan mode = AdapterScan::Standard);
 bool HasCompilerEntry(const fs::path& file);
 bool HasAsiEntry(const fs::path& file);
 bool IsProxy(const std::wstring& name);

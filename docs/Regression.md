@@ -107,6 +107,10 @@ starts. Repeat with fresh trees using `disabled` and either
 Check `reFramework/Data/Reports` for version, relative paths, module state,
 and Windows errors. Keep UAL out of the player and author packages.
 
+LoaderTests also checks a renamed rule-based adapter against the nested
+sample before testing manifest clients. Expect the adapter to be blocked
+when UAL owns the sample and eligible when UAL excludes it.
+
 LoaderTests creates a second identical ASI after startup. When the folder
 is enabled, both files must show as duplicates and only the original may
 be loaded. When excluded, neither should be flagged as a duplicate.
@@ -989,6 +993,10 @@ Steam 1.004 retest in this pass. The third actor was tested offline only.
 
 ## Batch 4.5.1 legacy DLL interoperability
 
+- Check startup comparisons with a renamed copy, a last-byte change at the
+  original timestamp, and a file locked against reading. Test eight and nine
+  same-size adapters. Only the exact duplicate should be excluded in both
+  groups. An unreadable candidate must block verification for its size.
 - Run TestBatch.cmd. LegacyAdapterTests uses a disposable local ASI and
   external DLL. Check file identity, invalid binaries, duplicate definitions
   and copies, proxies, missing dependencies, Vortex, mixed packages, stale

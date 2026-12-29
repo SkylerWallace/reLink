@@ -22,6 +22,10 @@ struct Rule {
     std::wstring actor, bundle;
 };
 
+// Only startup discovery and the validation before a legacy load may
+// keep verified bytes for the duration of one scan.
+enum class AdapterScan { Standard, Startup };
+
 struct Finding {
     std::wstring label, status, detail;
 };

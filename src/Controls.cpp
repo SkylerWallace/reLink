@@ -710,9 +710,9 @@ Mod Adapted(const legacy::Adapter& adapter) {
     return mod;
 }
 
-bool RefreshAdapter(const Mod& before, Mod& current) {
+bool RefreshAdapter(const Mod& before, Mod& current, legacy::AdapterScan mode) {
     bool matched{};
-    for (const auto& adapter : legacy::Adapters(GameBin())) {
+    for (const auto& adapter : legacy::Adapters(GameBin(),nullptr,nullptr,mode)) {
         if (L"legacy." + adapter.rule.id != before.id) continue;
         if (matched || adapter.binary != Path(before.folder)/before.manager.adapterFile ||
             adapter.rule.sha256 != before.manager.adapterHash) return false;
@@ -962,7 +962,7 @@ bool CompatibleSource(const Mod& mod, const Vortex& vortex) {
 const DiscoveryReport& CurrentDiscovery() { return lastDiscovery; }
 void PublishDiscovery(DiscoveryReport report) { lastDiscovery = std::move(report); }
 
-Registry ScanRoots(DiscoveryReport& report) {
+Registry ScanRoots(DiscoveryReport& report, legacy::AdapterScan mode) {
     Registry mods;
     std::map<std::wstring, int> counts;
     const auto bin = GameBin();
@@ -1031,7 +1031,7 @@ Registry ScanRoots(DiscoveryReport& report) {
         }
     }
     auto findings = report.legacyFiles ? &*report.legacyFiles : nullptr;
-    for (const auto& adapter : legacy::Adapters(bin, &vortex, findings)) {
+    for (const auto& adapter : legacy::Adapters(bin, &vortex, findings, mode)) {
         try {
             auto mod = Adapted(adapter);
             ++counts[mod.id];
@@ -1085,11 +1085,11 @@ Registry ScanRoots(DiscoveryReport& report) {
     return mods;
 }
 
-Registry DiscoverMods(bool includeLegacy) noexcept {
+static Registry Discover(bool includeLegacy, legacy::AdapterScan mode) noexcept {
     try {
         DiscoveryReport report;
         if (includeLegacy) report.legacyFiles.emplace();
-        auto mods = ScanPackages(report);
+        auto mods = ScanPackages(report,mode);
         try { isolation::Current().Apply(mods); }
         catch (...) { Trace("Isolation state unreadable. Using the saved loadout."); }
         PublishDiscovery(std::move(report));
@@ -1098,6 +1098,14 @@ Registry DiscoverMods(bool includeLegacy) noexcept {
         return mods;
     } catch (...) { lastDiscovery = {}; lastDiscovery.failed = true; Trace("MCM discovery unavailable"); }
     return {};
+}
+
+Registry DiscoverMods(bool includeLegacy) noexcept {
+    return Discover(includeLegacy,legacy::AdapterScan::Standard);
+}
+
+Registry DiscoverStartupMods() noexcept {
+    return Discover(false,legacy::AdapterScan::Startup);
 }
 
 std::vector<unsigned char> ReadBanner(const Mod& mod) noexcept {
@@ -1177,7 +1185,7 @@ bool WriteRecoveryState(const Mod& mod) {
     return WriteManagement(mod);
 }
 
-bool SaveManagement(const Mod& before, const Mod& after, bool validateOnly) {
+static bool CheckManagement(const Mod& before, const Mod& after, bool validateOnly, legacy::AdapterScan mode) {
     try {
         if (!before.Managed()) return false;
         const auto& archive = before.manager.automatic;
@@ -1193,7 +1201,7 @@ bool SaveManagement(const Mod& before, const Mod& after, bool validateOnly) {
             if (current.folder!=before.folder || (!after.manager.digest.empty() &&
                 after.manager.digest!=group.digest)) return false;
         } else if (!before.manager.adapterFile.empty()) {
-            if (!RefreshAdapter(before,current)) return false;
+            if (!RefreshAdapter(before,current,mode)) return false;
             if (after.fields.at(before.manager.first).saved &&
                 !after.manager.digest.empty() && after.manager.digest != before.manager.adapterHash) return false;
         } else if (archive.Present()) {
@@ -1238,6 +1246,14 @@ bool SaveManagement(const Mod& before, const Mod& after, bool validateOnly) {
         }
         return validateOnly || WriteManagement(after);
     } catch (...) { return false; }
+}
+
+bool SaveManagement(const Mod& before, const Mod& after, bool validateOnly) {
+    return CheckManagement(before,after,validateOnly,legacy::AdapterScan::Standard);
+}
+
+bool ValidateStartupAdapter(const Mod& mod) {
+    return CheckManagement(mod,mod,true,legacy::AdapterScan::Startup);
 }
 
 bool Commit(Mod& mod, int row, int index) noexcept {

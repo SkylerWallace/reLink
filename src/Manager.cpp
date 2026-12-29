@@ -25,7 +25,7 @@
 #pragma comment(lib, "bcrypt.lib")
 
 namespace settings::mcm {
-std::wstring Digest(const fs::path& file) {
+std::wstring Digest(const fs::path& file, std::vector<unsigned char>* copy) {
     auto flags = GetFileAttributesW(file.c_str());
     if (flags & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) return {};
     std::ifstream input(file, std::ios::binary);
@@ -36,8 +36,17 @@ std::wstring Digest(const fs::path& file) {
     } hash;
     if (BCryptCreateHash(BCRYPT_SHA256_ALG_HANDLE, &hash.h, nullptr, 0, nullptr, 0, 0)) return {};
     unsigned char bytes[32768];
-    while (input.read(reinterpret_cast<char*>(bytes), sizeof bytes) || input.gcount())
+    size_t offset{};
+    while (input.read(reinterpret_cast<char*>(bytes), sizeof bytes) || input.gcount()) {
         if (BCryptHashData(hash.h, bytes, ULONG(input.gcount()), 0)) return {};
+        if (copy) {
+            const auto n = size_t(input.gcount());
+            if (n > copy->size() - offset) return {};
+            memcpy(copy->data() + offset, bytes, n);
+            offset += n;
+        }
+    }
+    if (copy && offset != copy->size()) return {};
     if (!input.eof() || input.bad() || BCryptFinishHash(hash.h, bytes, 32, 0)) return {};
     std::wstring result;
     for (int i = 0; i < 32; ++i) {
@@ -174,7 +183,7 @@ bool Switch(const Mod& mod, bool enable, std::wstring* issue = nullptr) {
                     return false;
                 lock.handle = CreateFileW(dll.c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,
                     OPEN_EXISTING,FILE_FLAG_OPEN_REPARSE_POINT,nullptr);
-                if (lock.handle == INVALID_HANDLE_VALUE || !SaveManagement(mod,mod,true)) return false;
+                if (lock.handle == INVALID_HANDLE_VALUE || !ValidateStartupAdapter(mod)) return false;
             }
             if (mod.manager.digest.empty() || Digest(dll) != mod.manager.digest) {
                 if (issue) *issue = L"Inactive. DLL missing or changed. Verify the installed mod before enabling it again";
@@ -486,7 +495,7 @@ void StartPhase(uint32_t phase) noexcept {
                 Trace("Pending library or profile switch rejected");
             }
 #endif
-            mods = DiscoverMods();
+            mods = DiscoverStartupMods();
             const auto& discovery = CurrentDiscovery();
             if (discovery.failed || !discovery.skipped.empty() || !discovery.duplicates.empty())
                 startup::Failed();

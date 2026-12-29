@@ -219,7 +219,7 @@ std::vector<fs::path> ActiveLibraries(const fs::path& bin) {
     return roots;
 }
 
-Registry ScanPackages(DiscoveryReport& report) {
+Registry ScanPackages(DiscoveryReport& report, legacy::AdapterScan mode) {
     // Parse and validate the directory list once per discovery pass.
     // Writes and activations outside this scope recheck the filesystem.
     auto bin = GameBin();
@@ -231,7 +231,7 @@ Registry ScanPackages(DiscoveryReport& report) {
         ~Scope() { scanning = previous; }
     } guard;
     scanning = &roots;
-    return ScanRoots(report);
+    return ScanRoots(report,mode);
 }
 
 // Read approvals in their original scope while resolving the snapshot's libraries.

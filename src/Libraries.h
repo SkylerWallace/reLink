@@ -37,8 +37,8 @@ struct DiscoveryReport {
     std::optional<std::vector<legacy::Finding>> legacyFiles;
     bool failed{};
 };
-Registry ScanRoots(DiscoveryReport& report);
-Registry ScanPackages(DiscoveryReport& report);
+Registry ScanRoots(DiscoveryReport& report, legacy::AdapterScan mode = legacy::AdapterScan::Standard);
+Registry ScanPackages(DiscoveryReport& report, legacy::AdapterScan mode = legacy::AdapterScan::Standard);
 Registry RecoverySources(const Profiles& source, const Profiles& destination);
 const DiscoveryReport& CurrentDiscovery();
 void PublishDiscovery(DiscoveryReport report);

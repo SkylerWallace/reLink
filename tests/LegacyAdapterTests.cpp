@@ -36,6 +36,63 @@ std::string Definition(const fs::path& file, const std::string& id) {
         R"(","sha256":")" + Hex(hash) + "\"}";
 }
 
+void CheckStartupCopies(const fs::path& bin, const fs::path& client, const Mod& approved) {
+    const auto alias=bin/"plugins/Fix/Startup.asi";
+    fs::create_directories(alias.parent_path());
+    fs::copy_file(client,alias);
+    const auto stamp=fs::last_write_time(alias);
+    auto flip=[&] {
+        std::fstream file(alias,std::ios::in|std::ios::out|std::ios::binary);
+        file.seekg(-1,std::ios::end);
+        const auto last=file.get();
+        assert(last!=EOF);
+        file.seekp(-1,std::ios::end);
+        file.put(static_cast<char>(last^1));
+        file.close();
+        assert(file.good());
+        fs::last_write_time(alias,stamp);
+    };
+    assert(DiscoverStartupMods().empty());
+    flip();
+    assert(DiscoverStartupMods().size()==1 && ValidateStartupAdapter(approved));
+    const auto lock=CreateFileW(alias.c_str(),GENERIC_READ,0,nullptr,OPEN_EXISTING,0,nullptr);
+    assert(lock!=INVALID_HANDLE_VALUE);
+    assert(!ValidateStartupAdapter(approved));
+    CloseHandle(lock);
+    flip();
+    assert(!ValidateStartupAdapter(approved) && !GetModuleHandleW(client.c_str()));
+    fs::remove(alias);
+}
+
+// Give each sample distinct trailing data. The same external copy must
+// block only its owner on either side of the eight-client comparison limit.
+void CheckSizeGroup(const fs::path& bin, const fs::path& sample) {
+    const auto rules=bin/"reFramework/Compatibility";
+    const auto mods=bin/"reFramework/Mods";
+    const auto alias=bin/"scripts/GroupCopy.asi";
+    fs::create_directories(alias.parent_path());
+    for (int i=0;i<9;++i) {
+        const auto id="group"+std::to_string(i);
+        const auto file=mods/id/(id+".asi");
+        fs::create_directories(file.parent_path());
+        fs::copy_file(sample,file);
+        std::ofstream(file,std::ios::binary|std::ios::app).put(char(i));
+        Write(rules/(id+".json"),Definition(file,id));
+        if (i==4) fs::copy_file(file,alias);
+        if (i<7) continue;
+        const auto adapters=legacy::Adapters(bin,nullptr,nullptr,legacy::AdapterScan::Startup);
+        assert(adapters.size()==size_t(i));
+        assert(std::none_of(adapters.begin(),adapters.end(),[](const auto& a){return a.rule.id==L"group4";}));
+    }
+    fs::remove(alias);
+    for (int i=0;i<9;++i) {
+        const auto id="group"+std::to_string(i);
+        fs::remove(rules/(id+".json"));
+        fs::remove(mods/id/(id+".asi"));
+        fs::remove(mods/id);
+    }
+}
+
 void Run() {
     const auto bin = GameBin();
     const auto rules = bin / "reFramework/Compatibility";
@@ -53,6 +110,7 @@ void Run() {
     assert(legacy::HasAsiEntry(client) && legacy::HasAsiEntry(sample));
     assert(!legacy::HasAsiEntry(bin/"LegacyAdapterTests.exe"));
     assert(DiscoverMods().empty());
+    CheckSizeGroup(bin,sample);
     const auto rule = rules/"counter.json";
     const auto def = Definition(client,"counter");
     Write(rule,def);
@@ -64,6 +122,7 @@ void Run() {
     assert(help.find(L"Restart required") == help.npos); // editor already supplies policy
     assert(!GetModuleHandleW(L"AdapterCounter.dll"));
 
+    CheckStartupCopies(bin,client,first.front());
     for (const auto* folder : {"scripts","plugins","asi"}) {
         auto external = bin / folder / client.filename();
         fs::create_directories(external.parent_path());

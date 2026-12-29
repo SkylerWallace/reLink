@@ -35,9 +35,13 @@ loaded file takes precedence over these settings. Custom update roots,
 extra plugin paths, junctions, and deeper folders are outside this scan.
 
 **Duplicate ASI** indicates identical contents in multiple locations.
-reLink compares size before SHA-256 and runs these checks during discovery
-and startup. It blocks a matching managed ASI even if an external copy was
-renamed. Keep one installation, restart, and check Compatibility again.
+reLink checks size first and blocks a matching managed ASI even if an
+external copy was renamed. At legacy adapter startup, reLink can compare
+an external ASI byte for byte with the data it just verified using SHA-256.
+Each scan reads the files again. If the copies would exceed 4 MiB of
+temporary memory or more than eight adapters share a size, reLink uses SHA-256 for
+that size group. The final check before loading still verifies SHA-256.
+Keep one installation, restart, and check Compatibility again.
 reLink cannot stop another loader from starting a plugin. Two separate
 managed packages may still use the same filename. The inventory is bounded
 to 4,096 entries, 512 candidates, and 64 MiB of hashing per scan, with a

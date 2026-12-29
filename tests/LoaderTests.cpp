@@ -41,6 +41,23 @@ int main(int argc,char** argv) {
     assert(Starts(nested)==(disabled ? 0u : 1u));
     std::ofstream(bin/"reFramework.portable");
     auto root=bin/"reFramework/Mods";
+    // Exercise the rule-based startup scan against the actual loader's
+    // decision before testing the independent manifest-based clients.
+    const auto probe=root/"Probe/ManagedProbe.asi";
+    const auto rule=bin/"reFramework/Compatibility/probe.json";
+    fs::create_directories(probe.parent_path());
+    fs::create_directories(rule.parent_path());
+    fs::copy_file(nested,probe);
+    std::ofstream(rule) << R"({"schema":1,"adapter":"initializeASI","id":"probe","name":"Probe",)"
+                        << R"("file":"ManagedProbe.asi","note":"Test","sha256":")"
+                        << fs::path(Digest(probe)).u8string() << "\"}";
+    auto candidates=DiscoverStartupMods();
+    assert(candidates.size()==(disabled ? 1u : 0u));
+    if (disabled) assert(candidates.front().id==L"legacy.probe" && ValidateStartupAdapter(candidates.front()));
+    assert(!GetModuleHandleW(probe.c_str()));
+    fs::remove(rule);
+    fs::remove(probe);
+    fs::remove(probe.parent_path());
     auto install=[&](const char* id,const char* binary) {
         const auto folder=root/id;
         fs::create_directories(folder);

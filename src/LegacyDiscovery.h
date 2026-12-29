@@ -46,7 +46,7 @@ using ReportHashes = std::map<fs::path, ReportHash>;
 std::string LoaderReport(const fs::path& bin, ReportHashes* hashes = nullptr) noexcept;
 
 // Only a pinned client may defer dependency proof until its cooked graph is checked.
-bool StandardClient(const fs::path& descriptor, bool* needsGraph = nullptr);
+bool StandardClient(const fs::path& descriptor, bool* needsGraph = nullptr, bool* needsCommands = nullptr);
 std::vector<Rule> Database(const fs::path& bin, std::vector<Finding>& warnings);
 std::vector<Finding> Inspect(const fs::path& bin, const Vortex* receipts = nullptr) noexcept;
 }

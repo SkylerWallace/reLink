@@ -27,12 +27,16 @@ struct SettingRows {
     void Build(const Mod& mod) {
         items.clear();
         links.clear();
+        const int first=int(mod.manager.first);
+        const bool clientSwitch=mod.client && mod.Contains(first) && mod.fields[first].command==Command::Enabled;
+        const int enabled=(mod.Managed() || clientSwitch) && scope.empty() ? first : -1;
+        if (enabled>=0) items.push_back(enabled);
         if (tab>=0 && size_t(tab)<mod.tabs.size()) {
-            items=mod.tabs[tab].fields;
+            const auto& fields=mod.tabs[tab].fields;
+            if (enabled>=0 && !fields.empty()) items.push_back(divider);
+            items.insert(items.end(),fields.begin(),fields.end());
             return;
         }
-        const int enabled=mod.Managed() && scope.empty() ? int(mod.manager.first) : -1;
-        if (enabled>=0) items.push_back(enabled);
         // A V2 page exposes preferences first, then commands. Keep the
         // navigation link ahead of the commands without renumbering either.
         const auto tree=mod.provider && mod.provider->version==RF_SETTINGS_PAGE_V2

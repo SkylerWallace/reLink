@@ -776,8 +776,26 @@ bool RefreshAdapter(const Mod& before, Mod& current, legacy::AdapterScan mode) {
     return matched;
 }
 
-// The provider and all its clients share one registration transaction.
-// Do not read enablement from the installation or a client plugin.
+// Per-client choices live in the profile. Keep the whole installed group
+// in the ownership and compatibility checks, even for disabled clients.
+Path ClientFile(const std::wstring& plugin,bool create) {
+    const auto bin=GameBin();
+    auto descriptor=bin.parent_path().parent_path()/L"Mods"/plugin/(plugin+L".uplugin");
+    return AdapterStateFile(bin,descriptor,L"reunion",create);
+}
+
+ClientStartup ClientChoice(const std::wstring& plugin) {
+    const auto file=ClientFile(plugin,false);
+    bool enabled=true;
+    if (!names::Missing(file)) {
+        const auto state=Read(file);
+        if (JsonText(state.at("plugin"))!=plugin || !state.at("enabled").is_boolean())
+            throw std::runtime_error("invalid client state");
+        enabled=state.at("enabled").get<bool>();
+    }
+    return {file.wstring(),enabled,enabled};
+}
+
 Mod ReunionGroup(const ReunionPlan& plan) {
     Mod mod;
     mod.id=L"reframework.reunion";
@@ -790,6 +808,10 @@ Mod ReunionGroup(const ReunionPlan& plan) {
     m.legacyParty=true;
     m.followWorld=true;
     m.reunion=plan.clients;
+    for (const auto& client:m.reunion) {
+        const auto& plugin=client.plugin;
+        if (!ClientChoice(plugin).saved) m.disabledClients.insert(plugin);
+    }
     m.actor=m.reunion.front().actor;
     m.adapterHash=plan.digest;
     AddManagementFields(mod,Json::object());
@@ -1032,6 +1054,12 @@ Registry ScanRoots(DiscoveryReport& report, legacy::AdapterScan mode) {
     std::map<std::wstring, int> counts;
     const auto bin = GameBin();
     const Vortex vortex(bin);
+    // Verified clients retain their identity before registration and when disabled.
+    const auto group=InspectReunion(bin);
+    auto verifiedClient=[&](const Mod& page) {
+        return std::any_of(group.clients.begin(),group.clients.end(),
+            [&](const auto& client) { return page.id==L"@plugin/"+client.plugin; });
+    };
     if (!Library(bin).empty()) Trace("MCM external library available=1");
     for (const auto& source : Sources(bin)) {
         if (vortex.Staged(source.path)) continue;
@@ -1050,7 +1078,8 @@ Registry ScanRoots(DiscoveryReport& report, legacy::AdapterScan mode) {
                 AddManagementFields(mod, Json::object());
                 Trace("MCM detected archive id=%ls loose=%d", mod.id.c_str(), int(source.loose));
             }
-            if (!source.manifest && source.archiveRoot.empty() && ContentArchive(mod,source.path,vortex))
+            if (!source.manifest && source.archiveRoot.empty() && !verifiedClient(mod) &&
+                ContentArchive(mod,source.path,vortex))
             {
                 AddManagementFields(mod, Json::object());
                 Trace("MCM content mount control id=%ls file=%ls", mod.id.c_str(),source.path.filename().c_str());
@@ -1107,17 +1136,27 @@ Registry ScanRoots(DiscoveryReport& report, legacy::AdapterScan mode) {
             Trace("MCM adapter unavailable id=%ls",adapter.rule.id.c_str());
         }
     }
-    const auto group=InspectReunion(bin);
     if (!group.status.empty()) Trace("Blueprint automatic group status=%ls clients=%zu",group.status.c_str(),group.clients.size());
     if (!group.clients.empty() && !counts.count(L"reframework.party")) {
         try {
             auto mod=ReunionGroup(group);
             for (auto& page : mods) {
-                if (!page.readOnly) continue;
-                if (page.id==L"@plugin/FF7RML") page.internal=true;
-                for (const auto& client : group.clients) {
+                if (page.readOnly && page.id==L"@plugin/FF7RML") page.internal=true;
+                for (size_t i=0;i<group.clients.size();++i) {
+                    const auto& client=group.clients[i];
                     if (page.id!=L"@plugin/"+client.plugin) continue;
-                    page.description=L"Starts automatically with reLink.";
+                    const bool enabled=!mod.manager.disabledClients.count(client.plugin);
+                    const bool paused=client.needsCommands && mod.manager.disabledClients.count(blueprint::commandPlugin);
+                    page.client={ClientFile(client.plugin,false).wstring(),enabled,enabled,client.needsCommands,paused,paused,i};
+                    page.restart=true;
+                    if (!page.readOnly) {
+                        if (page.description==L"Detected in End/Mods. The installed loader controls loading.")
+                            page.description=L"Live settings are saved by reLink.";
+                        continue;
+                    }
+                    page.description=!enabled ? L"Disabled. Enable this mod and restart to edit its settings." :
+                        paused ? L"Paused. Enable Modded Command Menu and restart to use this mod." :
+                        L"Starts automatically with reLink.";
                     page.fields.front().help=page.description;
                 }
             }
@@ -1320,6 +1359,23 @@ bool SaveManagement(const Mod& before, const Mod& after, bool validateOnly) {
 
 bool ValidateStartupAdapter(const Mod& mod) {
     return CheckManagement(mod,mod,true,legacy::AdapterScan::Startup);
+}
+
+bool SaveClientStartup(Mod& page,bool enabled) noexcept {
+    try {
+        if (!page.client || page.id!=L"@plugin/"+page.fileStem) return false;
+        const auto plan=InspectReunion(GameBin());
+        if (plan.clients.empty() || std::none_of(plan.clients.begin(),plan.clients.end(),
+            [&](const auto& c){return c.plugin==page.fileStem;})) return false;
+        auto current=ClientChoice(page.fileStem);
+        if (current.file!=page.client.file || current.saved!=page.client.saved) return false;
+        const auto file=ClientFile(page.fileStem,true);
+        Json state={{"plugin",utf::Bytes(page.fileStem)},{"enabled",enabled}};
+        if (file!=current.file || !WriteConfig(file,state.dump())) return false;
+        page.client.saved=enabled;
+        CacheManagement(page);
+        return true;
+    } catch (...) { return false; }
 }
 
 bool Commit(Mod& mod, int row, int index) noexcept {

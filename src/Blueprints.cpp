@@ -222,10 +222,10 @@ bool AppendClients(const fs::path& bin,const fs::path& mods,const Vortex& vortex
     for (const auto* rule : selected) {
         auto plugin=fs::path(rule->file).stem().wstring();
         auto folder=mods/plugin;
-        bool needsGraph{};
+        bool needsGraph{},needsCommands{};
         if (!Pin(folder,rule->bundle.c_str(),vortex,receipt,true) ||
-            !legacy::StandardClient(folder/rule->file,&needsGraph)) return false;
-        clients.push_back({plugin,rule->actor,needsGraph});
+            !legacy::StandardClient(folder/rule->file,&needsGraph,&needsCommands)) return false;
+        clients.push_back({plugin,rule->actor,needsGraph,needsCommands});
         receipt+="|"+fs::path(plugin).string()+"/"+fs::path(rule->actor).string()+"|";
     }
     return true;
@@ -338,7 +338,7 @@ ReunionPlan InspectReunion(const fs::path& bin) noexcept {
             return {L"Check actor rules",L"Check the extra client, dependencies, descriptor, unique rule, and bundle hash."};
         const auto digest=HashBytes(receipt.data(),receipt.size());
         if (digest.empty()) return {L"Unavailable",L"Failed to verify plugin files."};
-        return {L"Group available",L"Verified clients start automatically in every profile.",digest,clients};
+        return {L"Group available",L"Verified clients start automatically unless disabled in this profile or waiting for Modded Command Menu.",digest,clients};
     } catch (...) {
         return {L"Unavailable",L"Check the independent provider, plugin folders, and file ownership."};
     }

@@ -133,7 +133,7 @@ void RootHints() {
         full=labels::Expanded(mod);
         if (!full.empty()) {
             if (browser.Favorite(mod)) full.insert(0,L"\u2605 ");
-            if (mod.Managed() && !EnabledPackage(mod)) full+=mod.isolated ? L"  [Paused]" : L"  [Off]";
+            if ((mod.Managed() || mod.client) && !EnabledPackage(mod)) full+=(mod.isolated || (mod.client.paused && mod.client.saved)) ? L"  [Paused]" : L"  [Off]";
             if (!browser.plan.errors[index].empty()) full+=L"  [Blocked]";
             else if (mod.FailedStartup()) full+=L"  [Failed]";
             if (Pending(mod)) full+=L"  [Pending]";
@@ -435,6 +435,10 @@ void Style(const Event& e) {
                     if (!browser.plan.errors[index].empty()) text += L"  [Blocked]";
                     else if (mod.FailedStartup()) text += L"  [Failed]";
                     help = mod.manager.status + L"   " + help;
+                }
+                if (mod.client && !EnabledPackage(mod)) {
+                    dim=true;
+                    text+=mod.client.saved ? L"  [Paused]" : L"  [Off]";
                 }
                 if (Pending(mod)) { text += L"  [Pending]"; help = L"Restart pending.  " + help; }
             }

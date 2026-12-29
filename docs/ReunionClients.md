@@ -47,7 +47,7 @@ shipped in the 1.2.3 download. Importing compatible outfits through
 3. Check **Options → Mods → Compatibility → Reunion clients**. Review
    the ordered client names and classes. A descriptor match alone cannot
    authorize startup. Unrecognized clients remain inventory entries.
-4. Verified clients start automatically in every profile. Open the
+4. Verified clients start enabled by default. Open the
    individual Modded Command Menu or Party Mod Manager page. The host [reads the controls automatically](BlueprintConfig.md#original-reunion-clients).
    Two command menu toggles and four PMM toggles are supported.
    The snapshot export in [Party Preview](PartyPreview.md) is optional.
@@ -56,6 +56,22 @@ The host rechecks the ordered file hashes, actor identities, and ownership
 before activation. The original provider and client directories receive no
 settings or state files. The automatic route hosts installed plugins
 in `End/Mods`. It does not deploy external libraries.
+
+## Disabling an individual client
+
+The independent provider adds **Enabled** to each verified client.
+The switch applies to the entire mod on every tab. Confirm **Save for Next
+Launch** to change whether reLink registers and starts that actor. Open the
+same page after disabling it to turn it back on. Settings are preserved.
+The profile keeps the choice in its Adapters directory. reLink leaves
+installed files in place and still verifies the complete group.
+Original Reunion controls its own actors.
+
+Disabling Modded Command Menu lists the enabled clients that require it
+before saving. On restart those clients, including Party Mod Manager,
+pause without losing their own startup preferences. Independent clients
+continue to run. Re-enabling the menu restores only clients that remain
+enabled in the profile. Cancel leaves all settings unchanged.
 
 ## Get Lei'd 1.0.1
 
@@ -111,7 +127,7 @@ a Blueprint. Test the actual cook separately before distributing a rule.
 - Check `/<Plugin>/<Actor>.<Actor>_C`, the BP_ModActor_C base,
   `MetaData/DA_ModConfig`, `MetaData/DA_ModMetaData`, and the six
   callbacks below. This route supports no extra extensions or custom
-  dependency graphs. The command client remains required.
+  dependency graphs. The verified command package must remain installed.
 - Use `sha256` for the exact descriptor. For `bundleSha256`, concatenate
   the lowercase SHA-256 hex strings for descriptor, UTOC, PAK, and UCAS,
   in that order, with no separators or newline. Hash those 256 ASCII bytes
@@ -131,9 +147,10 @@ a Blueprint. Test the actual cook separately before distributing a rule.
 }
 ```
 
-The host registers commands, optional PMM, then up to eight extra clients
-in rule ID order. It registers the command extension and verifies the
-lookup before dispatching PostGameInstanceInit, PostInit, LoadData,
+The host registers enabled clients in order, starting with commands when
+enabled, followed by optional PMM and up to eight extra clients in rule ID
+order. When commands are enabled, it registers the command extension and
+verifies the lookup before dispatching PostGameInstanceInit, PostInit, LoadData,
 BindEvents, and Activate. Each phase completes for all clients before the
 next begins. A failed phase stops startup. Teardown disconnects settings
 and stops live clients in reverse order using Shutdown. On a detected

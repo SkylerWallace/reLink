@@ -39,6 +39,7 @@ void RefreshClientOptions(Mod& mod);
 bool CommitBlueprintConfig(Mod& mod, int row, int index) noexcept;
 void ApplyBlueprintLayout(Mod& mod,const std::wstring& plugin,
                           const std::vector<std::wstring>& previews={}) noexcept;
+bool SaveClientStartup(Mod& page,bool enabled) noexcept;
 bool ResetBlueprintConfig(Mod& mod,const std::wstring& scope={}) noexcept;
 void DropBlueprintConfigs(void* module) noexcept;
 }

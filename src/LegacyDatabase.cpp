@@ -178,7 +178,8 @@ Rule Parse(const fs::path& path) {
 }
 }
 
-bool StandardClient(const fs::path& descriptor, bool* needsGraph) {
+bool StandardClient(const fs::path& descriptor, bool* needsGraph, bool* needsCommands) {
+    if (needsCommands) *needsCommands=false;
     if (needsGraph) *needsGraph=false;
     auto bytes=ReadConfig(descriptor);
     if (bytes.compare(0,3,"\xef\xbb\xbf")==0) bytes.erase(0,3);
@@ -196,6 +197,7 @@ bool StandardClient(const fs::path& descriptor, bool* needsGraph) {
         auto name=JsonText(entry.at("Name"));
         if (name==L"FF7RML") reunion=true;
         else if (name!=L"FF7RModToolsAPI") return false;
+        else if (needsCommands) *needsCommands=true;
     }
     return reunion;
 }

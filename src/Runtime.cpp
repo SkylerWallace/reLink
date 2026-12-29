@@ -141,7 +141,14 @@ uint32_t List(const wchar_t* kind, RF_Contribution* out, uint32_t capacity) noex
 }
 
 void CacheManagement(const Mod& mod) {
-    if (auto stored = Lookup(mod.id.c_str())) *stored = mod;
+    if (mod.client) {
+        for (auto& old:Runtime().mods)
+            if (old.id==mod.id && old.client.file==mod.client.file) {
+                old.client.saved=mod.client.saved;
+                UpdateClientDependencies(Runtime().mods,old);
+                break;
+            }
+    } else if (auto stored = Lookup(mod.id.c_str())) *stored = mod;
 }
 
 // The field browser shows the running loadout. Full Options owns disk
@@ -172,6 +179,13 @@ Registry FieldMods() {
 
 void SyncRuntime(Registry& mods) {
     for (auto& mod : mods) {
+        if (mod.client) {
+            for (const auto& prior:Runtime().mods)
+                if (prior.id==mod.id && prior.client) {
+                    mod.client.active=prior.client.active;
+                    mod.client.pausedAtStartup=prior.client.pausedAtStartup;
+                }
+        }
         auto old = Lookup(mod.id.c_str());
         if (old && (old->manager.loadBinary != mod.manager.loadBinary ||
                     old->manager.adapterFile != mod.manager.adapterFile ||

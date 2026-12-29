@@ -16,7 +16,7 @@ digests, load order, and archive variants. Default starts installed
 [supported packages](Management.md#native-startup-and-updates)
 automatically and respects saved switches. New profiles start with
 no external directories and managed mods off. Verified [Blueprint clients](ReunionClients.md)
-start automatically in every profile. Locally installed packages
+start enabled in new profiles. Each profile remembers individual client switches. Locally installed packages
 remain discoverable. Loose unmanaged PAKs, independent loaders, Vortex
 deployments, game saves, and a mod's private files stay outside this system.
 

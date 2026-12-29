@@ -160,6 +160,13 @@ bool ScrollWheel(int delta,bool shift=false) {
     return SliderWheel(wheelOwner,mouseInput.Wheel(delta,120,shift));
 }
 static bool varyingOptions{},startupTest{};
+static int clientSaves{};
+bool SaveClientStartup(Mod& page,bool enabled) noexcept {
+    assert(page.client && page.fields.size()==3);
+    page.client.saved=enabled;
+    ++clientSaves;
+    return true;
+}
 void RefreshClientOptions(Mod& mod) {
     if (!varyingOptions) return;
     mod.fields[1].unavailable=!mod.fields[0].saved;
@@ -274,6 +281,10 @@ Registry DiscoverMods(bool) noexcept {
     }
     mod.readOnly = inventory;
     if (tabTest) mod.provider=&tabProvider.base.base.base;
+    if (startupTest) {
+        mod.client={L"test",true,true};
+        mod.fileStem=blueprint::commandPlugin;
+    }
     if (layoutTest) {
         mod.thumbnail=42;
         mod.fields[0].presentation=Presentation::Checkbox;
@@ -289,6 +300,15 @@ Registry DiscoverMods(bool) noexcept {
     while (static_cast<int>(mod.fields.size()) < fieldCount)
         mod.fields.push_back(templates[mod.fields.size() % templates.size()]);
     Registry mods(modCount, mod);
+    if (startupTest) {
+        Mod dependent;
+        dependent.name=L"Party Mod Manager";
+        dependent.client={L"party",true,true,true};
+        mods.push_back(dependent);
+        dependent.name=L"Disabled dependency";
+        dependent.client.saved=dependent.client.active=false;
+        mods.push_back(dependent);
+    }
     for (int i = 1; i < modCount; ++i) {
         mods[i].name = L"Mod " + std::to_wstring(i);
         mods[i].icon = i==11 ? L"native:U_Icon_Costume" : L"music";
@@ -306,8 +326,9 @@ bool Commit(Mod& mod, int index, int value) noexcept {
 }
 }
 namespace ui {
-std::wstring confirmLabel;
-bool Question(Obj owner, const wchar_t*, const wchar_t*, const wchar_t* confirm, Answer callback) {
+std::wstring confirmLabel,confirmationText;
+bool Question(Obj owner, const wchar_t* message, const wchar_t*, const wchar_t* confirm, Answer callback) {
+    confirmationText=message;
     confirmLabel = confirm ? confirm : L"";
     if (!nativeDialogs) return false;
     assert(owner == menu && !answer);
@@ -877,7 +898,29 @@ int main() {
         Before(Category(PressCategory,0));
         assert(optionCount==3 && panelY==96 && settings::ui::splitVisible);
         assert(PageKey(menu,true,false) && PageKey(menu,true,false));
-        missingStrip=layoutTest=false;
+        missingStrip=false;
+        startupTest=true;
+        Begin(7);
+        assert(Before(Category(PressCategory,7))==Action::Open);
+        Before(Category(PressCategory,0));
+        assert(optionCount==4 && settings::ui::splitIndex==3);
+        Before(Category(SelectOption,1));
+        assert(optionFocus==2 && settings::ui::splitIndex==2);
+        assert(EditorKey(menu,"E",false) && optionCount==3 && settings::ui::splitIndex==1);
+        Before(Category(SelectOption,0));
+        Before(Category(PressOption,0));
+        assert(choiceCount==2 && !clientSaves);
+        assert(settings::ui::confirmationText.find(L"also disable Party Mod Manager")!=std::wstring::npos);
+        assert(settings::ui::confirmationText.find(L"Disabled dependency")==std::wstring::npos);
+        Before(Category(PressChoice,0));
+        assert(!clientSaves);
+        Before(Category(PressOption,0));
+        Before(Category(PressChoice,1));
+        assert(clientSaves==1 && optionCount==3 && settings::ui::splitIndex==3);
+        assert(PageKey(menu,true,false) && PageKey(menu,true,false));
+        assert(choiceCount==2 && choiceFocus==0);
+        assert(Before(Category(PressChoice,0))==Action::Consume && count==8);
+        startupTest=layoutTest=false;
     }
     {
         const int savedCommits=commits;

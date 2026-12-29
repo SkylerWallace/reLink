@@ -5,11 +5,12 @@
 
 namespace settings::mcm {
 inline bool EnabledPackage(const Mod& mod) {
+    if (mod.client) return mod.client.saved && !mod.client.paused;
     return mod.Managed() && mod.fields[mod.manager.first].saved != 0;
 }
 
 inline bool Pending(const Mod& mod) {
-    return mod.libraryPending || std::any_of(mod.fields.begin(), mod.fields.end(),
+    return mod.libraryPending || mod.client.Pending() || std::any_of(mod.fields.begin(), mod.fields.end(),
         [](const Field& field) { return field.Pending(); });
 }
 
@@ -54,14 +55,14 @@ struct Browser {
     bool InFilter(const Mod& m, int i, const Mod* page=nullptr) const {
         if (m.internal || m.attachedPage) return false;
         if (mode==Live) {
-            if (m.readOnly || (m.Managed() && !m.fields[m.manager.first].active)) return false;
+            if (m.readOnly || (m.client && (!m.client.active || m.client.pausedAtStartup)) || (m.Managed() && !m.fields[m.manager.first].active)) return false;
             const auto& fields=page ? page->fields : m.fields;
             if (!std::any_of(fields.begin(),fields.end(),[](const Field& f) {
                 return f.apply==Apply::Live && f.command==Command::None && !f.action && !f.blocked;
             })) return false;
         }
         if (mode == Enabled && !EnabledPackage(m)) return false;
-        if (mode == Disabled && (!m.Managed() || EnabledPackage(m))) return false;
+        if (mode == Disabled && ((!m.Managed() && !m.client) || EnabledPackage(m))) return false;
         if (mode == Conflicts && plan.errors[i].empty() && !m.FailedStartup()) return false;
         if (mode == Restart && !Pending(m) && !(page && Pending(*page))) return false;
         return true;

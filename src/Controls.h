@@ -147,6 +147,7 @@ struct Management {
     std::wstring loadBinary; // Explicit pre-mount DLL with no host callbacks.
     std::wstring adapterFile, adapterHash; // Manifest-free module or Blueprint group
     blueprint::Clients reunion;
+    std::set<std::wstring> disabledClients;
     std::vector<ArchivePatch> patches;
     std::vector<Contribution> contributions;
     std::vector<std::wstring> requiresIds, conflicts;
@@ -163,6 +164,17 @@ struct Management {
 struct LayoutTab {
     std::wstring id,label,icon;
     std::vector<int> fields;
+};
+
+struct ClientStartup {
+    std::wstring file;
+    bool saved{}, active{};
+    bool needsCommands{}, paused{}, pausedAtStartup{};
+    size_t startupIndex{}; // Position in the verified group, before disabled clients are filtered.
+    explicit operator bool() const { return !file.empty(); }
+    bool Pending() const {
+        return !file.empty() && (active!=saved || (saved && paused!=pausedAtStartup));
+    }
 };
 
 struct Mod {
@@ -188,6 +200,7 @@ struct Mod {
     std::function<int(Mod&, std::vector<Mod>&, int)> inspect;
     std::vector<std::wstring> findings;
     std::vector<LayoutTab> tabs;
+    ClientStartup client;
     const std::wstring& DisplayName() const { return menuName.empty() ? name : menuName; }
     bool Managed() const { return manager.type != Package::External; }
     bool FailedStartup() const {
@@ -216,13 +229,41 @@ struct Edit {
 // Only data crosses this boundary. Discover once on the menu thread and
 // keep the ordered snapshot stable while native callbacks reference it.
 using Registry = std::vector<Mod>;
+inline void UpdateClientDependencies(Registry& mods,const Mod& changed) {
+    if (!changed.client || changed.fileStem!=blueprint::commandPlugin) return;
+    for (auto& page:mods) if (page.client.needsCommands)
+        page.client.paused=!changed.client.saved;
+}
+
+inline std::wstring ClientQuestion(const Registry& mods,const Mod& mod,bool enable) {
+    const bool commands=mod.fileStem==blueprint::commandPlugin;
+    std::wstring prompt=enable ? L"Enable " : L"Disable ";
+    prompt+=(commands ? L"Modded Command Menu" : mod.DisplayName())+std::wstring(L" on restart?");
+    if (!commands) {
+        if (enable && mod.client.paused) prompt+=L"\nThis mod also needs Modded Command Menu to start.";
+        return prompt;
+    }
+    std::wstring names;
+    for (const auto& dependent:mods) {
+        if (!dependent.client.needsCommands || !dependent.client.saved) continue;
+        if (!names.empty()) names+=L", ";
+        names+=dependent.DisplayName();
+    }
+    if (!names.empty()) {
+        prompt+=enable ? L"\nThis will also re-enable " : L"\nThis will also disable ";
+        prompt+=names+L".";
+        if (!enable) prompt+=L"\nRe-enable the menu to restore these mods.";
+    }
+    return prompt;
+}
+
 inline bool PendingRestart(const Registry& mods) {
     for (const auto& mod : mods) {
         if (mod.provider && mod.provider->version==RF_SETTINGS_PAGE_V2) {
             const auto tree=reinterpret_cast<const RF_SettingsPageV2*>(mod.provider);
             if (tree->pending && tree->pending()) return true;
         }
-        if (mod.libraryPending) return true;
+        if (mod.libraryPending || mod.client.Pending()) return true;
         for (const auto& field : mod.fields) if (field.Pending()) return true;
     }
     return false;

@@ -294,7 +294,7 @@ struct PartyHost {
     std::list<Hosted> clients;
     bool ClientsAlive() const {
         for (const auto& client : clients) if (!client.Alive()) return false;
-        return commands.Alive();
+        return package.manager.disabledClients.count(blueprint::commandPlugin) || commands.Alive();
     }
     blueprint::CommandLookup lookup;
     ClientSettings commandSettings;
@@ -483,7 +483,7 @@ struct PartyHost {
         if (!SpawnActor(entry,context,true)) return false;
         if (!RegisterLegacy(loader,entry.actor.address,config,meta,key.name,count))
             return Failed("client registration");
-        if (count==1) commandSettings.Connect(loader,config,meta,plugin,{L"SquareMenuTrigger",L"ActiveIsDefault"});
+        if (&entry==&commands) commandSettings.Connect(loader,config,meta,plugin,{L"SquareMenuTrigger",L"ActiveIsDefault"});
         else if (!std::wcscmp(plugin,L"PartyModMenu")) clientSettings.emplace_back().Connect(loader,config,meta,plugin,
             {L"MemberControl",L"OverrideOptions",L"DebugOptions",L"BrokenOptions"});
         else clientSettings.emplace_back().Connect(loader,config,meta,plugin);
@@ -491,6 +491,16 @@ struct PartyHost {
     }
 
     bool Launch(Obj context) {
+        const auto verified=package.manager.reunion.empty() ? blueprint::PartyClients() : package.manager.reunion;
+        if (verified.front().plugin!=blueprint::commandPlugin) return Failed("missing command client");
+        const auto& disabled=package.manager.disabledClients;
+        const auto plan=blueprint::StartupClients(verified,disabled);
+        const bool useCommands=!disabled.count(blueprint::commandPlugin);
+        for (const auto& client:verified) {
+            if (disabled.count(client.plugin)) Trace("Blueprint disabled client=%ls",client.plugin.c_str());
+            else if (client.needsCommands && !useCommands) Trace("Blueprint paused client=%ls needs commands",client.plugin.c_str());
+        }
+        if (plan.empty()) return true;
         // Only the inspected command menu beta uses the cast result
         // solely as a world context. Never adapt an unknown client cook.
         const auto end=mcm::GameBin().parent_path().parent_path();
@@ -526,30 +536,30 @@ struct PartyHost {
         if (!Visibility(loader,1) || !Invoke(loader,"UserWidget","AddToViewport",&z,sizeof z))
             return Failed("retain loader");
         Trace("Blueprint provider created class=%s",ClassName(loader));
-        const auto plan=package.manager.reunion.empty() ? blueprint::PartyClients() : package.manager.reunion;
-        if (plan.front().plugin!=L"FF7RModToolsAPI") return Failed("missing command client");
         std::vector<Hosted*> registered;
         for (const auto& client : plan) {
-            auto& target=registered.empty() ? commands : clients.emplace_back();
+            auto& target=client.plugin==blueprint::commandPlugin ? commands : clients.emplace_back();
             if (!Attach(target,client.plugin.c_str(),client.actor.c_str(),context,
                         static_cast<unsigned>(registered.size()+1))) return false;
             registered.push_back(&target);
             Trace("Blueprint registered client=%ls count=%zu",client.plugin.c_str(),registered.size());
         }
-        constexpr auto child="BP_ModToolsAPIExtension_C";
-        auto extension=LoadClass(L"/FF7RModToolsAPI/BP_ModToolsAPIExtension.BP_ModToolsAPIExtension_C");
-        if (!extension || extension!=rebirth_addr::live_find_class(child)) return Failed("extension identity");
-        make.type=extension;
-        make.widget=0;
-        if (!Invoke(factory,"WidgetBlueprintLibrary","Create",&make,sizeof make) ||
-            !BindExtension(make.widget)) return Failed("command menu extension");
-        if (!ConnectCommandLookup(lookup,instance.instance)) return Failed("command menu lookup binding");
-        if (!RegisterExtension(loader,make.widget) || !VerifyCommandLookup(commands.actor.address,make.widget))
-            return Failed("command menu lookup verification");
+        if (useCommands) {
+            constexpr auto child="BP_ModToolsAPIExtension_C";
+            auto extension=LoadClass(L"/FF7RModToolsAPI/BP_ModToolsAPIExtension.BP_ModToolsAPIExtension_C");
+            if (!extension || extension!=rebirth_addr::live_find_class(child)) return Failed("extension identity");
+            make.type=extension;
+            make.widget=0;
+            if (!Invoke(factory,"WidgetBlueprintLibrary","Create",&make,sizeof make) ||
+                !BindExtension(make.widget)) return Failed("command menu extension");
+            if (!ConnectCommandLookup(lookup,instance.instance)) return Failed("command menu lookup binding");
+            if (!RegisterExtension(loader,make.widget) || !VerifyCommandLookup(commands.actor.address,make.widget))
+                return Failed("command menu lookup verification");
+        }
         if (!blueprint::ActivateClients(registered.size(),[&](size_t i,Event event) {
                 return registered[i]->Call(event);
             }) || !ClientsAlive()) return Failed("client activation");
-        if (registered.size()==2 && plan[1].plugin==L"PartyModMenu") Trace("Blueprint legacy pair activated clients=2");
+        if (useCommands && registered.size()==2 && clients.front().mod.id==L"PartyModMenu") Trace("Blueprint legacy pair activated clients=2");
         else Trace("Blueprint legacy group activated clients=%zu",registered.size());
         return true;
     }

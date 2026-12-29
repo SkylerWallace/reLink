@@ -1919,6 +1919,16 @@ Scroll to Yuffie and verify that the thumbnail stays visible while the
 preview tracks focus. Toggle the last setting, leave the page, reopen it,
 and restore the original value. Cancel Restore All and verify that Back
 returns directly to the selected mod. Confirm that stock Options recovers.
+#### Client switches, artwork, and labels
+
+- Verify that Enabled stays above the settings on each tab and on the
+  fallback list. Cancel a disable, confirm it, and restart. Check that the
+  selected actor is skipped, its settings are intact, and another client
+  still starts. Re-enable the client, restart, and reopen the page.
+- Disable Modded Command Menu. Verify that the confirmation names only
+  enabled dependents. Cancel, then confirm and restart. Check that Party
+  Mod Manager is paused, independent clients still work, and re-enabling
+  the menu leaves individually disabled clients off.
 - For Virgin Killer 1.0.3 set the Tifa and Aerith tab previews to 1 and 3.
   Focus Enabled, each nail switch, and Enabled again. Check the shared,
   Tifa, Aerith, and shared images in sequence. Verify that Get Lei'd uses

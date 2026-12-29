@@ -3,6 +3,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include "Blueprints.h"
+#include "BlueprintConfig.h"
 #include "BlueprintArchive.h"
 #include "LegacyDiscovery.h"
 #include "Management.h"
@@ -31,6 +32,15 @@ int Group(const Registry& mods) {
 }
 
 void Lifecycle() {
+    auto plan=PartyClients();
+    assert(StartupClients(plan,{commandPlugin}).empty());
+    plan.push_back({L"Outfit",L"OutfitActor",true});
+    plan.push_back({L"CommandAddon",L"AddonActor",false,true});
+    const auto independent=StartupClients(plan,{commandPlugin});
+    assert(independent.size()==1 && independent.front().plugin==L"Outfit");
+    assert(StartupClients(plan,{commandPlugin,L"Outfit"}).empty());
+    assert(StartupClients(plan,{L"PartyModMenu"}).size()==3);
+    assert(StartupClients(plan,{})==plan);
     std::vector<std::pair<size_t,Event>> seen;
     auto dispatch=[&](size_t i,Event e){ seen.emplace_back(i,e); return true; };
     assert(!ActivateClients(0,dispatch) && seen.empty());
@@ -70,7 +80,12 @@ void Rules(const fs::path& bin,const fs::path& root) {
     const auto plugin=root/"Extra/Extra.uplugin";
     Put(plugin,R"({"CanContainContent":true,"Plugins":[{"Name":"FF7RML","Enabled":true}]})");
     bool graph{};
-    assert(legacy::StandardClient(plugin,&graph) && !graph);
+    bool commands{};
+    assert(legacy::StandardClient(plugin,&graph,&commands) && !graph && !commands);
+    Put(plugin,R"({"CanContainContent":true,"Plugins":[{"Name":"FF7RML"},{"Name":"FF7RModToolsAPI"}]})");
+    assert(legacy::StandardClient(plugin,&graph,&commands) && commands);
+    Put(plugin,R"({"CanContainContent":true,"Plugins":[{"Name":"FF7RML"},{"Name":"FF7RModToolsAPI","Enabled":false}]})");
+    assert(legacy::StandardClient(plugin,&graph,&commands) && !commands);
     auto mods=DiscoverMods();
     assert(Group(mods)<0 && mods.size()==1 && mods.front().readOnly);
     assert(mods.front().fields.front().choices.front()==L"Reunion client");
@@ -131,6 +146,38 @@ void AdditionalClient(const fs::path& bin,const fs::path& root) {
     assert(InspectReunion(bin).clients==expected);
     auto mods=DiscoverMods();
     assert(Group(mods)>=0 && mods.at(Group(mods)).fields.front().saved);
+    auto findExtra=[](Registry& pages)->Mod& {
+        for (auto& page:pages) if (page.id==L"@plugin/Extra") return page;
+        std::abort();
+    };
+    auto& page=findExtra(mods);
+    assert(page.client && page.client.saved);
+    auto stale=page;
+    assert(SaveClientStartup(page,false) && !SaveClientStartup(stale,false));
+    auto disabled=DiscoverMods();
+    assert(disabled.at(Group(disabled)).manager.disabledClients==std::set<std::wstring>{L"Extra"});
+    assert(!findExtra(disabled).client.saved && findExtra(disabled).client.active);
+    assert(SaveClientStartup(findExtra(disabled),true));
+    assert(fs::remove(page.client.file));
+    auto client=[](Registry& pages,const wchar_t* name)->Mod& {
+        for (auto& item:pages) if (item.client && item.fileStem==name) return item;
+        std::abort();
+    };
+    auto& command=client(mods,commandPlugin);
+    assert(SaveClientStartup(command,false));
+    auto paused=DiscoverMods();
+    assert(!client(paused,commandPlugin).client.saved);
+    auto& party=client(paused,L"PartyModMenu");
+    assert(party.client.saved && party.client.paused && !findExtra(paused).client.paused);
+    const auto& group=paused.at(Group(paused)).manager;
+    assert(StartupClients(group.reunion,group.disabledClients).size()==1);
+    assert(SaveClientStartup(party,false));
+    assert(SaveClientStartup(client(paused,commandPlugin),true));
+    auto resumed=DiscoverMods();
+    auto& off=client(resumed,L"PartyModMenu");
+    assert(!off.client.saved && !off.client.paused);
+    assert(SaveClientStartup(off,true));
+    assert(fs::remove(command.client.file) && fs::remove(off.client.file));
     // A newly verified client joins the internal group automatically.
     assert(InspectReunion(bin).detail.find(L"automatically")!=std::wstring::npos);
     std::wstring error;

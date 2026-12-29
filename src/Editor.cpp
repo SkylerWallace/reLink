@@ -152,7 +152,7 @@ bool Editor::Change(int row,int value,bool all,bool restore) {
         const auto& scope=rows.tab>=0 ? target.tabs[rows.tab].id : rows.scope;
         const bool saved=all ? RestoreAllDefaults(target,scope) : Commit(target,row,value);
         RefreshClientOptions(target);
-        if (saved && joined.provider) UpdateJoinedView();
+        if (joined.client || (saved && joined.provider)) UpdateJoinedView();
         return saved;
     }
     const auto& field=Current().fields[row];
@@ -299,10 +299,43 @@ void Editor::Hints(bool open) {
 
 void Editor::UpdateJoinedView() {
     const auto& package=mods[selected];
-    joined=package.menuPage<0 ? Mod{} : pages::JoinedView(package,mods[package.menuPage]);
+    if (!package.client) {
+        joined=package.menuPage<0 ? Mod{} : pages::JoinedView(package,mods[package.menuPage]);
+        return;
+    }
+    // Never append a management row to the provider's indexed snapshot.
+    joined=package;
+    if (package.readOnly) {
+        joined.fields.clear();
+        joined.tabs.clear();
+        joined.readOnly=false;
+        joined.description=package.client.paused ? L"Enable Modded Command Menu and restart to use this mod." :
+            package.client.active ? L"Live settings are unavailable." :
+            L"Enable this mod and restart to edit its settings.";
+    }
+    Field field{L"@enabled",L"Enabled",L"Start this mod with reLink on the next launch.",
+                Control::Toggle,{L"Off",L"On"}};
+    if (package.fileStem==blueprint::commandPlugin)
+        field.help=L"Turning this off also disables mods that require Modded Command Menu until you turn it back on.";
+    else if (package.client.paused)
+        field.help=L"This preference is saved. The mod also needs Modded Command Menu to start.";
+    field.presentation=Presentation::Switch;
+    field.command=Command::Enabled;
+    field.apply=Apply::Restart;
+    field.initial=1;
+    field.saved=package.client.saved;
+    field.active=package.client.active;
+    joined.manager.first=joined.fields.size();
+    joined.fields.push_back(std::move(field));
 }
 
 bool Editor::ChangeManagement(int row,int value,std::wstring& error) {
+    if (joined.client) {
+        if (row!=int(joined.manager.first) || !SaveClientStartup(mods[selected],value!=0)) return false;
+        UpdateClientDependencies(mods,mods[selected]);
+        UpdateJoinedView();
+        return true;
+    }
     if (!joined.provider) return Manage(mods,selected,row,value,error);
     const int local=row-int(joined.manager.first);
     if (!mods[selected].Contains(local)) return false;
@@ -463,6 +496,7 @@ bool Editor::Render(const Event& e) {
             std::wstring label=field.saved ? L"Enabled" : L"Disabled";
             if (field.blocked) label+=L" (blocked)";
             else if (field.Pending()) label+=L" (pending restart)";
+            else if (field.saved && mod.client.paused) label+=L" (paused)";
             else if (field.saved && !field.active) label+=L" (inactive)";
             if (!ui::ActionRow(e.cell,0,ui::RowStyle::Action,0,label)) return false;
             ui::Indicator(e.cell,Presentation::Switch,field.saved!=0);
@@ -523,6 +557,9 @@ bool Editor::Render(const Event& e) {
         const auto path=(mode==Mode::Value || mode==Mode::Input) && original>=0 &&
             size_t(original)<target.choiceIcons.size() ? NativeIconPath(target.choiceIcons[original]) : nullptr;
         const bool icon=ui::ChoiceIcon(e.cell,path);
+        if (mode==Mode::Restart && !clientPrompt.empty())
+            return ui::SetText(ui::Find(e.cell,"Txt_Name"),field.choices[e.index].c_str()) &&
+                   ui::SetHelp(ui::Find(e.cell,"SelectBtn"),clientPrompt.c_str());
         if (mode==Mode::Input || icon) {
             const auto text=(icon ? L"       " : L"")+field.choices[e.index];
             return ui::SetText(ui::Find(e.cell,"Txt_Name"),text.c_str()) &&
@@ -625,6 +662,7 @@ bool Editor::Begin(int row, Mode next) {
     scroll.Report(rows.Position(row));
     if (next==Mode::Value) focused = row;
     mode = next;
+    clientPrompt.clear();
     if (next==Mode::Value) restoring=false;
     edit.row = row;
     const auto& original=Current().fields[row];
@@ -678,7 +716,11 @@ bool Editor::Begin(int row, Mode next) {
             L"Save " + target.label + L" as " + target.choices[requested] + L"?";
         if (mode==Mode::ConfirmValue)
             prompt=target.label+L"\n"+target.choices[requested]+L"?\n"+target.help;
-        if (mode == Mode::Restart) prompt += L"\nRestart the game to apply pending changes.";
+        if (mode==Mode::Restart && !resetAll && target.command==Command::Enabled &&
+            mod.client && mod.fileStem==blueprint::commandPlugin) {
+            clientPrompt=ClientQuestion(mods,mod,requested!=0);
+            prompt=clientPrompt;
+        } else if (mode == Mode::Restart) prompt += L"\nRestart the game to apply pending changes.";
         if (mode == Mode::Directory && libraries.profile.empty()) prompt += L"\nCompatible changes apply now. Others require a restart.";
         ui::Panel(popup, false);
         const auto accept = mode == Mode::Directory || mode==Mode::ConfirmValue ? field.choices[1].c_str() :
@@ -912,8 +954,9 @@ bool Editor::Finish(bool save) {
         requested = mode == Mode::Value ? edit.draft : target.initial;
         // Restore All has already presented a confirmation. Its restart
         // variant is chosen when opening that prompt.
+        const bool commands=mod.client && mod.fileStem==blueprint::commandPlugin && target.command==Command::Enabled;
         if (!resetAll && !target.Immediate(requested) && target.apply == Apply::Restart && requested != target.saved &&
-            requested != target.active) {
+            (requested != target.active || commands)) {
             if (field.type == Control::Slider && !ui::Panel(gaugePanel, false)) {
                 busy = false;
                 return false;

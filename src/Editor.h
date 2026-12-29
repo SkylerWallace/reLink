@@ -85,7 +85,7 @@ private:
     bool resetAll{};
     const Field& ActiveField() const;
     bool Begin(int row, Mode next = Mode::Value);
-    bool DrawSlider();
+    bool DrawSlider(int previous = -1);
     bool Render(const Event& event);
 };
 }

@@ -48,6 +48,8 @@ float listOffset, panelY;
 std::wstring activeName;
 constexpr Obj choices = 10, gauge = 11;
 int committedValue = -1;
+bool denseSlider{};
+int gaugeRefreshes{},gaugeChildren{};
 int optionCount, choiceCount, optionFocus, choiceFocus, commits, gaugeCount;
 Obj wheelOwner{}, mouseOwner{};
 int restores{}, restarts{};
@@ -200,6 +202,11 @@ Registry DiscoverMods(bool) noexcept {
         {L"volume", L"Volume", L"Slider", Control::Slider, {L"0",L"1",L"2"}, 1,1},
         {L"theme", L"Theme", L"Color", Control::Dropdown, {L"A",L"B",L"C"}, 0,0}
     };
+    if (denseSlider) {
+        auto& volume=mod.fields[1];
+        for (int i=3;i<=500;++i) volume.choices.push_back(std::to_wstring(i));
+        volume.saved=volume.active=254;
+    }
     if (radioTest) {
         mod.fields[2].presentation=Presentation::Radio;
         mod.fields[2].confirmNondefault=true;
@@ -278,7 +285,7 @@ void Notice(Obj, Obj& widget, const wchar_t* label, bool light) {
     if (label) assert(light == (origin == mcm::Origin::System));
     widget = label ? 100 : 0;
 }
-Obj Child(Obj widget, int i) { return widget == gauge && i < gaugeCount ? cell : 0; }
+Obj Child(Obj widget, int i) { if (widget==gauge) ++gaugeChildren; return widget == gauge && i < gaugeCount ? cell : 0; }
 bool Move(Obj widget, float, float) { return widget != 0; }
 bool ScrollRegion::Fit(Obj widget, int rows, int capacity, ScrollSide side) {
     assert((widget == ::list || widget == options) && capacity > 0);
@@ -417,6 +424,7 @@ bool Count(Obj scroller, int size) {
     return true;
 }
 bool Refresh(Obj widget) {
+    if (widget == gauge) ++gaugeRefreshes;
     if (widget == options) ++optionRefreshes;
     if (widget == list) ++categoryRefreshes;
     if (!failNextRefresh) return true;
@@ -926,6 +934,21 @@ int main() {
     origin = Origin::System;
     ++menu;
     fieldCount = 3;
+    denseSlider=true;
+    Begin(8);
+    assert(Before(Category(PressCategory, 8)) == Action::Open);
+    assert(Before(Category(PressCategory, 0)) == Action::Consume);
+    assert(!EditorKey(menu,"Up",false));
+    assert(Before(Category(PressOption, 1)) == Action::Consume && gaugeCount==10);
+    const int refreshes=gaugeRefreshes, cells=gaugeChildren, beforeSlider=commits;
+    assert(EditorKey(menu,"Right",false) && row==L"255");
+    assert(gaugeChildren==cells && gaugeRefreshes==refreshes);
+    assert(SliderWheel(menu,-10) && row==L"245");
+    assert(gaugeChildren==cells+1 && gaugeRefreshes==refreshes);
+    assert(PageKey(menu,true,false) && commits==beforeSlider);
+    assert(PageKey(menu,true,false) && PageKey(menu,true,false));
+    denseSlider=false;
+    ++menu;
     for (int steps : {30, -30}) {
         Begin(8);
         assert(count == 9 && Before(Category(PressCategory, 8)) == Action::Open);

@@ -387,15 +387,21 @@ bool Editor::Render(const Event& e) {
     return true;
 }
 
-bool Editor::DrawSlider() {
+bool Editor::DrawSlider(int previous) {
+    rebirth_addr::LiveReadBatch reads;
+    ui::WidgetBatch draw;
     auto& mod = Current();
     const auto& field = mod.fields[edit.row];
     const auto head = ui::Find(gaugePanel, "Img_Gauge_Head");
     if (!ui::SetText(ui::Find(gaugePanel, "Txt_Setting"), field.choices[edit.draft].c_str()) ||
-        !ui::Move(head, 28.f * GaugePosition(field,edit.draft), 0) || !ui::Refresh(gauge)) return false;
-    // The stock gauge may not have a setup delegate until the player has
-    // used a stock slider. Render the visible segments in either case.
+        !ui::Move(head, 28.f * GaugePosition(field,edit.draft), 0)) return false;
+    // The stock gauge may have no setup delegate until a stock slider
+    // has been opened. Initialize every cell once, then update only cells
+    // whose lit state changed. The scroll box size is fixed while editing.
+    if (previous < 0 && !ui::Refresh(gauge)) return false;
     for (int i = 0; i < GaugeCells(field); ++i) {
+        if (previous >= 0 && (i < GaugePosition(field,previous)) ==
+                             (i < GaugePosition(field,edit.draft))) continue;
         const auto cell = ui::Child(gauge, i);
         if (!cell || !Render({SetupGauge, menu, cell, 0, 0, i})) return false;
     }
@@ -948,9 +954,8 @@ bool Editor::Adjust(int steps) {
     const int initial = edit.draft;
     while (steps && edit.Move(field, direction)) steps -= direction;
     if (initial != edit.draft) {
-        Trace("MCM preview row=%d index=%d", edit.row, edit.draft);
         busy = true;
-        if (!DrawSlider()) failed = true;
+        if (!DrawSlider(initial)) failed = true;
         busy = false;
     }
     return true;

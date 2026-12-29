@@ -183,10 +183,10 @@ void Publish(const fs::path& dir,const string& bytes) {
     fs::create_directories(dir);
     LocalPath(dir);
     Plain(dir,true);
-    auto output=dir/L"reFramework.json";
+    auto output=dir/L"reLink.json";
     auto handle=CreateFileW(output.c_str(),GENERIC_WRITE|DELETE,0,nullptr,CREATE_NEW,
                             FILE_ATTRIBUTE_NORMAL|FILE_FLAG_OPEN_REPARSE_POINT,nullptr);
-    Require(handle!=INVALID_HANDLE_VALUE,"Could not create reFramework.json. Choose a writable, fresh folder.");
+    Require(handle!=INVALID_HANDLE_VALUE,"Could not create reLink.json. Choose a writable, fresh folder.");
     DWORD written{};
     const bool ok=WriteFile(handle,bytes.data(),DWORD(bytes.size()),&written,nullptr) && written==bytes.size();
     if (!ok) {
@@ -246,7 +246,7 @@ string Review(Json& data,const fs::path& source,const string& original,const Inv
                  " | current="+utf::Bytes(f.choices[f.saved])+" | reset="+utf::Bytes(f.choices[f.initial])+
                  (f.apply==Apply::Live ? " | live\n" : " | restart\n"));
         }
-        const auto answer=Lower(Ask("Type write to create reFramework.json, edit N, remove N, or Enter to cancel"));
+        const auto answer=Lower(Ask("Type write to create reLink.json, edit N, remove N, or Enter to cancel"));
         if (answer.empty()) throw Cancel{};
         if (answer=="write") return draft;
         std::istringstream command(answer);
@@ -270,7 +270,7 @@ string Review(Json& data,const fs::path& source,const string& original,const Inv
 
 int Run(int argc,wchar_t** argv) {
     if (argc!=3 && argc!=4 && argc!=6) {
-        Show("Usage: reFrameworkCheck --guide <file.ini or file.json> [new folder [mod.id \"Display Name\"]]\n");
+        Show("Usage: reLinkCheck --guide <file.ini or file.json> [new folder [mod.id \"Display Name\"]]\n");
         return 2;
     }
     try {
@@ -310,10 +310,10 @@ int Run(int argc,wchar_t** argv) {
         const auto draft=Review(data,source,original,inventory,selected);
         Require(ReadConfig(source)==original,"Configuration changed. Restart the guide.");
         Publish(dir,draft);
-        Show("Created "+(dir/L"reFramework.json").u8string()+"\n"
+        Show("Created "+(dir/L"reLink.json").u8string()+"\n"
              "The original config was checked and left in place. Stage a test copy of "+
              source.filename().u8string()+" beside the manifest in End\\Mods\\<mod>. Your mod must read that file.\n"
-             "Run .\\reFrameworkCheck.exe --explain --package \""+dir.u8string()+"\" after adding the copy.\n"
+             "Run .\\reLinkCheck.exe --explain --package \""+dir.u8string()+"\" after adding the copy.\n"
              "Confirm one change in Options > Mods and verify the mod reacts. Preserve player configs on upgrades.\n");
         return 0;
     } catch (const Cancel&) {

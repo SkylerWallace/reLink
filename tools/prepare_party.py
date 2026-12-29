@@ -1,4 +1,4 @@
-"""Verify an isolated independent provider and emit a disabled group for reFramework."""
+"""Verify an isolated independent provider and emit a disabled group for reLink."""
 import argparse
 import hashlib
 import json
@@ -22,11 +22,11 @@ PLUGINS = ("FF7RML", "FF7RModToolsAPI", "PartyModMenu")
 def inspect_plugin(root, name):
     plugin = root / name
     descriptor = plugin / (name + ".uplugin")
-    require(not (plugin / "reFramework.json").exists(), "Remove duplicate host declarations")
+    require(not any((plugin / file).exists() for file in ("reLink.json", "reFramework.json")), "Remove duplicate host declarations")
     setup = json.loads(descriptor.read_text(encoding="utf-8-sig"))
     require(not setup.get("Modules"), "Expected content-only plugin")
     if name == "FF7RML":
-        require(setup["FriendlyName"] == "reFramework experimental legacy provider",
+        require(setup["FriendlyName"] in ("reLink experimental legacy provider", "reFramework experimental legacy provider"),
                 "Use only the independent compatibility provider")
     packs = plugin / "Content/Paks/WindowsNoEditor"
     tocs = list(packs.glob("*.utoc"))
@@ -112,13 +112,14 @@ def prepare(end, reference, codec, *, check_only=False):
     print(f"Verified independent ownership of {count} party packages.")
     if check_only:
         return
-    folder = end / "Binaries/Win64/reFramework/Mods/PartyCompatibility"
+    require(not (end / "Binaries/Win64/reFramework/Mods/PartyCompatibility").exists(), "Existing party group")
+    folder = end / "Binaries/Win64/reLink/Mods/PartyCompatibility"
     folder.mkdir(parents=True, exist_ok=False)
     manifest = {"schema": 2, "id": "reframework.party", "name": "Party Compatibility",
                 "description": "Experimental independent host for Modded Command Menu and Party Mod Manager.",
                 "management": {"type": "legacyParty"}}
     (folder / "contracts.sha256").write_bytes(receipt)
-    (folder / "reFramework.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    (folder / "reLink.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     print(f"Created disabled profile at {folder}")
 
 

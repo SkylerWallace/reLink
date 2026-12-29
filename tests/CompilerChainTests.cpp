@@ -17,7 +17,7 @@ int main(int argc, char** argv) {
     assert(argc==2);
     const std::string mode = argv[1];
     const auto bin = GameBin();
-    std::ofstream(bin/"reFramework.portable");
+    std::ofstream(bin/"reLink.portable");
     const auto file = bin/"reLink.next.dll";
     const auto home = ProfileHome(bin);
     fs::create_directories(home);

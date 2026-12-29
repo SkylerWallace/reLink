@@ -69,7 +69,7 @@ std::wstring Line(std::wstring value) {
 
 int wmain(int argc,wchar_t** argv) {
     try {
-        Check(argc==4,"Usage: reFrameworkBlueprintExport source.utoc trusted-oo2core.dll|- new-directory");
+        Check(argc==4,"Usage: reLinkBlueprintExport source.utoc trusted-oo2core.dll|- new-directory");
         fs::path source=argv[1], output=fs::absolute(argv[3]);
         Check(source.extension()==L".utoc" && fs::is_regular_file(fs::path(source).replace_extension(".pak")),
               "Expected .utoc with matching .pak");

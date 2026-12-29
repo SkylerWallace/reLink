@@ -20,7 +20,7 @@ Add the chapter, location, and steps, then review the text file before sharing i
 
 **Mod authors** · [Your first setting](AuthorGuide.md#your-first-setting-in-five-minutes) · [Blueprint](docs/BlueprintConfig.md#direct-actor-settings) · [Reunion](docs/ReunionClients.md) · [DLL](docs/CppSDK.md) · [PAK / IoStore](docs/AutomaticArchives.md) · [INI / JSON](docs/Declarative.md#short-manifests)
 
-**Upgrading from reFramework?** Keep your existing mods, manifests, profiles, and settings in place.
+**Upgrading?** Keep your existing mods, manifests, profiles, and settings in place.
 
 The Windows download, `reLink.zip`, contains only `D3DCompiler_43.dll`.
 The DLL embeds the license notices. Install with Vortex or extract the ZIP into your
@@ -92,7 +92,7 @@ a previous release. Packaging stays local.
 - Review [compatibility and patches](docs/Compatibility.md) and
   [Data Object merging limits](docs/CookedMerge.md) before combining mods.
 
-After the build, use `.\build\reFrameworkCheck.exe` for local author checks.
+After the build, use `.\build\reLinkCheck.exe` for local author checks.
 To share the optional author tools, run the following with an unused ZIP
 filename. Keep the author kit separate from the player package.
 

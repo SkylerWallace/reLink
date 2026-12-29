@@ -13,8 +13,8 @@ import zipfile
 
 SCRIPT = Path(__file__).resolve().parents[1] / "tools" / "Manage-Install.ps1"
 PROXY = "D3DCompiler_43.dll"
-HOST = "reFrameworkHost.exe"
-CORE = "reFramework.dll"
+HOST = "reLinkHost.exe"
+CORE = "reLink.dll"
 
 
 @unittest.skipUnless(os.name == "nt", "Windows installer")
@@ -25,13 +25,13 @@ class InstallTests(unittest.TestCase):
         self.root = Path(temp.name) / "Game copy \u2605"
         self.bin = self.root / "End/Binaries/Win64"
         self.bin.mkdir(parents=True)
-        self.deployed = self.root / "End/Content/Paks/~reFramework"
+        self.deployed = self.root / "End/Content/Paks/~reLink"
         self.deployed.parent.mkdir(parents=True)
         self.protected = {}
-        for name in ("ff7rebirth_.exe", "retroFITS.ini", "reFramework.library.txt",
-                     "reFramework/Data/Profiles/Default/Local/mod-Example/reFramework.state.json",
-                     "reFramework/Mods/Example/values.json",
-                     "reFramework/Mods/Example/reFramework.state.json"):
+        for name in ("ff7rebirth_.exe", "retroFITS.ini", "reLink.library.txt",
+                     "reLink/Data/Profiles/Default/Local/mod-Example/reLink.state.json",
+                     "reLink/Mods/Example/values.json",
+                     "reLink/Mods/Example/reLink.state.json"):
             path = self.bin / name
             path.parent.mkdir(exist_ok=True, parents=True)
             self.protected[path] = ("original " + name).encode()
@@ -63,6 +63,26 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         if "-Rollback" not in args:
             return re.search(r"Recovery ID ([a-f0-9]{32})", result.stdout)[1]
+
+    def test_rename_preserves_prior_installation_and_rollback(self):
+        previous = self.root.parent / "previous.zip"
+        with zipfile.ZipFile(previous, "w") as z:
+            for name in (PROXY, "reFramework.dll", "reFrameworkHost.exe"):
+                z.writestr("Win64/" + name, name)
+        self.manage("-Package", previous)
+        prior = self.deployed.with_name("~reFramework")
+        prior.mkdir()
+        (prior / "deployment.txt").write_text("RF1 0\n")
+        current = self.root.parent / "current.zip"
+        with zipfile.ZipFile(current, "w") as z:
+            z.writestr("End/Binaries/Win64/" + PROXY, "direct")
+        change = self.manage("-Package", current, "-InstalledPackage", previous)
+        self.assertFalse(prior.exists())
+        self.assertFalse((self.bin / "reFrameworkHost.exe").exists())
+        self.manage("-Rollback", change)
+        self.assertEqual((prior / "deployment.txt").read_text(), "RF1 0\n")
+        self.assertEqual((self.bin / "reFrameworkHost.exe").read_text(), "reFrameworkHost.exe")
+        self.assertEqual((self.bin / "reFramework.dll").read_text(), "reFramework.dll")
 
     def test_game_root_layout_rejects_ambiguous_pairs(self):
         package = self.bundle("root", "End/Binaries/Win64/")
@@ -126,7 +146,7 @@ class InstallTests(unittest.TestCase):
         change = self.manage("-Package", self.new)
         (self.bin / HOST).write_bytes(b"edited")
         self.manage("-Rollback", change, error="changed file")
-        self.manage("-Remove", "-InstalledPackage", self.new, error="Unexpected reFrameworkHost")
+        self.manage("-Remove", "-InstalledPackage", self.new, error="Unexpected reLinkHost")
         self.assertEqual(proxy.read_text(), "paired" + PROXY)
 
     def test_mid_upgrade_failure_restores_old_set(self):
@@ -155,7 +175,7 @@ class InstallTests(unittest.TestCase):
         self.assertTrue((self.bin / PROXY).exists())
         report.write_bytes(contents)
         undo = self.manage("-Remove", "-InstalledPackage", self.new)
-        parked = self.root / "End/reFramework-recovery" / undo / "deployment/merged.txt"
+        parked = self.root / "End/reLink-recovery" / undo / "deployment/merged.txt"
         self.assertEqual(parked.read_bytes(), contents)
         parked.write_bytes(b"edited")
         self.manage("-Rollback", undo, error="changed archive")
@@ -191,7 +211,7 @@ class InstallTests(unittest.TestCase):
 
     def test_legacy_install_record_does_not_assume_archive_ownership(self):
         first = self.manage("-Package", self.old)
-        journal = self.root / "End/reFramework-recovery" / first / "transaction.json"
+        journal = self.root / "End/reLink-recovery" / first / "transaction.json"
         plan = json.loads(journal.read_text(encoding="utf-8"))
         del plan["initialDeployment"]
         journal.write_text(json.dumps(plan), encoding="utf-8")
@@ -205,7 +225,7 @@ class InstallTests(unittest.TestCase):
     def test_resume_interrupted_upgrade_rollback(self):
         self.manage("-Package", self.old)
         change = self.manage("-Package", self.new, "-InstalledPackage", self.old)
-        recovery = self.root / "End/reFramework-recovery" / change
+        recovery = self.root / "End/reLink-recovery" / change
         for name in (PROXY, CORE, HOST):
             (self.bin / name).rename(recovery / "staged" / name)
         (recovery / "before" / HOST).rename(self.bin / HOST)

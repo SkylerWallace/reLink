@@ -25,12 +25,12 @@ class PartyPreview(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.end = Path(temporary.name) / "End"
         self.mods = self.end / "Mods"
-        self.group = self.end / "Binaries/Win64/reFramework/Mods/PartyCompatibility"
+        self.group = self.end / "Binaries/Win64/reLink/Mods/PartyCompatibility"
         for name in setup.PLUGINS:
             folder = self.mods / name
             archives = folder / "Content/Paks/WindowsNoEditor"
             archives.mkdir(parents=True)
-            descriptor = {"FriendlyName": "reFramework experimental legacy provider"
+            descriptor = {"FriendlyName": "reLink experimental legacy provider"
                           if name == "FF7RML" else name}
             (folder / (name + ".uplugin")).write_text(json.dumps(descriptor))
             for extension in ("utoc", "pak", "ucas"):
@@ -45,8 +45,8 @@ class PartyPreview(unittest.TestCase):
     def test_exact_set_creates_disabled_group_once_without_reference(self):
         setup.prepare(self.end, None, None)
         self.assertEqual((self.group / "contracts.sha256").read_bytes(), self.receipt)
-        self.assertFalse((self.group / "reFramework.state.json").exists())
-        manifest = self.group / "reFramework.json"
+        self.assertFalse((self.group / "reLink.state.json").exists())
+        manifest = self.group / "reLink.json"
         self.assertEqual(json.loads(manifest.read_text())["management"], {"type": "legacyParty"})
         manifest.write_text("preserve")
         with self.assertRaises(FileExistsError):
@@ -66,7 +66,7 @@ class PartyPreview(unittest.TestCase):
         self.assertFalse(self.group.exists())
 
     def test_duplicate_owner_is_rejected(self):
-        (self.mods / "PartyModMenu/reFramework.json").write_text("{}")
+        (self.mods / "PartyModMenu/reLink.json").write_text("{}")
         with self.assertRaisesRegex(ValueError, "duplicate"):
             setup.prepare(self.end, None, None)
         self.assertFalse(self.group.exists())

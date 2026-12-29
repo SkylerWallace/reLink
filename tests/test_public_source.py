@@ -26,4 +26,4 @@ class PublicSourceTests(unittest.TestCase):
             self.assertTrue(list(findings(Path(name), b"private")))
         for content in (b"MZ", b"PK\x03\x04", b"\0"):
             self.assertTrue(list(findings(Path("docs/file.md"), content)))
-        self.assertFalse(list(findings(Path("docs/guide.md"), b"Use reFrameworkHost.exe.")))
+        self.assertFalse(list(findings(Path("docs/guide.md"), b"Use reLinkHost.exe.")))

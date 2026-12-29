@@ -146,8 +146,8 @@ struct Inventory {
         const bool ini=Named(file.extension(),L".ini");
         Require(ini || Named(file.extension(),L".json"),"Select an existing .ini or .json file.");
         const auto name=file.filename();
-        Require(!Named(name,L"settings.json") && !Named(name,L"reFramework.json") &&
-                !Named(name,L"reFramework.state.json"),
+        Require(!Named(name,L"settings.json") && !Named(name,L"reLink.json") &&
+                !Named(name,names::oldManifest) && !Named(name,names::oldState) && !Named(name,L"reLink.state.json"),
                 "This filename is reserved by reLink. Choose a different configuration name and update your reader.");
         Require(Displayable(name.u8string(),80) && name.wstring().front()!=L'.' && name.wstring().find(L':')==wstring::npos,
                 "Use a plain configuration filename of at most 80 characters.");

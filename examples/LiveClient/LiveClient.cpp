@@ -1,4 +1,4 @@
-#include "reFramework.hpp"
+#include "reLink.hpp"
 
 #ifndef RF_SAMPLE_LOG
 #define RF_SAMPLE_LOG OutputDebugStringW

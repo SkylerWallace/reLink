@@ -63,7 +63,7 @@ configuration.
 ## Optional pre-launch configuration
 
 With the game closed, put one absolute UTF-8 library path on a single line
-in `reFramework.library.txt` beside the executable. The existing PowerShell
+in `reLink.library.txt` beside the executable. The existing PowerShell
 helper can do this for an existing library. It preserves an existing file.
 Default reads this seed until its first directory edit, then uses a
 versioned list in the [loadout profile](Profiles.md). Further changes
@@ -78,11 +78,11 @@ and host together when updating.
 D:\Rebirth Library\
   Mods\
     Pulse\
-      reFramework.json
-      reFrameworkPlugin.dll
+      reLink.json
+      reLinkPlugin.dll
   Settings\
     mod-example.pulse\
-      reFramework.state.json  (legacy seed only)
+      reLink.state.json  (legacy seed only)
       values.json             (legacy seed only)
 ```
 
@@ -129,5 +129,5 @@ Native reLink plugins load directly from their package directories.
 Manifests, artwork, and player state for external packages stay outside.
 Archive changes take effect at the next launch. Supported sets mount
 directly from the active library or the verified merge cache. Move any
-legacy ~reFramework deployment outside Paks with the game closed.
+legacy ~reLink deployment outside Paks with the game closed.
 Keep the source directory available until you close the game.

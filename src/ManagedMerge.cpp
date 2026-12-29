@@ -1,4 +1,5 @@
 #define WIN32_LEAN_AND_MEAN
+#include "Names.h"
 #include <windows.h>
 #include "ManagedMerge.h"
 #include "Management.h"
@@ -148,11 +149,11 @@ std::wstring LastMergeError() {
 std::string PrepareMerges(const fs::path& bin,const ArchiveSources& sources,ArchiveFiles& files,MergeGroups* startup) {
     Record({});
     try {
-        auto profiles=bin/"reFramework/Merges";
+        auto profiles=names::Directory(bin,"Merges");
         if (!fs::exists(profiles)) return {};
-        Plain(bin/"reFramework");
+        Plain(profiles.parent_path());
         Plain(profiles);
-        auto cache=bin.parent_path().parent_path()/"reFramework-merge-cache";
+        auto cache=bin.parent_path().parent_path()/"reLink-merge-cache";
         std::string build,report;
         std::set<std::string> members;
         size_t count{};

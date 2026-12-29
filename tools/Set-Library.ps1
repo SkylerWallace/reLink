@@ -36,7 +36,10 @@ if ($game.StartsWith($outside, [StringComparison]::OrdinalIgnoreCase) -or
 if (Get-Process -Name 'ff7rebirth*' -ErrorAction SilentlyContinue) {
     throw 'Close Rebirth before configuring its library.'
 }
-$pointer = Join-Path $bin.FullName 'reFramework.library.txt'
+if (Test-Path -LiteralPath (Join-Path $bin.FullName 'reFramework.library.txt')) {
+    throw 'An existing library pointer is already installed.'
+}
+$pointer = Join-Path $bin.FullName 'reLink.library.txt'
 $bytes = [Text.Encoding]::UTF8.GetBytes($root.FullName)
 $stream = [IO.File]::Open($pointer, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
 try {

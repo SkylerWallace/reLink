@@ -1,4 +1,5 @@
 #define WIN32_LEAN_AND_MEAN
+#include "Names.h"
 #include <windows.h>
 #include "Management.h"
 #include "LegacyDiscovery.h"
@@ -127,10 +128,10 @@ void AddCompatibilityPage(Registry& mods, const fs::path& bin) noexcept {
         scan.Directory(end / "Mods");
         if (Plain(end / "Content") && Plain(end / "Content/Paks")) {
             scan.Directory(end / "Content/Paks/~mods");
-            scan.Directory(end / "Content/Paks/~reFramework");
+            scan.Directory(names::Deployment(end / "Content/Paks"));
         }
 #ifdef RF_DLL_ONLY
-        if (Plain(bin / "reFramework")) scan.Directory(bin / "reFramework/Mods");
+        for (auto name : {L"reLink",names::oldRoot}) if (Plain(bin / name)) scan.Directory(bin / name / "Mods");
         for (const auto& root:ActiveLibraries(bin)) scan.Directory(root / "Mods");
 #endif
         Mod page;
@@ -156,8 +157,9 @@ void AddCompatibilityPage(Registry& mods, const fs::path& bin) noexcept {
         if (auto chain = compiler::Current(); chain.value)
             row(L"Compiler loader",chain.value,chain.help);
         std::error_code deploymentError;
-        if (fs::exists(end/"Content/Paks/~reFramework",deploymentError))
-            row(L"Old deployment", L"Blocked", L"Close Rebirth and move End/Content/Paks/~reFramework outside Paks before using direct mounts.");
+        auto deployment=names::Deployment(end/"Content/Paks");
+        if (fs::exists(deployment,deploymentError))
+            row(L"Old deployment", L"Blocked", L"Close Rebirth and move End/Content/Paks/"+deployment.filename().wstring()+L" outside Paks before using direct mounts.");
 #endif
         if (startup::Incomplete())
             row(L"Startup", L"Incomplete", L"Some mods or startup phases could not be verified. The recovery checkpoint was not updated.");
@@ -195,7 +197,7 @@ void AddCompatibilityPage(Registry& mods, const fs::path& bin) noexcept {
         if (failure.empty() && !rejected.empty())
             row(L"Last rejected edit",L"Blocked",rejected);
         if (!failure.empty()) row(L"Data Object merge", L"Blocked",failure);
-        auto report=end/"Content/Paks/~reFramework/merged.txt";
+        auto report=names::Deployment(end/"Content/Paks")/"merged.txt";
         std::error_code reportError;
         if (Plain(report.parent_path()) && Plain(report) && fs::file_size(report,reportError)<32768) {
             std::wifstream info(report);
@@ -264,7 +266,7 @@ void AddCompatibilityPage(Registry& mods, const fs::path& bin) noexcept {
             page.description = L"Legacy files, archive overlaps, and patch status. File matches do not confirm activation.";
             const bool clipped = page.fields.size() + 1 + legacyFiles.size() > maxSettings;
             row(L"Legacy findings", std::to_wstring(legacyFiles.size()), clipped ?
-                L"Only some findings fit. See the reFramework-Settings log for the complete inventory." :
+                L"Only some findings fit. See the reLink-Settings log for the complete inventory." :
                 L"Read-only. Check the original loader. A descriptor or index match covers only that file.");
             for (const auto& item : legacyFiles) {
                 Trace("MCM legacy label=%ls status=%ls detail=%.240ls", item.label.c_str(),

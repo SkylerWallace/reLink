@@ -37,20 +37,25 @@ deployments, game saves, and a mod's private files stay outside this system.
 
 ## Storage
 
-By default, open `%LOCALAPPDATA%\reFramework\FF7Rebirth` in Explorer.
+On a new install, open `%LOCALAPPDATA%\reLink\FF7Rebirth` in Explorer.
 Under Proton, use Local AppData inside the game's prefix.
+
+Keep the existing data folder and portable marker in place during upgrades.
+When both generations of data folders exist, the new one takes precedence.
+Use the profile picker to locate the active folder before backing up data.
+The loader never merges profiles or copies approvals between installations.
 
 ```text
 Settings/
   mod-example.pulse/values.json
-  bp-Demo/reFramework.values
+  bp-Demo/reLink.values
 Installations/<game path hash>/
   profile.txt
   favorites.json
   Profiles/
     Default/
-      reFramework.library.txt
-      Local/mod-example.pulse/reFramework.state.json
+      reLink.library.txt
+      Local/mod-example.pulse/reLink.state.json
     Testing/
       Settings/mod-example.pulse/values.json
 ```
@@ -70,9 +75,9 @@ to change it so the previous archive deployment can be retired safely.
 
 ## Portable mode
 
-With the game closed, create an empty file named `reFramework.portable`
+With the game closed, create an empty file named `reLink.portable`
 beside `ff7rebirth_.exe` in End\Binaries\Win64. The framework then uses
-`Win64\reFramework\Data` for Settings, Profiles, and profile.txt. The
+`Win64\reLink\Data` for Settings, Profiles, and profile.txt. The
 portable root already belongs to one installation, so it omits Installations
 and the game path hash. Remove the marker while closed to return to Local
 AppData. The two stores remain independent. External paths are absolute.
@@ -82,7 +87,7 @@ Check that Win64 is writable and back up Data before updating a portable copy.
 ## Upgrading older installations
 
 Migration happens on save. Missing automatic preferences read the previous
-values.json or Blueprint reFramework.values as a starting point. Default
+values.json or Blueprint reLink.values as a starting point. Default
 also reads the previous library pointer and per-package management records
 until the respective new files exist. External management records come only
 from the library's Settings tree. A state file shipped inside an external

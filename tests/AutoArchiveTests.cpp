@@ -37,9 +37,9 @@ void Run() {
     auto end = bin.parent_path().parent_path();
     auto paks = end / "Content/Paks";
     auto loose = paks / "~mods";
-    auto owned = paks / "~reFramework";
+    auto owned = paks / "~reLink";
     auto external = end.parent_path().parent_path() / "Library";
-    auto local = bin / "reFramework/Mods";
+    auto local = bin / "reLink/Mods";
     const auto plugins=end/"Mods";
     const auto standard=plugins/"Example";
     const auto alternate=plugins/"Example1.004";
@@ -112,7 +112,7 @@ void Run() {
     Put(local / "Plain.pak", "local");
     Put(local / "Unpacked/End/Content/Paks/~mods/Camera Fix_P.pak", "nested");
     Put(local / "Unpacked/Optional/Other.pak", "unselected");
-    Put(local / "Hidden/reFramework.json", "{");
+    Put(local / "Hidden/reLink.json", "{");
     Put(local / "Hidden/Owned.pak", "hidden");
     Put(local / "Partial.pak", "bad");
     Put(local / "Partial.ucas", "missing toc");
@@ -123,8 +123,8 @@ void Run() {
     Trio(set, "Delta", 8);
     Put(set / "Other.pak", "other");
     Put(set / "Notes.txt", "notes");
-    Put(set / "reFramework.state.json", R"({"id":"auto.delta","@enabled":true})");
-    Put(bin / "reFramework.library.txt", external.u8string());
+    Put(set / "reLink.state.json", R"({"id":"auto.delta","@enabled":true})");
+    Put(bin / "reLink.library.txt", external.u8string());
     mods = DiscoverMods();
     assert(mods.size() == 7 && Find(mods,L"@pak/Partial").readOnly);
     assert(std::count_if(mods.begin(), mods.end(), [](const auto& m) {
@@ -151,7 +151,7 @@ void Run() {
     auto change = delta;
     change.fields[0].saved = 1;
     assert(SaveManagement(delta, change));
-    assert(!fs::exists(set / "reFramework.json") && !fs::exists(set / "Packages"));
+    assert(!fs::exists(set / "reLink.json") && !fs::exists(set / "Packages"));
     mods = DiscoverMods();
     assert(!Find(mods,L"auto.plain").fields[0].saved);
     assert(CheckArchives(bin, mods, error) && ApplyArchives(bin, mods));

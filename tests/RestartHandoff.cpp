@@ -14,7 +14,7 @@ int wmain(int argc, wchar_t** argv) {
     wchar_t prefix[128]{};
     bool supervisor = !GetEnvironmentVariableW(L"RF_TEST_HANDOFF",prefix,128);
     if (supervisor) {
-        swprintf_s(prefix,L"Local\\reFramework-RestartTest-%lu-",GetCurrentProcessId());
+        swprintf_s(prefix,L"Local\\reLink-RestartTest-%lu-",GetCurrentProcessId());
         assert(SetEnvironmentVariableW(L"RF_TEST_HANDOFF",prefix));
     }
     auto event = [&](const wchar_t* suffix) {

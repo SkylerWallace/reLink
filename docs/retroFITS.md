@@ -7,8 +7,8 @@ Use one of these modes with the same DLL.
   1.1.0 download with embedded notices or a newer version. Extract the
   retroFITS ZIP at the game root. Its only file is
   `End/Mods/retroFITS/D3DCompiler_43.dll`. The DLL embeds its manifest.
-  A separate `reFramework.json` takes precedence if present.
-  Move the old `End/Binaries/Win64/reFramework/Mods/retroFITS` folder
+  A separate `reLink.json` takes precedence if present.
+  Move the old `End/Binaries/Win64/reLink/Mods/retroFITS` folder
   outside the game first, or uninstall the old package through Vortex.
   Keep the framework proxy beside the executable. Launch the game.
   In Default, **retroFITS** starts before outfit packs on first

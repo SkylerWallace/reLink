@@ -1,4 +1,4 @@
-# reFramework · Native Options prototype
+# reLink · Native Options prototype
 
 **Title screen → Options → Mods**
 
@@ -7,7 +7,7 @@ This historical first prototype predates mod registration. For the current build
 The last category opens a native page with one focusable message, **No mod
 settings available**. Back or Confirm returns to Options and highlights MCM.
 The page uses the game's list, heading, gear, highlight, and help area. It has
-no configurable mods yet. The labels supplied by reFramework are in English.
+no configurable mods yet. The labels supplied by reLink are in English.
 
 ## Try it in an isolated game copy
 
@@ -74,7 +74,7 @@ python -B -m unittest discover -s tests -v
 python -B tools/check_mcm.py "path-to-completed-prototype.log"
 ```
 
-The game writes `%TEMP%\reFramework-Settings-<pid>.log`. The checker expects
+The game writes `%TEMP%\reLink-Settings-<pid>.log`. The checker expects
 the title steps above, including Camera at index one with 15 controls on
 these builds. It checks decoded frames, matched returns, page transitions,
 requested focus, a stock slider press, and clean shutdown. Check the actual

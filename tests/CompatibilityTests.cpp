@@ -33,7 +33,7 @@ void Legacy(const fs::path& root) {
     for (auto name : {"first", "second", "changed", "bad"}) {
         auto folder = root / name;
         fs::create_directories(folder);
-        std::ofstream(folder / "reFramework.json")
+        std::ofstream(folder / "reLink.json")
             << "{\"id\":\"" << name << "\",\"name\":\"" << name
             << "\",\"description\":\"Fixture\",\"management\":{\"type\":\"native\",\"adapter\":\"initializeASI\",\"autoStart\":false"
             << (std::string(name) == "bad" ? ",\"hot\":true" : "") << "}}";
@@ -77,7 +77,7 @@ void Legacy(const fs::path& root) {
 void CheckLoadLibrary(const fs::path& bin, const std::string& stage) {
     const auto folder = bin.parent_path().parent_path() / "Mods/Attach";
     const auto dll = folder / "Example.dll";
-    const auto manifest = folder / "reFramework.json";
+    const auto manifest = folder / "reLink.json";
     const auto write = [&](const char* adapter) {
         std::ofstream(manifest) << R"({"schema":2,"id":"attach","name":"Example","description":"Test.",
             "management":{"type":"native","phase":"preMount","adapter":")" << adapter <<
@@ -145,11 +145,11 @@ int main(int argc, char** argv) {
     }
     if (argc == 2) {
         // Simulate another loader starting a manually approved ASI before gameReady.
-        const auto folder = bin / "reFramework/Mods/AlreadyLoaded";
+        const auto folder = bin / "reLink/Mods/AlreadyLoaded";
         fs::create_directories(folder);
         const auto dll = folder / "plugin.asi";
         fs::copy_file("LegacyExample.asi",dll);
-        std::ofstream(folder/"reFramework.json") << R"({
+        std::ofstream(folder/"reLink.json") << R"({
             "id":"existing","name":"Existing","description":"Loader coexistence",
             "management":{"type":"native","adapter":"initializeASI","autoStart":false}})";
         auto mods = DiscoverMods();
@@ -170,7 +170,7 @@ int main(int argc, char** argv) {
         std::puts("Preloaded ASI retained by original loader without duplicate initialization");
         return 0;
     }
-    const auto root = bin / "reFramework/Mods";
+    const auto root = bin / "reLink/Mods";
     const auto paks = bin.parent_path().parent_path() / "Content/Paks";
     fs::create_directories(paks);
     Legacy(root);
@@ -178,7 +178,7 @@ int main(int argc, char** argv) {
     Archive(root / "B/Packages","Two",11,100);
     Archive(root / "A/Patches/Basic","Basic",12,100);
     Archive(root / "A/Patches/Combined","Both",13,100);
-    std::ofstream(root / "A/reFramework.json") << R"({
+    std::ofstream(root / "A/reLink.json") << R"({
         "schema":2,"id":"a","name":"A","description":"Test",
         "management":{"type":"archive","contributions":[
            {"kind":"party","id":"hero","label":"Guest","reference":"GuestAsset"}],
@@ -187,11 +187,11 @@ int main(int argc, char** argv) {
           {"id":"combined","path":"Patches/Combined","requires":["b"],
            "versions":{"b":"2"},"supersedes":["basic"]}
         ]}})";
-    std::ofstream(root / "B/reFramework.json") << R"({
+    std::ofstream(root / "B/reLink.json") << R"({
         "schema":2,"id":"b","name":"B","description":"Test","version":"2",
         "management":{"type":"archive"}})";
     fs::create_directories(root / "Invalid");
-    std::ofstream(root / "Invalid/reFramework.json") << R"({
+    std::ofstream(root / "Invalid/reLink.json") << R"({
         "id":"invalid","name":"Invalid","description":"Test",
         "management":{"type":"archive","patches":[
           {"id":"bad","path":"Patches/../x","requires":["b"]}]}})";
@@ -241,7 +241,7 @@ int main(int argc, char** argv) {
     mods[1].fields[0].saved=0;
     assert(ApplyArchives(bin,mods));
     size_t count{};
-    for (auto& file : fs::directory_iterator(paks / "~reFramework"))
+    for (auto& file : fs::directory_iterator(paks / "~reLink"))
         if (file.path().extension()==".pak") ++count;
     assert(count==1);
     for (int i : {0,1}) {

@@ -5,6 +5,7 @@
 #include <windows.h>
 #include "Utf.h"
 #include "AuthorReview.h"
+#include "Names.h"
 #include "AutoArchives.h"
 #include <map>
 #include <algorithm>
@@ -63,7 +64,7 @@ void Archive(const fs::path& dir,bool blueprint=false) {
 }
 
 void CheckPackage(const Mod& mod,const fs::path& dir) {
-    Require(!fs::exists(dir/"reFramework.state.json"),"remove player state reFramework.state.json");
+    Require(!fs::exists(dir/"reLink.state.json") && !fs::exists(dir/names::oldState),"remove player state reLink.state.json");
     if (mod.manager.type==Package::Native) {
         Plain(dir / NativeBinary(mod).filename());
     } else if (mod.manager.type==Package::Blueprint) {
@@ -87,12 +88,13 @@ bool Named(const fs::path& name, const wchar_t* expected) {
 
 bool Sidecar(const fs::path& path) {
     const auto name=path.filename().wstring();
-    constexpr std::wstring_view suffix=L".reFramework.json";
-    return name.size()>suffix.size() && !_wcsicmp(name.c_str()+name.size()-suffix.size(),suffix.data());
+    for (std::wstring_view suffix : {L".reLink.json",names::oldSidecar})
+        if (name.size()>suffix.size() && !_wcsicmp(name.c_str()+name.size()-suffix.size(),suffix.data())) return true;
+    return false;
 }
 
 fs::path MatchingPak(const fs::path& path) {
-    auto stem=path.parent_path()/path.stem(); // Drop .json, then replace .reFramework.
+    auto stem=path.parent_path()/path.stem(); // Drop .json, then replace .reLink.
     return stem.replace_extension(".pak");
 }
 
@@ -134,20 +136,27 @@ struct Check {
         for (auto dir=path.parent_path();dir!=dir.root_path();dir=dir.parent_path()) Plain(dir,true);
         if (fs::is_directory(path)) {
             Plain(path,true);
-            if (fs::exists(path/"reFramework.json")) path/="reFramework.json";
+            if (fs::exists(names::Manifest(path))) path=names::Manifest(path);
             else if (fs::exists(path/"settings.json")) path/="settings.json";
             else {
                 for (const auto& entry:fs::directory_iterator(path)) if (Sidecar(entry.path()))
                     throw std::runtime_error("Pass the archive metadata file directly using "+entry.path().u8string());
-                throw std::runtime_error("Expected reFramework.json or legacy settings.json in this folder.");
+                throw std::runtime_error("Expected reLink.json or legacy settings.json in this folder.");
             }
         }
         Plain(path);
         const auto name=path.filename();
         const bool sidecar=Sidecar(path);
-        Require(sidecar || Named(name,L"reFramework.json") || Named(name,L"settings.json"),
-                "expected reFramework.json, settings.json, or <archive>.reFramework.json");
-        if (!sidecar) path=path.parent_path()/(Named(name,L"settings.json")?"settings.json":"reFramework.json");
+        Require(sidecar || Named(name,L"reLink.json") || Named(name,names::oldManifest) || Named(name,L"settings.json"),
+                "expected reLink.json, settings.json, or <archive>.reLink.json");
+        if (!sidecar) {
+            const auto selected=names::Manifest(path.parent_path());
+            if (Named(name,L"settings.json")) path=path.parent_path()/"settings.json";
+            else {
+                Require(Named(name,selected.filename().c_str()),"This manifest is shadowed by reLink.json.");
+                path=selected;
+            }
+        }
         auto mod=review.Inspect(path,sidecar);
         review.section="package";
         if (sidecar) {
@@ -191,9 +200,9 @@ int wmain(int argc,wchar_t** argv) {
     }
     const bool help=first<argc && std::wstring_view(argv[first])==L"--help";
     if (first>=argc || help || (staged && argc-first!=1)) {
-        std::cout<<"Usage: reFrameworkCheck [--explain] [--package] <file or mod directory> [...]\n"
-                 <<"       reFrameworkCheck [--explain] --staged <distribution folder containing End>\n"
-                 <<"       reFrameworkCheck --guide <file.ini or file.json> [new folder [mod.id \"Display Name\"]]\n"
+        std::cout<<"Usage: reLinkCheck [--explain] [--package] <file or mod directory> [...]\n"
+                 <<"       reLinkCheck [--explain] --staged <distribution folder containing End>\n"
+                 <<"       reLinkCheck --guide <file.ini or file.json> [new folder [mod.id \"Display Name\"]]\n"
                  <<"--guide previews settings and writes a new manifest only after confirmation.\n"
                  <<"--explain shows mapped sample values, defaults, and save policies.\n"
                  <<"--package checks required files. --staged also checks layout and ownership.\n";

@@ -47,7 +47,7 @@ struct Input {
         if (!plugin) {
             auto folder = folded.substr(at + wcslen(marker));
             if (!folder.compare(0, 6, L"~mods/")) type = RF_LOOSE_ARCHIVE;
-            else if (!folder.compare(0, 13, L"~reframework/")) type = RF_MANAGED_ARCHIVE;
+            else if (folder.rfind(L"~relink/",0)==0 || folder.rfind(L"~reframework/",0)==0) type = RF_MANAGED_ARCHIVE;
             else return false;
         }
         source = mcm::GameBin().parent_path().parent_path() / relative;

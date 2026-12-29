@@ -169,7 +169,7 @@ int wmain(int argc, wchar_t** argv) {
     try {
         if (argc > 1 && !wcscmp(argv[1],L"--cooked")) return cooked::Run(argc,argv);
         Require(argc>=7 && argc%2==1 && argc<=131,
-                "Usage: reFrameworkMerge vanilla.csv new.csv baseA.csv modA.csv baseB.csv modB.csv [...]");
+                "Usage: reLinkMerge vanilla.csv new.csv baseA.csv modA.csv baseB.csv modB.csv [...]");
         Require(!_wcsicmp(fs::path(argv[2]).extension().c_str(), L".csv"),"expected .csv output");
         Merge merge(Read(argv[1]));
         for (int i=3; i<argc; i+=2) merge.Apply((i-1)/2,Read(argv[i]),Read(argv[i+1]));

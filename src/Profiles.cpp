@@ -1,4 +1,5 @@
 #define WIN32_LEAN_AND_MEAN
+#include "Names.h"
 #include <windows.h>
 #include "Profiles.h"
 #include "Libraries.h"
@@ -26,14 +27,15 @@ bool Regular(const fs::path& path) {
 }
 
 fs::path DataRoot(const fs::path& bin) {
-    if (Regular(bin / L"reFramework.portable")) return bin / L"reFramework/Data";
+    if (Regular(bin / L"reLink.portable") || Regular(bin / names::oldPortable))
+        return names::Directory(bin,L"Data");
     std::wstring local(GetEnvironmentVariableW(L"LOCALAPPDATA", nullptr, 0), L'\0');
     auto count = GetEnvironmentVariableW(L"LOCALAPPDATA", local.data(), DWORD(std::size(local)));
     Require(count && count < std::size(local));
     local.resize(count);
     fs::path path(local);
     Require(path.is_absolute() && path.lexically_normal() == path);
-    return path / L"reFramework/FF7Rebirth";
+    return names::Directory(path,L"FF7Rebirth");
 }
 
 // A different game copy or external library must never inherit a DLL approval.
@@ -53,7 +55,7 @@ std::wstring Scope(const fs::path& path) {
 
 fs::path Home(const fs::path& bin) {
     auto root = DataRoot(bin);
-    if (root == bin / L"reFramework/Data") return root;
+    if (names::Local(bin,root.parent_path()) && root.filename()==L"Data") return root;
     return root / L"Installations" / Scope(bin);
 }
 
@@ -70,7 +72,11 @@ bool ValidName(const std::wstring& name) {
 
 fs::path File(fs::path folder, const wchar_t* name, bool create) {
     CheckDataPath(folder, create);
-    return folder / name;
+    auto path=folder / name;
+    if (path.filename()==L"reLink.state.json") return names::Prefer(path,folder / names::oldState);
+    if (path.filename()==L"reLink.library.txt") return names::Prefer(path,folder / names::oldLibrary);
+    if (path.filename()==L"reLink.values") return names::Prefer(path,folder / names::oldValues);
+    return path;
 }
 
 fs::path Profile(const Profiles& book) {
@@ -153,14 +159,14 @@ std::vector<std::wstring> ProfileNames(const Profiles& book) {
 }
 
 fs::path LibraryFile(const Profiles& book, bool create) {
-    return File(Profile(book), L"reFramework.library.txt", create);
+    return File(Profile(book), L"reLink.library.txt", create);
 }
 
 fs::path ValuesFile(const fs::path& bin, const std::wstring& id, bool create, bool blueprint) {
     Require(!id.empty() && id.back() != L'.' && id.back() != L' ' &&
             id.find_first_of(L"/\\:") == id.npos);
     const auto folder = fs::path(L"Settings") / ((blueprint ? L"bp-" : L"mod-") + id);
-    const auto name = blueprint ? L"reFramework.values" : L"values.json";
+    const auto name = blueprint ? L"reLink.values" : L"values.json";
     auto local = File(Profile(ActiveProfiles(bin)) / folder, name, false);
     if (Regular(local)) return local;
     return File(DataRoot(bin) / folder, name, create);
@@ -171,15 +177,15 @@ std::wstring PathKey(const fs::path& path) { return Scope(path); }
 fs::path AdapterStateFile(const fs::path& bin, const fs::path& file, const std::wstring& id, bool create) {
     Require(!id.empty() && id.back() != L'.' && id.size() <= 64 &&
             id.find_first_not_of(L"abcdefghijklmnopqrstuvwxyz0123456789._-") == id.npos);
-    return File(Profile(ActiveProfiles(bin)) / L"Adapters" / Scope(file) / id, L"reFramework.state.json", create);
+    return File(Profile(ActiveProfiles(bin)) / L"Adapters" / Scope(file) / id, L"reLink.state.json", create);
 }
 
 fs::path ArchiveStateFile(const fs::path& bin, const fs::path& root, const std::wstring& id, bool create) {
     Require(!id.empty() && id.back() != L'.' && id.size() <= 64 &&
             id.find_first_not_of(L"abcdefghijklmnopqrstuvwxyz0123456789._-") == id.npos);
-    const auto origin = root == bin / L"reFramework/Mods" ? L"Local" :
+    const auto origin = names::Mods(bin,root) ? L"Local" :
         root == bin.parent_path().parent_path() / L"Content/Paks/~mods" ? L"Loose" : Scope(root);
-    return File(Profile(ActiveProfiles(bin)) / origin / (L"archive-" + id), L"reFramework.state.json", create);
+    return File(Profile(ActiveProfiles(bin)) / origin / (L"archive-" + id), L"reLink.state.json", create);
 }
 
 fs::path StateFile(const fs::path& bin, const fs::path& folder, const std::wstring& id, bool create, bool native) {
@@ -188,13 +194,13 @@ fs::path StateFile(const fs::path& bin, const fs::path& folder, const std::wstri
     // Moving an installed DLL between the two game folders keeps its
     // original Off switch and order. Blueprint and library scopes stay separate.
     const bool inEnd = root == bin.parent_path().parent_path();
-    auto origin = root == bin / L"reFramework" || (native && inEnd) ? L"Local" :
+    auto origin = names::Local(bin,root) || (native && inEnd) ? L"Local" :
         inEnd ? L"End" : Scope(root);
     Require(!id.empty() && id.back() != L'.' &&
             id.find_first_not_of(L"abcdefghijklmnopqrstuvwxyz0123456789._-") == id.npos);
-    auto path = File(Profile(book) / origin / (L"mod-" + id), L"reFramework.state.json", create);
+    auto path = File(Profile(book) / origin / (L"mod-" + id), L"reLink.state.json", create);
     if (!create && book.current == L"Default" && !Regular(path))
-        return DataFolder(bin, folder, id, false) / L"reFramework.state.json";
+        return File(DataFolder(bin,folder,id,false),L"reLink.state.json",false);
     return path;
 }
 }

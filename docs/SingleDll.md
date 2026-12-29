@@ -6,7 +6,7 @@ The following design notes describe the earlier deployment host.
 
 ## Historical design
 
-**Decision for 0.3.0** — Ship `D3DCompiler_43.dll` and `reFrameworkHost.exe`
+**Decision for 0.3.0** — Ship `D3DCompiler_43.dll` and `reLinkHost.exe`
 together in one ZIP. The companion can finish work after the game exits.
 Keeping it beside the game avoids a second executable cache, extraction
 failures, and a dependency on Windows COM surrogate registration.

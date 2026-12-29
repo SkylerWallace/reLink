@@ -78,7 +78,7 @@ public. Preserve a private backup of the development history.
 - 5.0.9 adds collapsible groups, conditional visibility, searchable choices,
   and registered native action buttons.
 - 5.0.10 adds SDK support, author checks, and a
-  [control example](../examples/SettingControls/reFramework.json).
+  [control example](../examples/SettingControls/reLink.json).
 
 Track live coverage and follow-up checks in the
 [UI regression checklist](Regression.md#batch-50-mods-ui).
@@ -93,7 +93,7 @@ Track live coverage and follow-up checks in the
   descriptor, verified Vortex hardlinks, and automatic settings. Additional
   legacy clients still require review and an exact content fingerprint.
 
-The [standalone package](https://github.com/SkylerWallace/reFramework/releases/latest)
+The [standalone package](https://github.com/SkylerWallace/reLink/releases/latest)
 ships the [DLL and matched companion together](SingleDll.md).
 Use the [porting walkthrough](Porting.md) for a mod and the
 [regression plan](Regression.md) for framework changes.

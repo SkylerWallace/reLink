@@ -7,7 +7,9 @@ bool SamePath(const fs::path& a,const fs::path& b) {
 struct Stage {
     fs::path root;
     fs::path bin=root/"End/Binaries/Win64";
-    fs::path packages=bin/"reFramework/Mods";
+    fs::path packages=bin/"reLink/Mods";
+    fs::path previous=bin/names::oldRoot/"Mods";
+    bool Dedicated(const fs::path& path) const { return SamePath(path,packages) || SamePath(path,previous); }
     fs::path plugins=root/"End/Mods";
     fs::path loose=root/"End/Content/Paks/~mods";
     std::vector<fs::path> files,managed,binaries;
@@ -24,36 +26,39 @@ struct Stage {
             Require(flags!=INVALID_FILE_ATTRIBUTES && !(flags&FILE_ATTRIBUTE_REPARSE_POINT),
                     "Remove links or inaccessible entries: "+file.u8string());
             const auto name=file.filename();
-            Require(!SamePath(file,bin/"reFramework/Data") && !Named(name,L"reFramework.state.json") &&
-                    !Named(name,L"reLink.next.sha256") && !Named(name,L"reFramework.library.txt") &&
-                    !Named(name,L"reFramework.portable"),"Remove player state or approval: "+file.u8string());
+            Require(!SamePath(file,bin/names::oldRoot/"Data") && !Named(name,names::oldState) &&
+                    !Named(name,names::oldLibrary) && !Named(name,names::oldPortable) &&
+                    !SamePath(file,bin/"reLink/Data") && !Named(name,L"reLink.state.json") &&
+                    !Named(name,L"reLink.next.sha256") && !Named(name,L"reLink.library.txt") &&
+                    !Named(name,L"reLink.portable"),"Remove player state or approval: "+file.u8string());
             if (flags&FILE_ATTRIBUTE_DIRECTORY) continue;
             files.push_back(file);
             const auto ext=file.extension();
             if (Named(ext,L".dll") || Named(ext,L".asi")) binaries.push_back(file);
             if (Named(ext,L".pdb") || Named(ext,L".obj") || Named(ext,L".lib") || Named(ext,L".exp") ||
-                Named(ext,L".cpp") || Named(ext,L".h") || Named(ext,L".hpp") || Named(name,L"reFrameworkCheck.exe"))
+                Named(ext,L".cpp") || Named(ext,L".h") || Named(ext,L".hpp") || Named(name,L"reLinkCheck.exe") || Named(name,names::oldChecker))
                 throw std::runtime_error("Exclude development file from the player package: "+file.u8string());
             if (Named(name,L"values.json"))
                 std::cout<<"WARNING Check whether this is a player save or an intentional seed: "<<file.u8string()<<"\n";
         }
         FindArchives(loose,true,archives);
         FindArchives(packages,false,archives);
+        FindArchives(previous,false,archives);
     }
 
     void Manifest(Check& check,const fs::path& file) {
         const auto dir=file.parent_path();
         const auto parent=dir.parent_path();
-        const bool dedicated=SamePath(parent,packages);
+        const bool dedicated=Dedicated(parent);
         const bool shared=SamePath(parent,plugins);
-        Require(dedicated || (shared && Named(file.filename(),L"reFramework.json")),
+        Require(dedicated || (shared && !Named(file.filename(),L"settings.json")),
                 "Page will not be discovered at "+file.u8string()+
-                ". Put one mod folder directly under End/Binaries/Win64/reFramework/Mods or use End/Mods for a plugin or page.");
+                ". Put one mod folder directly under End/Binaries/Win64/reLink/Mods or use End/Mods for a plugin or page.");
         auto mod=check.Inspect(file);
         check.review.section="distribution";
         const auto kind=mod.manager.type;
         Require(kind!=Package::Blueprint || shared,"Place the Blueprint plugin in End/Mods/"+dir.filename().u8string());
-        Require(kind!=Package::Archive || dedicated,"Place the managed archive under End/Binaries/Win64/reFramework/Mods.");
+        Require(kind!=Package::Archive || dedicated,"Place the managed archive under End/Binaries/Win64/reLink/Mods.");
         if (kind==Package::Archive || kind==Package::Blueprint) contentRoots.push_back(dir);
         if (kind==Package::Native) {
             if (shared) for (const auto& item:fs::directory_iterator(dir))
@@ -103,8 +108,8 @@ void CheckStage(Check& check,const fs::path& input) {
     for (const auto& file:stage.files) {
         const auto name=file.filename();
         const auto dir=file.parent_path();
-        if (Named(name,L"reFramework.json") || (Named(name,L"settings.json") &&
-            SamePath(dir.parent_path(),stage.packages) && !fs::exists(dir/"reFramework.json")))
+        if (Named(name,L"reLink.json") || Named(name,names::oldManifest) || (Named(name,L"settings.json") &&
+            stage.Dedicated(dir.parent_path()) && !fs::exists(names::Manifest(dir))))
             stage.Manifest(check,file);
         else if (Sidecar(file)) {
             const auto pak=MatchingPak(file);

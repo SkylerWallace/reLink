@@ -4,7 +4,7 @@ from tools.check_trace import check
 
 
 def trace(system=False):
-    lines = ["reFramework Phase 0 settings observer pid=21", "EndMainOptionsMenu registered"]
+    lines = ["reLink Phase 0 settings observer pid=21", "EndMainOptionsMenu registered"]
     names = ["OnCategoryListSetupItem", "OnOptionListSetupItem",
              "OnCategoryListSelectedIndexChanged", "OnCategoryListPressedItem",
              "OnOptionListSelectedIndexChanged", "OnOptionListPressedItem"]

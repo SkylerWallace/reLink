@@ -31,7 +31,7 @@ def check(lines, require_system=False):
             raise ValueError(f"{prefix} has unexpected content")
         thread, message = match.groups()
         if number == 1:
-            if not re.fullmatch(r"reFramework Phase 0 settings observer pid=\d+", message):
+            if not re.fullmatch(r"reLink Phase 0 settings observer pid=\d+", message):
                 raise ValueError("Missing session header")
             continue
         if message == "EndMainOptionsMenu registered":

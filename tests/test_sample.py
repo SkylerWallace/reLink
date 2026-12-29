@@ -13,7 +13,7 @@ def run(pid, editing):
             for action in ("cancel", "commit"):
                 messages += [f"edit row={row} index={old} ok=1", f"{action} row={row} index={new}"]
     messages += ["settings back restored=1", "back count=8 focus=7"]
-    return ([f"1 t=1 reFramework title MCM prototype pid={pid}"] +
+    return ([f"1 t=1 reLink title MCM prototype pid={pid}"] +
             ["2 t=1 MCM " + message for message in messages] +
             ["3 t=1 #1 OnOptionListPressedItem index=0 left=8 right=15 bytes=4",
              "4 t=1 detaching callbacks=1"])

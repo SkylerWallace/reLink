@@ -116,7 +116,7 @@ the Changing Room to retroFITS.
 To build a compatibility fixture, first run TestBatch.cmd. Then run
 `./bridges/retroFITS/Build.ps1 -RetroFits <path-to-retroFITS-repository>`
 in PowerShell. It builds an isolated export of that pinned revision under
-build, with retroFITS as the single D3DCompiler_43.dll and reFramework.dll
+build, with retroFITS as the single D3DCompiler_43.dll and reLink.dll
 as a sibling import. The two clients participate in the same RebirthUI
 provider election. Use the matching host. This is a development fixture,
 not an update for an installed copy of retroFITS. The standalone framework

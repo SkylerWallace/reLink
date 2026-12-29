@@ -21,7 +21,7 @@ void Put(const fs::path& file, const std::string& bytes) {
 
 void CheckSettings(const fs::path& examples) {
     auto bin = GameBin();
-    auto root = bin / "reFramework/Mods";
+    auto root = bin / "reLink/Mods";
     fs::create_directories(root);
     auto camera = root / "QuickCamera";
     auto library = bin.parent_path().parent_path().parent_path().parent_path() / "Library";
@@ -29,7 +29,7 @@ void CheckSettings(const fs::path& examples) {
     fs::create_directories(hud.parent_path());
     fs::copy(examples / "QuickCamera", camera, fs::copy_options::recursive);
     fs::copy(examples / "QuickHUD", hud, fs::copy_options::recursive);
-    Put(bin / "reFramework.library.txt", library.u8string());
+    Put(bin / "reLink.library.txt", library.u8string());
     const auto seed = ReadConfig(hud / "HUD.json");
     auto mods = DiscoverMods();
     auto& page = Find(mods, L"example.quickcamera");
@@ -50,7 +50,7 @@ void CheckSettings(const fs::path& examples) {
     auto saved = ReadConfig(library / "Settings/mod-example.quickhud/HUD.json");
     assert(saved.find("\"hints\":true") != std::string::npos && saved.find("\"accent\":\"Blue\"") != std::string::npos);
     assert(saved.find("\"scale\":2") != std::string::npos && ReadConfig(hud / "HUD.json") == seed);
-    const auto manifest = camera / "reFramework.json";
+    const auto manifest = camera / "reLink.json";
     auto text = ReadConfig(manifest);
     text.replace(text.find("\"Guide\""), 7, "\"OtherKey\"");
     Put(manifest, text);
@@ -70,7 +70,7 @@ void CheckSettings(const fs::path& examples) {
         R"("settings":{"id":"x","default":true})",
         R"("name":"\ud800","settings":[{"id":"x","default":true}])",
         R"("config":{"file":"../bad.json"},"settings":[{"id":"x","default":true}])",
-        R"("config":{"file":"reFramework.json"},"settings":[{"id":"x","default":true}])",
+        R"("config":{"file":"reLink.json"},"settings":[{"id":"x","default":true}])",
         R"("config":{"file":"x.ini"},"settings":[{"id":"x","default":true}])",
         R"("config":{"file":"x.ini","section":"A"},"settings":[{"id":"x","default":true},{"id":"X","default":true}])",
         R"("config":{"file":"x.json"},"settings":[{"id":"x","default":true,"binding":{}}])",
@@ -108,9 +108,46 @@ void CheckFirstSetting(const fs::path& examples) {
     assert(ReadConfig(ini)==original);
 }
 
+void CheckUpgrade() {
+    const auto bin=GameBin();
+    auto old=bin/"reFramework/Mods/OldCamera";
+    auto manifest=old/"reFramework.json";
+    Put(manifest,R"({"id":"upgrade.old","name":"Old","config":{"file":"Camera.ini","section":"Camera"},"settings":[{"id":"Guide","default":true}]})");
+    Put(old/"Camera.ini","[Camera]\nGuide=1\n");
+    auto pages=DiscoverMods();
+    assert(Find(pages,L"example.firstsetting").name==L"First Setting");
+    auto& page=Find(pages,L"upgrade.old");
+    assert(page.manifest==L"reFramework.json" && Commit(page,0,0));
+    assert(ReadConfig(old/"Camera.ini")=="[Camera]\nGuide=0\n");
+    Put(old/"reLink.json",R"({"id":"upgrade.new","name":"New","settings":[{"id":"Other","default":true}]})");
+    assert(!Commit(page,0,1));
+    pages=DiscoverMods();
+    assert(Find(pages,L"upgrade.new").name==L"New");
+    for (auto& item:pages) assert(item.id!=L"upgrade.old");
+    auto loose=bin.parent_path().parent_path()/"Content/Paks/~mods";
+    Put(loose/"Other.reFramework.json",R"({"name":"Earlier label"})");
+    pages=DiscoverMods();
+    assert(Find(pages,L"loose.other").name==L"Earlier label");
+
+    auto portable=bin/"Sandbox";
+    Put(portable/"reFramework.portable","1");
+    const auto data=portable/"reFramework/Data";
+    const auto profile=data/"Profiles/Testing";
+    Put(data/"profile.txt","Testing\nTesting");
+    Put(profile/"reFramework.library.txt","seed");
+    auto previous=ReadProfiles(portable);
+    assert(previous.current==L"Testing" && previous.home==data);
+    assert(ReadConfig(LibraryFile(previous,false))=="seed");
+    auto state=profile/"Local/mod-old/reFramework.state.json";
+    Put(state,"{}");
+    assert(StateFile(portable,portable/"reFramework/Mods/Example",L"old",false,true)==state);
+    assert(StateFile(portable,portable/"reLink/Mods/Example",L"old",true,true)==state);
+    assert(!fs::exists(portable/"reLink/Data"));
+}
+
 void CheckMetadata(const fs::path& examples) {
     auto root = GameBin().parent_path().parent_path() / "Content/Paks/~mods";
-    auto file = root / "TravelOutfit_P.reFramework.json";
+    auto file = root / "TravelOutfit_P.reLink.json";
     Put(root / "TravelOutfit_P.pak", "original");
     Put(root / "Other.pak", "other");
     Put(file, ReadConfig(examples / "ArchiveMetadata" / file.filename()));
@@ -145,5 +182,6 @@ int main(int argc, char** argv) {
     CheckSettings(argv[1]);
     CheckMetadata(argv[1]);
     CheckFirstSetting(argv[1]);
+    CheckUpgrade();
     std::puts("Compact manifests, bindings, persistence, isolation, and archive metadata passed");
 }

@@ -3,11 +3,11 @@
 
 #if defined(RF_HOST)
 #define RF_FILE_TYPE VFT_APP
-#define RF_FILE_NAME "reFrameworkHost.exe"
+#define RF_FILE_NAME "reLinkHost.exe"
 #define RF_DESCRIPTION "Mod deployment host for FINAL FANTASY VII REBIRTH"
 #elif defined(RF_CHECKER)
 #define RF_FILE_TYPE VFT_APP
-#define RF_FILE_NAME "reFrameworkCheck.exe"
+#define RF_FILE_NAME "reLinkCheck.exe"
 #define RF_DESCRIPTION "Mod validation tool for FINAL FANTASY VII REBIRTH"
 #else
 #define RF_FILE_TYPE VFT_DLL

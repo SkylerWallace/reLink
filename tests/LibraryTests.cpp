@@ -40,7 +40,7 @@ void ArchiveTest(const fs::path& examples, const fs::path& library, bool crossVo
     auto folder = library / "Mods/Palette";
     fs::create_directories(folder / "Packages/dawn");
     fs::create_directories(packs / "~mods");
-    fs::copy_file(examples / "Palette/reFramework.json", folder / "reFramework.json");
+    fs::copy_file(examples / "Palette/reLink.json", folder / "reLink.json");
     auto pak = folder / "Packages/dawn/Light.pak";
     Write(pak, "fixture");
     auto mods = DiscoverMods();
@@ -58,7 +58,7 @@ void ArchiveTest(const fs::path& examples, const fs::path& library, bool crossVo
     assert(!CheckArchives(bin, mods, why));
     Write(manifest, R"({"files":[{"relPath":"Other_P.pak"}]})");
     assert(CheckArchives(bin, mods, why) && ApplyArchives(bin, mods));
-    auto deployed = packs / "~reFramework/rf_10000_example.palette_P.pak";
+    auto deployed = packs / "~reLink/rf_10000_example.palette_P.pak";
     assert(Digest(deployed) == Digest(pak) && !Digest(pak).empty());
     // Test filesystem capability independently. Restricted environments
     // may disallow even a same-volume link. Require a copy in that case.
@@ -81,7 +81,7 @@ int wmain(int argc, wchar_t** argv) {
     assert(argc >= 2);
     const auto bin = GameBin();
     const auto install = bin.parent_path().parent_path().parent_path();
-    const auto pointer = bin / "reFramework.library.txt";
+    const auto pointer = bin / "reLink.library.txt";
     const auto library = argc == 3 ? fs::path(argv[2]) : install.parent_path() / "External library";
     const auto mods = library / "Mods";
     const auto pulse = mods / "Pulse";
@@ -93,7 +93,7 @@ int wmain(int argc, wchar_t** argv) {
         auto page = DiscoverMods();
         auto& plugin = Find(page, L"example.pulse");
         assert(plugin.fields[1].active && plugin.fields[0].saved && !PendingRestart(page));
-        assert(GetModuleHandleW((pulse / "reFrameworkPlugin.dll").c_str()));
+        assert(GetModuleHandleW((pulse / "reLinkPlugin.dll").c_str()));
         assert(!Find(page, L"example.beacon").fields[0].saved);
         std::puts("External plugin activation and isolated settings survived restart");
         return 0;
@@ -101,10 +101,10 @@ int wmain(int argc, wchar_t** argv) {
 
     assert(!fs::exists(library) && !fs::exists(pointer));
     fs::create_directories(pulse);
-    fs::copy_file(examples / "Pulse/reFramework.json", pulse / "reFramework.json");
-    fs::copy_file("reFrameworkPlugin.dll", pulse / "reFrameworkPlugin.dll");
-    Write(pulse / "reFramework.state.json", R"({"id":"example.pulse","@enabled":false})");
-    const auto supplied = Digest(pulse / "reFramework.state.json");
+    fs::copy_file(examples / "Pulse/reLink.json", pulse / "reLink.json");
+    fs::copy_file("reLinkPlugin.dll", pulse / "reLinkPlugin.dll");
+    Write(pulse / "reLink.state.json", R"({"id":"example.pulse","@enabled":false})");
+    const auto supplied = Digest(pulse / "reLink.state.json");
     fs::copy(examples / "Beacon", mods / "Beacon", fs::copy_options::recursive);
     const auto seed = mods / "Beacon/Beacon.ini";
     const auto before = Digest(seed);
@@ -122,7 +122,7 @@ int wmain(int argc, wchar_t** argv) {
     auto view = DiscoverMods();
     assert(view.size() == 2 && !fs::exists(settings));
     auto& plugin = Find(view, L"example.pulse");
-    assert(plugin.fields[1].active && plugin.fields[1].saved && GetModuleHandleW((pulse / "reFrameworkPlugin.dll").c_str()));
+    assert(plugin.fields[1].active && plugin.fields[1].saved && GetModuleHandleW((pulse / "reLinkPlugin.dll").c_str()));
     auto& beacon = Find(view, L"example.beacon");
     assert(Commit(beacon, 0, 0) && fs::exists(ini) && before == Digest(seed));
     assert(RestoreAllDefaults(beacon) && Commit(beacon, 0, 0));
@@ -131,11 +131,11 @@ int wmain(int argc, wchar_t** argv) {
     assert(Commit(plugin, 0, 1) && !fs::exists(pulse / "values.json"));
     assert(fs::exists(ValuesFile(bin, L"example.pulse", false)));
     assert(!fs::exists(settings / "mod-example.pulse/values.json"));
-    assert(supplied == Digest(pulse / "reFramework.state.json"));
+    assert(supplied == Digest(pulse / "reLink.state.json"));
     assert(Manage(view, 1, 1, 0, why));
 
     const auto receipt = mods / "vortex.deployment.json";
-    Write(receipt, R"({"files":[{"relPath":"Pulse\\reFrameworkPlugin.dll"}]})");
+    Write(receipt, R"({"files":[{"relPath":"Pulse\\reLinkPlugin.dll"}]})");
     assert(!Manage(view, 1, 1, 1, why));
     auto protectedView = DiscoverMods();
     assert(Find(protectedView, L"example.pulse").readOnly);
@@ -153,11 +153,11 @@ int wmain(int argc, wchar_t** argv) {
     Write(renamed / "Beacon.ini", "[Camera]\nGuide=true\nFOV=110\n");
     auto updated = DiscoverMods();
     assert(!Find(updated, L"example.beacon").fields[0].saved);
-    const auto duplicate = bin / "reFramework/Mods/Copy";
+    const auto duplicate = bin / "reLink/Mods/Copy";
     fs::create_directories(duplicate);
-    fs::copy_file(renamed / "reFramework.json", duplicate / "reFramework.json");
+    fs::copy_file(renamed / "reLink.json", duplicate / "reLink.json");
     assert(DiscoverMods().size() == 1);
-    fs::rename(duplicate / "reFramework.json", duplicate / "unused.txt");
+    fs::rename(duplicate / "reLink.json", duplicate / "unused.txt");
     Write(pointer, "relative");
     assert(!Commit(Find(updated, L"example.beacon"), 0, 1));
     Write(pointer, library.u8string());

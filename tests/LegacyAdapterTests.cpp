@@ -67,8 +67,8 @@ void CheckStartupCopies(const fs::path& bin, const fs::path& client, const Mod& 
 // Give each sample distinct trailing data. The same external copy must
 // block only its owner on either side of the eight-client comparison limit.
 void CheckSizeGroup(const fs::path& bin, const fs::path& sample) {
-    const auto rules=bin/"reFramework/Compatibility";
-    const auto mods=bin/"reFramework/Mods";
+    const auto rules=bin/"reLink/Compatibility";
+    const auto mods=bin/"reLink/Mods";
     const auto alias=bin/"scripts/GroupCopy.asi";
     fs::create_directories(alias.parent_path());
     for (int i=0;i<9;++i) {
@@ -95,16 +95,16 @@ void CheckSizeGroup(const fs::path& bin, const fs::path& sample) {
 
 void Run() {
     const auto bin = GameBin();
-    const auto rules = bin / "reFramework/Compatibility";
-    const auto mods = bin / "reFramework/Mods";
+    const auto rules = bin / "reLink/Compatibility";
+    const auto mods = bin / "reLink/Mods";
     const auto library = bin.parent_path().parent_path().parent_path().parent_path() / "Library451";
     const auto client = library / "Mods/Test Client/AdapterCounter.dll";
     const auto sample = mods / "Optional/LegacyExample.asi";
     fs::create_directories(client.parent_path());
     fs::create_directories(sample.parent_path());
     fs::create_directories(library/"Settings");
-    Write(bin/"reFramework.portable","");
-    Write(bin/"reFramework.library.txt",library.u8string());
+    Write(bin/"reLink.portable","");
+    Write(bin/"reLink.library.txt",library.u8string());
     fs::copy_file("AdapterCounter.dll",client);
     fs::copy_file("LegacyExample.asi",sample);
     assert(legacy::HasAsiEntry(client) && legacy::HasAsiEntry(sample));
@@ -192,7 +192,7 @@ void Run() {
     std::ofstream(client,std::ios::app) << "updated";
     assert(!Manage(first,0,0,0,error) && DiscoverMods().empty());
     fs::copy_file("AdapterCounter.dll",client,fs::copy_options::overwrite_existing);
-    Write(client.parent_path()/"reFramework.state.json",
+    Write(client.parent_path()/"reLink.state.json",
         R"({"id":"legacy.counter","@enabled":true,"sha256":")" + Hex(original) + "\"}");
     auto modsNow = DiscoverMods();
     assert(modsNow.size()==1 && modsNow.front().fields.front().saved);
@@ -239,7 +239,7 @@ void Run() {
     assert(active.size()==1 && active.front().fields.front().active);
     assert(Manage(active,0,0,0,error) && PendingRestart(active));
     assert(GetModuleHandleW(L"AdapterCounter.dll")==module && count()==1);
-    assert(Digest(client)==original && !fs::exists(client.parent_path()/"reFramework.json"));
+    assert(Digest(client)==original && !fs::exists(client.parent_path()/"reLink.json"));
     assert(!DiscoverMods().front().fields.front().saved);
     std::puts("Legacy DLL approvals, isolation, restart, load order, and original files passed");
 }

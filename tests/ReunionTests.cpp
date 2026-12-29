@@ -85,7 +85,7 @@ void Rules(const fs::path& bin,const fs::path& root) {
     assert(!legacy::StandardClient(plugin));
     Put(plugin,R"({"CanContainContent":true,"Plugins":[{"Name":"FF7RML"},{"Name":"Unknown"}]})");
     assert(!legacy::StandardClient(plugin));
-    const auto rule=bin/"reFramework/Compatibility/extra.json";
+    const auto rule=bin/"reLink/Compatibility/extra.json";
     const auto base=R"({"schema":1,"name":"Extra","id":"extra","file":"Extra.uplugin","sha256":")"+
         std::string(64,'1')+R"(","note":"Test","adapter":"reunionActor","bundleSha256":")"+
         std::string(64,'2')+R"(","actor":")";
@@ -121,7 +121,7 @@ void AdditionalClient(const fs::path& bin,const fs::path& root) {
     for (auto ext : {"pak","utoc","ucas"})
         Put(folder/(std::string("ExtraEnd-WindowsNoEditor.")+ext),"fixture");
     assert(InspectReunion(bin).clients==PartyClients());
-    const auto rule=bin/"reFramework/Compatibility/extra.json";
+    const auto rule=bin/"reLink/Compatibility/extra.json";
     Put(rule,R"({"schema":1,"id":"extra","name":"Extra","file":"Extra.uplugin",
         "sha256":"3e081c81270a5eac755cad8ad903e82da5e2cd3e7087320d9be92854172fe595",
         "bundleSha256":"01ab5a9a323a09161de528269f78a243f91550858de424f488ce54f094f7216f",
@@ -176,7 +176,7 @@ void Reference(const fs::path& bin,const fs::path& root) {
     std::wstring error;
     assert(mods[group].internal && !Manage(mods,group,0,0,error) && !calls);
     assert(GroupedOrder(mods,Resolve(mods)).empty());
-    auto prepared=bin/"reFramework/Mods/PartyCompatibility";
+    auto prepared=bin/"reLink/Mods/PartyCompatibility";
     fs::create_directories(prepared);
     assert(Group(DiscoverMods())<0);
     fs::remove(prepared);
@@ -204,7 +204,7 @@ void Reference(const fs::path& bin,const fs::path& root) {
     assert(calls==1);
     SetBlueprintHost(nullptr,0);
     AdditionalClient(bin,root);
-    assert(!fs::exists(prepared) && !fs::exists(root/"PartyModMenu/reFramework.json"));
+    assert(!fs::exists(prepared) && !fs::exists(root/"PartyModMenu/reLink.json"));
     std::puts("Audited group, automatic startup, internal grouping, rollback, ownership, and once-only registration passed");
 }
 }
@@ -212,7 +212,7 @@ void Reference(const fs::path& bin,const fs::path& root) {
 int main(int argc,char** argv) {
     const auto bin=GameBin();
     const auto root=bin.parent_path().parent_path()/"Mods";
-    Put(bin/"reFramework.portable","");
+    Put(bin/"reLink.portable","");
     Lifecycle();
     CookedImports();
     if (argc==2 && std::string(argv[1])=="--reference") Reference(bin,root);

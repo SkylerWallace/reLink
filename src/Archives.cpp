@@ -1,4 +1,5 @@
 #define WIN32_LEAN_AND_MEAN
+#include "Names.h"
 #include <windows.h>
 #include "Management.h"
 #include "AutoArchives.h"
@@ -52,7 +53,7 @@ fs::path Root(const fs::path& bin) {
     Plain(end);
     Plain(paks.parent_path());
     Plain(paks);
-    return paks / L"~reFramework";
+    return names::Deployment(paks);
 }
 
 // The source package remains in its library. Link only to a new, unique
@@ -268,7 +269,7 @@ struct Deployment {
             out << id << ' ' << value.first << ' ' << value.second << '\n';
         for (const auto& [name, file] : files) {
             // Keep generated archives independent from a replaceable cache.
-            auto cache=dir.parent_path() / L"reFramework-merge-cache";
+            auto cache=dir.parent_path() / L"reLink-merge-cache";
             bool generated=file.parent_path().parent_path()==cache;
             auto hash = StageFile(file, dir / name, !generated);
             Require(!hash.empty());
@@ -298,7 +299,7 @@ Deployment Prepare(const fs::path& bin, const Registry& mods, bool startup = fal
     Require(!vortex.Owns(owned), L"Deployment folder claimed by Vortex");
     Deployment previous, next;
 #ifdef RF_DLL_ONLY
-    Require(!fs::exists(owned), L"Move ~reFramework outside Paks with the game closed");
+    Require(!fs::exists(owned), L"Move the old deployment outside Paks with the game closed");
 #endif
     previous.Read(owned, true);
     auto plan = Resolve(mods);
@@ -477,11 +478,11 @@ void MountInstalledArchives(Registry& mods, const MountSource& mount) {
 bool RefreshMerges(const fs::path& bin,const Registry& mods,std::wstring& error) {
     try {
 #ifdef RF_DLL_ONLY
-        if (mountedMerges.empty() && !fs::exists(bin/"reFramework/Merges")) return false;
+        if (mountedMerges.empty() && !fs::exists(names::Directory(bin,"Merges"))) return false;
         return Prepare(bin,mods).merged != mountedMerges;
 #else
         auto report=Root(bin)/"merged.txt";
-        if (!fs::exists(report) && !fs::exists(bin/"reFramework/Merges")) return false;
+        if (!fs::exists(report) && !fs::exists(names::Directory(bin,"Merges"))) return false;
         auto next=Prepare(bin,mods);
         std::string previous;
         if (fs::exists(report)) {
@@ -538,8 +539,8 @@ bool ApplyArchives(const fs::path& bin, const Registry& mods, const std::functio
         static std::atomic<unsigned> sequence{};
         auto suffix = std::to_wstring(GetTickCount64()) + L"-" + std::to_wstring(GetCurrentProcessId()) +
                       L"-" + std::to_wstring(++sequence);
-        auto stage = end / (L"reFramework-stage-" + suffix);
-        auto backup = end / (L"reFramework-backup-" + suffix);
+        auto stage = end / (L"reLink-stage-" + suffix);
+        auto backup = end / (L"reLink-backup-" + suffix);
         Require(fs::create_directory(stage));
         next.Write(stage);
         const bool replace = fs::exists(owned);

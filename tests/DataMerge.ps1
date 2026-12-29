@@ -1,6 +1,6 @@
 param([Parameter(Mandatory)][string]$Directory)
 $ErrorActionPreference = 'Stop'
-$exe = (Resolve-Path '.\reFrameworkMerge.exe').Path
+$exe = (Resolve-Path '.\reLinkMerge.exe').Path
 $null = New-Item -ItemType Directory $Directory
 Push-Location $Directory
 try {

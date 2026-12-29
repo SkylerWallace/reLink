@@ -89,13 +89,13 @@ void PhaseGroups() {
 void ArchiveTests(const fs::path& bin, const fs::path& source) {
     const auto end = bin.parent_path().parent_path();
     const auto packs = end / "Content/Paks";
-    const auto palette = bin / "reFramework/Mods/Palette";
+    const auto palette = bin / "reLink/Mods/Palette";
     const auto files = palette / "Packages";
     fs::create_directories(files / "dawn");
     fs::create_directories(files / "dusk");
     fs::create_directories(packs);
     fs::create_directories(end / "Mods");
-    fs::copy_file(source / "Palette/reFramework.json", palette / "reFramework.json");
+    fs::copy_file(source / "Palette/reLink.json", palette / "reLink.json");
     auto mods = DiscoverMods();
     assert(mods.size() == 1 && mods[0].fields.size() == 3);
     auto& fields = mods[0].fields;
@@ -125,7 +125,7 @@ void ArchiveTests(const fs::path& bin, const fs::path& source) {
     assert(ApplyArchives(bin, mods));
     ActiveArchives(mods, bin);
     assert(!PendingRestart(mods));
-    auto dir = packs / "~reFramework";
+    auto dir = packs / "~reLink";
     auto output = dir / "rf_10000_example.palette_P.pak";
     assert(Digest(output) == Digest(files / "dusk/Dusk.pak"));
     mods.front().manager.preserveName = true;
@@ -149,23 +149,23 @@ void ArchiveTests(const fs::path& bin, const fs::path& source) {
 }
 
 static void Recovery(const fs::path& bin, const fs::path& source) {
-    const auto mods = bin / "reFramework/Mods";
+    const auto mods = bin / "reLink/Mods";
     const auto pulse = mods / "Pulse", broken = mods / "Broken";
     fs::create_directories(pulse);
     fs::create_directories(broken);
-    fs::copy_file(source / "Pulse/reFramework.json", pulse / "reFramework.json");
-    fs::copy_file("reFrameworkPlugin.dll", pulse / "reFrameworkPlugin.dll");
-    const auto dll = broken / "reFrameworkPlugin.dll";
+    fs::copy_file(source / "Pulse/reLink.json", pulse / "reLink.json");
+    fs::copy_file("reLinkPlugin.dll", pulse / "reLinkPlugin.dll");
+    const auto dll = broken / "reLinkPlugin.dll";
     fs::copy_file("FailedStart.dll", dll);
-    std::ofstream(broken / "reFramework.json") <<
+    std::ofstream(broken / "reLink.json") <<
         R"({"id":"test.broken","name":"ZBroken","description":"Startup failure","management":{"type":"native","hot":true}})";
-    const auto state = broken / "reFramework.state.json";
+    const auto state = broken / "reLink.state.json";
     const auto digest = Digest(dll);
     assert(!digest.empty());
     std::wofstream(state) << LR"({"id":"test.broken","@enabled":true,"@order":1,"sha256":")"
                          << digest << LR"("})";
     std::ofstream(pulse / "values.json") << R"({"trace":true})";
-    std::ofstream(pulse / "reFramework.state.json") << R"({"id":"example.pulse","@order":17})";
+    std::ofstream(pulse / "reLink.state.json") << R"({"id":"example.pulse","@order":17})";
     BootMods();
     auto pages = DiscoverMods();
     assert(pages.size() == 2 && pages[0].id == L"example.pulse");
@@ -203,19 +203,19 @@ int main(int argc, char** argv) {
         Recovery(bin, argv[1]);
         return 0;
     }
-    const auto pulse = bin / "reFramework/Mods/Pulse";
-    const auto dll = pulse / "reFrameworkPlugin.dll";
+    const auto pulse = bin / "reLink/Mods/Pulse";
+    const auto dll = pulse / "reLinkPlugin.dll";
     if (argc == 2) {
         Order();
         PhaseGroups();
         ArchiveTests(bin, argv[1]);
         fs::create_directories(pulse);
         // Exercise the manual, hash-pinned activation path here.
-        std::ifstream sample(fs::path(argv[1]) / "Pulse/reFramework.json");
+        std::ifstream sample(fs::path(argv[1]) / "Pulse/reLink.json");
         std::string text((std::istreambuf_iterator<char>(sample)), {});
         text.insert(text.find(R"("hot")"), R"("autoStart":false,)");
-        std::ofstream(pulse / "reFramework.json") << text;
-        fs::copy_file("reFrameworkPlugin.dll", dll);
+        std::ofstream(pulse / "reLink.json") << text;
+        fs::copy_file("reLinkPlugin.dll", dll);
     }
     BootMods();
     BootMods();
@@ -225,9 +225,9 @@ int main(int argc, char** argv) {
     std::wstring why;
     if (argc == 2) {
         assert(!GetModuleHandleW(dll.c_str()));
-        std::ofstream(pulse / "reFramework.state.json") << R"({"id":"example.pulse","@order":1})";
+        std::ofstream(pulse / "reLink.state.json") << R"({"id":"example.pulse","@order":1})";
         assert(!Manage(mods, 1, 1, 1, why) && !GetModuleHandleW(dll.c_str()));
-        std::ofstream(pulse / "reFramework.state.json") << R"({"id":"example.pulse","@order":5})";
+        std::ofstream(pulse / "reLink.state.json") << R"({"id":"example.pulse","@order":5})";
         for (int enable : {1,0,1}) {
             assert(Manage(mods, 1, 1, enable, why));
             assert(mod.fields[1].active == enable && !PendingRestart(mods));
@@ -245,7 +245,7 @@ int main(int argc, char** argv) {
         const auto client = pulse.parent_path() / "Second";
         fs::create_directory(client);
         fs::copy_file(dll, client / dll.filename());
-        std::ofstream(client / "reFramework.json") <<
+        std::ofstream(client / "reLink.json") <<
             R"({"id":"example.second","name":"Second","description":"Pulse client",)"
             R"("management":{"type":"native","autoStart":false,"hot":true,"requires":["example.pulse"]}})";
         auto pair = DiscoverMods();

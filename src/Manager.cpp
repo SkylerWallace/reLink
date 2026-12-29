@@ -1,4 +1,5 @@
 #define WIN32_LEAN_AND_MEAN
+#include "Names.h"
 #include <windows.h>
 #include <bcrypt.h>
 #include "Management.h"
@@ -18,7 +19,7 @@
 #include "CompilerChain.h"
 #include "ShaderCompatibility.h"
 #endif
-#include "../sdk/reFramework.h"
+#include "../sdk/reLink.h"
 #include <fstream>
 #include <map>
 #include <algorithm>
@@ -61,7 +62,9 @@ fs::path NativeBinary(const Mod& mod) {
     if (!mod.manager.loadBinary.empty()) return fs::path(mod.folder) / mod.manager.loadBinary;
     if (!mod.manager.dualBinary.empty()) return fs::path(mod.folder) / mod.manager.dualBinary;
     if (!mod.manager.adapterFile.empty()) return fs::path(mod.folder) / mod.manager.adapterFile;
-    return fs::path(mod.folder) / (mod.manager.initializeAsi ? L"plugin.asi" : L"reFrameworkPlugin.dll");
+    const fs::path folder(mod.folder);
+    if (mod.manager.initializeAsi) return folder / L"plugin.asi";
+    return names::Prefer(folder / L"reLinkPlugin.dll",folder / names::oldPlugin);
 }
 
 namespace {
@@ -520,7 +523,7 @@ void StartPhase(uint32_t phase) noexcept {
         }
 #ifndef RF_DLL_ONLY
         if (phase == RF_GAME_READY && ReadLibraries(GameBin()).Pending() && !ScheduleLibraries())
-            Trace("MCM library switch needs reFrameworkHost.exe");
+            Trace("MCM library switch needs reLinkHost.exe");
 #endif
         const auto plan = Resolve(mods);
         std::map<size_t,std::wstring> conflicts;

@@ -17,8 +17,8 @@ for player-owned settings. The following layouts remain available.
 
 | Location under the game folder | What reLink does |
 | --- | --- |
-| `End\Binaries\Win64\reFramework\Mods\MyMod\reFramework.json` | One configurable page |
-| `End\Mods\MyMod\reFramework.json` | One page beside an existing plugin or its configuration |
+| `End\Binaries\Win64\reLink\Mods\MyMod\reLink.json` | One configurable page |
+| `End\Mods\MyMod\reLink.json` | One page beside an existing plugin or its configuration |
 | `End\Mods\MyMod\MyMod.uplugin` alone | One read-only plugin entry |
 | `End\Content\Paks\~mods\MyMod_P.pak` | One archive entry including matching IoStore companions, controllable when early startup and ownership checks pass |
 
@@ -28,9 +28,11 @@ status. Nothing mounts, renames, enables, or disables those files. Discovery
 skips linked mod directories and archive roots. No dependency on an
 external loader is introduced. A plugin may still need its own loader.
 
-Use one unique ID per mod, stable across updates. The original
-`reFramework\Mods\MyMod\settings.json` remains supported. If both
-manifests exist, `reFramework.json` wins. Keep the old ID, field IDs,
+Use one unique ID per mod, stable across updates. For new projects, name
+the manifest `reLink.json`. Previously shipped manifests still load from
+both local mod directories. Avoid bundling both names. The original
+`reLink\Mods\MyMod\settings.json` remains supported. If both
+manifests exist, `reLink.json` wins. Keep the old ID, field IDs,
 types, and choices when migrating. Without explicit bindings the new page
 reads existing `values.json` as a seed and saves under [player settings](Profiles.md).
 Move existing values deliberately if
@@ -40,7 +42,7 @@ example data during an update.
 ## Short manifests
 
 The development build accepts a shorter form of schema 2. Keep the same
-`reFramework.json` filename and a stable mod ID. For a setting accessed
+`reLink.json` filename and a stable mod ID. For a setting accessed
 through the SDK, this is enough to create a native page and store a value.
 
 ```json
@@ -48,7 +50,7 @@ through the SDK, this is enough to create a native page and store a value.
 ```
 
 To generate a first draft in the extracted Author Kit, run
-`.\reFrameworkCheck.exe --guide .\MyMod.json .\Draft` with your INI or JSON
+`.\reLinkCheck.exe --guide .\MyMod.json .\Draft` with your INI or JSON
 path. Select keys and confirm controls, ranges, and reset values. The guide
 checks the bindings against your file before writing a new manifest.
 Only the manifest goes in the draft folder. See the Author Kit README for
@@ -91,8 +93,8 @@ the player copy goes for external libraries.
 
 ### Setting controls
 
-The [Setting Controls example](../examples/SettingControls/reFramework.json)
-is a standalone page. Copy its folder into reFramework/Mods for a trial.
+The [Setting Controls example](../examples/SettingControls/reLink.json)
+is a standalone page. Copy its folder into reLink/Mods for a trial.
 The demo saves preferences only. To adapt a row, keep your current id and
 binding. Choose a presentation with `control` and keep the stored type.
 
@@ -142,7 +144,7 @@ folding preserve values. Reset All includes hidden settings.
 Set `page` on each setting to a slash-separated path. Settings sharing a
 path share a submenu. Keep the same setting IDs and bindings when moving
 rows. A Blueprint with `settingsFunction` receives the same pins in the
-same order. See the [Blueprint example](../examples/RFSettings/reFramework.json).
+same order. See the [Blueprint example](../examples/RFSettings/reLink.json).
 
 ```json
 {
@@ -187,7 +189,7 @@ A folder-level manifest reserves the folder for explicit integration.
 
 ## A page without a DLL
 
-Save this UTF-8 document as `reFramework.json` in your own mod folder.
+Save this UTF-8 document as `reLink.json` in your own mod folder.
 The mod can continue reading its INI at startup.
 
 ```json
@@ -268,7 +270,7 @@ configuration files within 64 KiB each. Use valid UTF-8.
 A missing key starts at its manifest default. Invalid types, duplicate
 targets, or conflicting IDs disable the affected page. A save rechecks the
 field definitions and known on-disk values. If they changed, reopen Options.
-Diagnostics are in `%TEMP%\reFramework-Settings-<pid>.log`.
+Diagnostics are in `%TEMP%\reLink-Settings-<pid>.log`.
 
 ## Native SDK
 
@@ -276,8 +278,8 @@ Start with the [single-header C++ guide](CppSDK.md) for optional detection,
 fallback reads, live callbacks, and managed plugin lifecycle. The explicit
 API below remains available.
 
-Use the versioned table in `sdk/reFramework.h` or include the C++17 helper
-`sdk/reFramework.hpp`. The framework exports `RF_GetAPI` from the prototype
+Use the versioned table in `sdk/reLink.h` or include the C++17 helper
+`sdk/reLink.hpp`. The framework exports `RF_GetAPI` from the prototype
 DLL. Pass the already loaded provider handle. Detect absence gracefully.
 Run on the game thread after startup, outside DllMain. Reads work before the
 first Options visit.

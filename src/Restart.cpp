@@ -25,7 +25,7 @@ struct Companion {
         auto length = GetModuleFileNameW(nullptr, file, MAX_PATH);
         if (!length || length >= MAX_PATH) return false;
         auto bin = std::filesystem::path(file).parent_path();
-        auto host = bin / L"reFrameworkHost.exe";
+        auto host = bin / L"reLinkHost.exe";
         if (GetFileAttributesW(host.c_str()) & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY)) return false;
         const auto pid = std::to_wstring(GetCurrentProcessId());
         const auto prefix = HostPrefix(GetCurrentProcessId());
@@ -43,7 +43,7 @@ struct Companion {
             CloseHandle(info.hThread);
         }
         if (!process || !Acknowledged(3000)) {
-            Trace("Companion unavailable: check matching reFrameworkHost.exe");
+            Trace("Companion unavailable: check matching reLinkHost.exe");
             return false;
         }
         return true;

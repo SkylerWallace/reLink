@@ -1,6 +1,6 @@
 # Native settings in C++17
 
-Copy [reFramework.hpp](../sdk/reFramework.hpp) into your Windows x64 project.
+Copy [reLink.hpp](../sdk/reLink.hpp) into your Windows x64 project.
 That one file contains the versioned settings API and the C++ helpers.
 No import library, linker changes, or extra runtime are required. Use the
 [short manifest](Declarative.md#short-manifests) to declare the page.
@@ -8,7 +8,7 @@ No import library, linker changes, or extra runtime are required. Use the
 ## Ship one DLL for standalone and managed use
 
 Use [DualMode.h](../sdk/DualMode.h) with `Archives.h` and `SettingsPage.h`.
-Include `windows.h` first. Put the DLL and `reFramework.json` together
+Include `windows.h` first. Put the DLL and `reLink.json` together
 in a dedicated folder such as `End/Mods/Example/`. Keep Unreal plugins in separate folders.
 
 ```json
@@ -130,7 +130,7 @@ Keep the mod's loader and call the helper from its game-thread startup
 function outside `DllMain`. Use the mod ID and setting keys from the manifest.
 
 ```cpp
-#include "reFramework.hpp"
+#include "reLink.hpp"
 
 void Configure() {
     rf::Mod mod("example.optional");
@@ -141,11 +141,11 @@ void Configure() {
 
 The [Optional Client](../examples/OptionalClient/OptionalClient.cpp) uses
 this pattern in an existing `InitializeASI` entry point. Its fallback is 3.
-With the [example manifest](../examples/OptionalClient/reFramework.json)
+With the [example manifest](../examples/OptionalClient/reLink.json)
 installed, the default is 6. A saved choice wins. The example writes the
 result to the Windows debugger.
 
-- The constructor checks already loaded `reFramework.dll` and
+- The constructor checks already loaded `reLink.dll` and
   `D3DCompiler_43.dll` beside the game, in that order. It never loads a
   provider. Construct after the provider has initialized. If you already
   have its handle, pass `rf::Connect(handle)` as the second argument.
@@ -168,11 +168,11 @@ result to the Windows debugger.
 ## Build a managed plugin
 
 [Live Client](../examples/LiveClient/LiveClient.cpp) uses the host passed
-to it. Its [manifest](../examples/LiveClient/reFramework.json) declares a
+to it. Its [manifest](../examples/LiveClient/reLink.json) declares a
 live toggle and opts into hot activation.
 
 ```cpp
-#include "reFramework.hpp"
+#include "reLink.hpp"
 
 class Hints {
     bool enabled{};
@@ -224,8 +224,8 @@ cl /std:c++17 /EHsc /LD /Isdk examples\LiveClient\LiveClient.cpp /link /OUT:buil
 
 The batch produces the normal binaries under `build\SdkSamples`. Copy
 `OptionalClient.asi` as `plugin.asi` and `LiveClient.dll` as
-`reFrameworkPlugin.dll`, each in a separate folder with its own example
-manifest under `End\Binaries\Win64\reFramework\Mods`. The batch also builds
+`reLinkPlugin.dll`, each in a separate folder with its own example
+manifest under `End\Binaries\Win64\reLink\Mods`. The batch also builds
 instrumented test copies under the loader filenames. Use the normal
 binaries for distribution. Never ship test state, approvals, or player data.
 

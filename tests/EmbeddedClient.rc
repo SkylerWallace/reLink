@@ -1,1 +1,1 @@
-REFRAMEWORK_MANIFEST RCDATA "..\\tests\\EmbeddedClient.json"
+RELINK_MANIFEST RCDATA "..\\tests\\EmbeddedClient.json"

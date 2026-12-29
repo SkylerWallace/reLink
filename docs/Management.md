@@ -154,11 +154,11 @@ update is pending, exit and reopen the game manually after it finishes.
 ## Author contract
 
 Use [schema 2](Declarative.md) in a dedicated folder under the external
-library's Mods directory or `End\Binaries\Win64\reFramework\Mods`.
+library's Mods directory or `End\Binaries\Win64\reLink\Mods`.
 Native packages can also use `End\Mods\MyMod`. Add a management object to
 opt in. The settings array is optional on managed packages. A page can
 have at most 128 rows including management controls. Keep your mod ID
-stable. Do not distribute the user-generated `reFramework.state.json`.
+stable. Do not distribute the user-generated `reLink.state.json`.
 The [active profile](Profiles.md) owns this record per source and mod ID.
 
 ```json
@@ -210,7 +210,7 @@ For a proxy that needs SDK callbacks, follow the [dual-mode SDK guide](CppSDK.md
 Use an explicit binary filename and `RF_StartDual`. Only DLLs built for
 this interface can opt in.
 
-For ordinary managed plugins, build an x64 DLL named `reFrameworkPlugin.dll` in the package folder.
+For ordinary managed plugins, build an x64 DLL named `reLinkPlugin.dll` in the package folder.
 For C++17, see the [single-header SDK](CppSDK.md) and [Live Client](../examples/LiveClient/LiveClient.cpp).
 For direct control, use [Plugin.h](../sdk/Plugin.h) and the [Pulse example](../examples/Pulse/Pulse.cpp).
 The SDK passes a versioned function table to RF_Start on the game thread.
@@ -233,7 +233,7 @@ Use `loadLibrary` for an existing Windows x64 DLL that starts when loaded
 and can run from a package directory before the first archive mount.
 Keep the normal standalone installation available. Players choose **one**
 installation per game. With the game closed, place the same DLL alongside
-`reFramework.json` in `End/Mods/Example/` to let reLink manage startup.
+`reLink.json` in `End/Mods/Example/` to let reLink manage startup.
 
 ```json
 {
@@ -272,8 +272,8 @@ installation per game. With the game closed, place the same DLL alongside
 
 **Only install packages you trust.** Native code runs with the game's
 privileges. With the game closed, install a package containing
-`reFramework.json` and its declared native binary directly under
-either `End/Mods/<package>/` or `End/Binaries/Win64/reFramework/Mods/<package>/`.
+`reLink.json` and its declared native binary directly under
+either `End/Mods/<package>/` or `End/Binaries/Win64/reLink/Mods/<package>/`.
 Use a separate folder without a .uplugin descriptor for native code
 in End/Mods. A bare DLL never opts into native startup there.
 Moving a native package between these two locations preserves the switch
@@ -301,7 +301,7 @@ switch to the player profile. Partial or ambiguous deployments stay read-only.
 
 ### Archive packages
 
-See [Palette](../examples/Palette/reFramework.json). Supply your own
+See [Palette](../examples/Palette/reLink.json). Supply your own
 assets. For a single package place one PAK, optionally accompanied by
 matching .utoc and .ucas files, in `Packages`. With variants supply
 2–6 lowercase IDs of up to 24 letters, digits, underscores, or hyphens.
@@ -309,7 +309,7 @@ Each subfolder contains one complete set.
 
 ```text
 Palette/
-  reFramework.json
+  reLink.json
   Packages/
     dawn/Palette.pak
     dusk/Palette.pak

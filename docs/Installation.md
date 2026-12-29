@@ -1,8 +1,11 @@
 # Install, upgrade, or remove reLink
 
-From [GitHub Releases](https://github.com/SkylerWallace/reFramework/releases/latest),
+From [GitHub Releases](https://github.com/SkylerWallace/reLink/releases/latest),
 download **reLink.zip** under Assets.
-Leave existing `reFramework` folders, profiles, and manifests in place.
+Keep existing mods, profiles, and manifests in place during an upgrade.
+Both generations of local mod folders are scanned. Install each mod only
+once. If a package contains both manifest names, `reLink.json` wins.
+Older profile files stay in their original locations.
 GitHub's
 source archives contain the project files. The standalone ZIP includes
 `D3DCompiler_43.dll` with embedded third-party notices. For a source checkout,
@@ -38,7 +41,8 @@ folder. Compare the result with the matching filename in the release notes. Stop
 
 The DLL handles restarts on its own.
 If replacing an older deployment, follow the [migration steps](DllOnly.md#installing-and-reverting).
-A leftover `End\Content\Paks\~reFramework` can block direct mounts.
+A leftover managed deployment under `End\Content\Paks` can block direct
+mounts. The Compatibility page names the folder to move.
 
 ## Another mod uses D3DCompiler_43.dll
 
@@ -46,7 +50,7 @@ Keep reLink's DLL beside `ff7rebirth_.exe`. Install the current
 [retroFITS ZIP](retroFITS.md) into the game folder. Its DLL belongs in
 `End\Mods\retroFITS` and includes the loader manifest. For other compatible
 mods, keep the supplied manifest and client DLL together in a dedicated
-folder under `End\Mods`, `End\Binaries\Win64\reFramework\Mods`, or `Mods` in
+folder under `End\Mods`, `End\Binaries\Win64\reLink\Mods`, or `Mods` in
 an [enabled external directory](ExternalLibrary.md).
 
 When upgrading, move the old copy outside the game first or uninstall it
@@ -73,7 +77,7 @@ disable the previous one. Keep original mod sources available.
 
 [Local PAK and IoStore sets](AutomaticArchives.md) load on first launch.
 Install only trusted packages and updates. Native mods in their own
-`End/Mods/<package>/` or `End/Binaries/Win64/reFramework/Mods/<package>/` folder with a native
+`End/Mods/<package>/` or `End/Binaries/Win64/reLink/Mods/<package>/` folder with a native
 manifest [start automatically](Management.md#native-startup-and-updates)
 in Default. Close the game before replacing files. A saved Off setting
 survives updates. Check **Options → Mods** to change it.
@@ -87,7 +91,7 @@ containing End and Engine.
 
 ```powershell
 $game = 'E:\SteamLibrary\steamapps\common\FINAL FANTASY VII REBIRTH'
-$old = '.\reFramework-0.3.0-Standalone.zip'
+$old = '.\previous-release.zip'
 $new = '.\reLink.zip'
 ```
 
@@ -151,7 +155,7 @@ If the previous launch ended before the title menu finished loading,
 reLink enters Safe Mode automatically. An early exit, a forced close,
 and a crash can all leave the same marker. The framework skips managed
 plugins, the Mods editor, routed IoStore packs in `End/Mods`, and
-routed archives in `~reFramework` and `~mods`
+routed archives in `~reLink` and `~mods`
 before Rebirth reads them. Once the title menu is ready, use the game's
 **Startup Recovery** window. If the title list never opened recovery,
 open Options from the title screen. Choose **Retry Loadout** after fixing
@@ -233,7 +237,7 @@ If the game cannot reach the dialog, use the offline steps below.
 ## Recovery
 
 The old loader files and transaction record stay under
-End/reFramework-recovery/<id>. The proxy is installed last. If a swap
+End/reLink-recovery/<id>. The proxy is installed last. If a swap
 fails, the helper attempts to restore the original set. After an
 interruption, close the game and use the printed ID before relaunching.
 Undo the latest operation first. Keep recovery folders until satisfied
@@ -246,7 +250,7 @@ active without their loader. For older recovery records, use `-Remove`
 whenever a deployment is present. A new clean install records any existing
 validated deployment so undo can leave that same deployment in place.
 
-Removal checks the RF1 receipt and file hashes in End/Content/Paks/~reFramework,
+Removal checks the RF1 receipt and file hashes in End/Content/Paks/~reLink,
 including the optional `merged.txt` report from Data Object merging.
 It moves the complete matching deployment outside Paks for rollback.
 Unknown or changed files block removal. Compare them with the mod manager
@@ -260,7 +264,7 @@ profile storage cannot see edits saved in Local AppData or portable Data.
 
 If a mod disappears, check the reLink settings log for a skipped
 package. With the game closed, back up the affected mod folder and its
-settings. Restore a known-good values.json or reFramework.state.json, or
+settings. Restore a known-good values.json or reLink.state.json, or
 move the damaged file out of the folder and reopen Options to use defaults.
 Check the library’s Settings folder for external file bindings and legacy seeds. A reset management
 file loses saved rank and activation, so prefer restoring the backup.

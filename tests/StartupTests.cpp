@@ -59,17 +59,17 @@ int main(int argc, char** argv) {
     startup::Enable();
     std::string mode = argv[1];
     auto bin = GameBin();
-    auto folder = bin / "reFramework/Mods/Abort";
+    auto folder = bin / "reLink/Mods/Abort";
     auto recovery = ProfileHome(bin) / "Recovery";
     auto marker = recovery / "startup.txt";
     auto good = recovery / "last-good.txt";
-    auto seed = folder / "reFramework.state.json";
+    auto seed = folder / "reLink.state.json";
     if (mode == "clean") {
         TestDisplay();
         fs::create_directories(folder);
-        auto dll = folder / "reFrameworkPlugin.dll";
+        auto dll = folder / "reLinkPlugin.dll";
         fs::copy_file("AbortStartup.dll", dll);
-        std::ofstream(folder / "reFramework.json") <<
+        std::ofstream(folder / "reLink.json") <<
             R"({"id":"test.abort","name":"Abort","description":"Recovery test","management":{"type":"native"}})";
         std::ofstream(seed) << R"({"id":"test.abort","@enabled":false,"@order":17})";
         settings::archives::Begin();
@@ -120,7 +120,7 @@ int main(int argc, char** argv) {
         // Use this disposable game's own temp folder for the live PID.
         const auto logs=bin/"Saved";
         assert(SetEnvironmentVariableW(L"TMP",logs.c_str()));
-        const auto log=logs/("reFramework-Settings-"+std::to_string(GetCurrentProcessId())+".log");
+        const auto log=logs/("reLink-Settings-"+std::to_string(GetCurrentProcessId())+".log");
         {
             std::ofstream trace(log);
             trace << "1 t=7 Archive discovery plugin=Ok\n2 t=7 Archive pre-mount engine=1 handlers=1\n"
@@ -228,7 +228,7 @@ int main(int argc, char** argv) {
     } else if (mode == "offline") {
         const auto original=ReadConfig(seed);
         std::ofstream(seed) << R"({"id":"test.abort","@enabled":false,"@order":3})";
-        const auto library=bin/"reFramework.library.txt";
+        const auto library=bin/"reLink.library.txt";
         const auto offline=bin.parent_path().parent_path().parent_path().parent_path()/"OfflineLibrary";
         assert(!fs::exists(offline));
         std::ofstream(library) << offline.u8string();
@@ -239,7 +239,7 @@ int main(int argc, char** argv) {
         fs::rename(library,bin/"offline.txt");
         std::ofstream(seed) << original;
     } else if (mode == "skipped" || mode == "blocked") {
-        auto manifest = folder / "reFramework.json";
+        auto manifest = folder / "reLink.json";
         const auto original = ReadConfig(manifest);
         const auto lastGood = ReadConfig(good);
         std::ofstream(manifest) << (mode == "skipped"
@@ -248,7 +248,7 @@ int main(int argc, char** argv) {
         if (mode == "blocked") settings::archives::Begin();
         BootMods();
         assert(!startup::Safe() && !startup::TitleReady() && startup::Incomplete());
-        assert(!fs::file_size(marker) && ReadConfig(good)==lastGood && !GetModuleHandleW(L"reFrameworkPlugin.dll"));
+        assert(!fs::file_size(marker) && ReadConfig(good)==lastGood && !GetModuleHandleW(L"reLinkPlugin.dll"));
         auto pages=DiscoverMods();
         assert(pages.size()==1 && pages[0].fields.at(pages[0].manager.first).saved);
         AddCompatibilityPage(pages,bin);
@@ -269,7 +269,7 @@ int main(int argc, char** argv) {
         BootMods();
         assert(startup::Safe() && startup::TitleReady() && !startup::CanRestore());
         assert(startup::Restart(true) == startup::Result::Failed);
-        assert(!GetModuleHandleW(L"reFrameworkPlugin.dll") && fs::file_size(marker));
+        assert(!GetModuleHandleW(L"reLinkPlugin.dll") && fs::file_size(marker));
         fs::rename(backup, good);
     } else if (mode == "safe") {
         auto original = ReadConfig(seed);
@@ -289,7 +289,7 @@ int main(int argc, char** argv) {
         assert(text.find("test.abort") != text.npos && text.find("Startup log: ") != text.npos);
         assert(text.find("Startup log: unavailable") != text.npos);
         assert(text.find('\\') == text.npos && text.find('/') == text.npos);
-        assert(!GetModuleHandleW(L"reFrameworkPlugin.dll"));
+        assert(!GetModuleHandleW(L"reLinkPlugin.dll"));
         assert(ReadConfig(seed) == original && fs::file_size(marker));
         assert(ReadConfig(good) == ReadConfig(bin / "baseline.txt"));
     } else {

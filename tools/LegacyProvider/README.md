@@ -1,7 +1,7 @@
 # Legacy Blueprint provider
 
 This is an experimental authoring tool for unmodified Party Mod Manager and
-Modded Command Menu on Steam 1.005. The normal reFramework build and startup
+Modded Command Menu on Steam 1.005. The normal reLink build and startup
 do not depend on the editor, this module, RFEvents, or Reunion Mod Loader.
 
 The editor generates original Blueprint assets from their public compatibility
@@ -56,7 +56,7 @@ new ZIP need not be byte-identical.
 - RFSettings builds an independent settings Actor. Open the generated
   `Mods/RFSettings/Content/BP_RFSettings.uasset` in the matching editor.
   Extract the cooked ZIP into `End/Mods/RFSettings` and place the
-  [example manifest](../../examples/RFSettings/reFramework.json) beside
+  [example manifest](../../examples/RFSettings/reLink.json) beside
   the descriptor. See [the pin contract](../../docs/BlueprintConfig.md#direct-actor-settings).
 - RFEvents has one independent actor at `/RFEvents/BP_RFEvents.BP_RFEvents_C`.
   It exports six empty lifecycle methods for checking native dispatch.

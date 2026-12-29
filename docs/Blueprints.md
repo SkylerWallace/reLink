@@ -7,7 +7,7 @@ Reunion. Keep separate installs for providers that share `/FF7RML`.
 The [acceptance checks](#acceptance-checks) track the remaining release work.
 
 For configurable Actors, see [direct Blueprint settings](BlueprintConfig.md#direct-actor-settings)
-and the [RFSettings manifest](../examples/RFSettings/reFramework.json).
+and the [RFSettings manifest](../examples/RFSettings/reLink.json).
 
 ## Minimal actor
 
@@ -18,7 +18,7 @@ Place its descriptor and one matching archive trio in the game layout.
 ```text
 End/Mods/RFProbe/
   RFProbe.uplugin
-  reFramework.json
+  reLink.json
   Content/Paks/WindowsNoEditor/
     RFProbeEnd-WindowsNoEditor.pak
     RFProbeEnd-WindowsNoEditor.utoc
@@ -126,11 +126,11 @@ Supply the absolute path to a trusted Oodle library for compressed assets
 or a dash for uncompressed assets. The output directory must be new.
 
 ```powershell
-.\build\reFrameworkBlueprintExport.exe $toc $trustedCodec $newDirectory
+.\build\reLinkBlueprintExport.exe $toc $trustedCodec $newDirectory
 ```
 
 Copy the resulting DA_ModConfig.uasset and DA_ModMetaData.uasset files
-when available into `Win64/reFramework/Blueprints/<PluginName>/`. Match
+when available into `Win64/reLink/Blueprints/<PluginName>/`. Match
 the exact descriptor stem. Regenerate these local snapshots after updates.
 Remove that directory to remove the preview. The page shows authored
 defaults. It neither reads nor writes the player's current save values.

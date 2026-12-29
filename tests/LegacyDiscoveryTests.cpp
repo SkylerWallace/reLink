@@ -43,8 +43,8 @@ void Run() {
     auto bin = GameBin();
     auto end = bin.parent_path().parent_path();
     auto library = end.parent_path().parent_path() / "ExternalLegacy";
-    auto rules = bin / "reFramework/Compatibility";
-    auto local = bin / "reFramework/Mods";
+    auto rules = bin / "reLink/Compatibility";
+    auto local = bin / "reLink/Mods";
     auto plugin = end / "Mods/Old/Old.uplugin";
     auto client = bin / "ue4ss/Mods/Sample/dlls/main.dll";
     // Built-in file identities are informational. A known filename or
@@ -67,8 +67,8 @@ void Run() {
             assert(std::any_of(defaults.begin(),defaults.end(),[&](const auto& other){ return other.id == dependency; }));
     }
     Put(bin / "dstorage.dll","not a candidate");
-    Put(bin / "reFramework.dll","host");
-    Put(local / "Managed/reFramework.json","{}");
+    Put(bin / "reLink.dll","host");
+    Put(local / "Managed/reLink.json","{}");
     Put(local / "Managed/plugin.asi","already managed");
     Put(local / "Ignored/nested/unknown.dll","out of scope");
     assert(Inspect(bin).empty());
@@ -133,7 +133,7 @@ void Run() {
     Put(library / "Mods/Addon/dinput8.dll","second");
     Put(bin / "dinput8.dll","first");
     assert(!Has(Inspect(bin),L"dinput8.dll",L"Proxy name clash"));
-    Put(bin / "reFramework.library.txt",library.u8string());
+    Put(bin / "reLink.library.txt",library.u8string());
     result = Inspect(bin);
     assert(Has(result,L"Fixture",L"Multiple copies"));
     assert(Has(result,L"dinput8.dll",L"Proxy name clash"));

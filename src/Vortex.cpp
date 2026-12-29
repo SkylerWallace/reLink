@@ -1,4 +1,5 @@
 #define WIN32_LEAN_AND_MEAN
+#include "Names.h"
 #include <windows.h>
 #include "Vortex.h"
 #include "Libraries.h"
@@ -170,8 +171,10 @@ const VortexPackage* Vortex::Identify(const fs::path& file) const {
 
 Vortex::Vortex(const fs::path& bin) {
     Scan(bin);
-    Scan(bin / L"reFramework");
-    Scan(bin / L"reFramework/Mods");
+    Scan(bin / L"reLink");
+    Scan(bin / L"reLink/Mods");
+    Scan(bin / names::oldRoot);
+    Scan(bin / names::oldRoot / L"Mods");
     for (const auto& library : ActiveLibraries(bin)) {
         Scan(library);
         Scan(library / L"Mods");
@@ -221,7 +224,7 @@ bool Vortex::Staged(const fs::path& path) const {
 }
 
 // Vortex can supply a manifest to a dedicated external Mods folder.
-// reFramework may write only to the player's separate Settings tree.
+// reLink may write only to the player's separate Settings tree.
 bool Vortex::Compatible(const fs::path& folder, const fs::path& data, const fs::path& manifest) const {
     if (data.empty() || Uncertain(folder) || Uncertain(data) || Owns(data)) return false;
     if (!Owns(folder)) return true;

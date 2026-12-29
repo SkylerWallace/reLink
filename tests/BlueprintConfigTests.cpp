@@ -9,7 +9,7 @@
 #include "BlueprintFixture.h"
 #include "Layouts.h"
 #include "../sdk/BlueprintConfig.h"
-#include "../sdk/reFramework.h"
+#include "../sdk/reLink.h"
 #include <cassert>
 #include <fstream>
 #include <iostream>
@@ -72,7 +72,7 @@ fs::path Prepare(const std::wstring& plugin, const Bytes& config) {
     assert(bin.filename()=="Win64" && bin.parent_path().filename()=="Binaries" &&
            bin.parent_path().parent_path().filename()=="End");
     auto folder=bin.parent_path().parent_path()/L"Mods"/plugin;
-    auto preview=bin/L"reFramework/Blueprints"/plugin;
+    auto preview=bin/L"reLink/Blueprints"/plugin;
     assert(!fs::exists(folder) && !fs::exists(preview));
     fs::create_directories(folder);
     fs::create_directories(preview);
@@ -183,7 +183,7 @@ void Demo(const wchar_t* exe, bool resume) {
     Write(profile,saved);
     auto receipt=GameBin()/L"vortex.deployment.bp-config-test.json";
     assert(!fs::exists(receipt));
-    std::ofstream(receipt)<<R"({"files":[{"relPath":"reFramework/Blueprints/Demo/reFramework.values"}]})";
+    std::ofstream(receipt)<<R"({"files":[{"relPath":"reLink/Blueprints/Demo/reLink.values"}]})";
     assert(!Commit(page,1,2) && actor.writes==before && Page().readOnly);
     assert(fs::remove(receipt));
     auto locked=CreateFileW(profile.c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,0,nullptr);
@@ -240,7 +240,7 @@ void Automatic() {
     const auto bin=GameBin();
     const auto root=bin.parent_path().parent_path()/"Mods/Auto";
     const auto base=root/"Content/Paks/WindowsNoEditor/AutoEnd-WindowsNoEditor";
-    const auto preview=bin/"reFramework/Blueprints/Auto";
+    const auto preview=bin/"reLink/Blueprints/Auto";
     fs::create_directories(base.parent_path());
     std::ofstream(root/"Auto.uplugin")<<"{}";
     Bytes asset=Fixture{}.Config();

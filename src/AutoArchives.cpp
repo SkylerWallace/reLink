@@ -1,5 +1,6 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
+#include "Names.h"
 #include <windows.h>
 #include "AutoArchives.h"
 #include "Libraries.h"
@@ -21,7 +22,7 @@ bool Plain(const fs::path& file, bool folder) {
 
 bool PackageFolder(const fs::path& folder) {
     // A manifest owns its whole directory, even if it is invalid or inaccessible.
-    for (auto name : {L"reFramework.json", L"settings.json", L"reFrameworkPlugin.dll", L"plugin.asi", embeddedClient}) {
+    for (auto name : {L"reLink.json", names::oldManifest, L"settings.json", L"reLinkPlugin.dll", names::oldPlugin, L"plugin.asi", embeddedClient}) {
         if (GetFileAttributesW((folder / name).c_str()) != INVALID_FILE_ATTRIBUTES ||
             GetLastError() != ERROR_FILE_NOT_FOUND) return false;
     }
@@ -39,7 +40,7 @@ bool ValidRoot(const fs::path& bin, const fs::path& root, bool loose) {
         return root == end / L"Content/Paks/~mods" && Plain(end / L"Content", true) &&
                Plain(root.parent_path(), true);
     }
-    if (root == bin / L"reFramework/Mods") return Plain(root.parent_path(), true);
+    if (names::Mods(bin,root)) return Plain(root.parent_path(), true);
     for (const auto& library : ActiveLibraries(bin)) if (root == library / L"Mods") return true;
     return false;
 }
@@ -226,7 +227,7 @@ bool DescribeArchive(Mod& mod, const Source& source, const Vortex& vortex) {
     mod.readOnly = false;
     mod.fields.clear();
     mod.description = source.loose ? L"Changes apply on restart without moving files."
-        : source.archiveRoot == GameBin() / L"reFramework/Mods"
+        : names::Mods(GameBin(),source.archiveRoot)
             ? L"Local archive. Changes apply at startup."
             : L"Detected archive. Enable to deploy on the next launch.";
     return true;
@@ -254,7 +255,7 @@ void GroupLooseCopies(Registry& mods, std::map<std::wstring,int>& counts) {
         auto& first=archive(indices.front());
         auto fingerprint = [](const fs::path& pak) -> std::wstring {
             std::error_code ec;
-            if (fs::exists(fs::path(pak).replace_extension(L".reFramework.json"),ec) || ec) return {};
+            if (fs::exists(names::Sidecar(pak),ec) || ec) return {};
             std::ifstream toc(fs::path(pak).replace_extension(L".utoc"),std::ios::binary);
             uint64_t container{};
             if (!toc.seekg(56).read(reinterpret_cast<char*>(&container),8) ||
@@ -320,7 +321,7 @@ fs::path PreferredPluginArchive(const fs::path& pak, uint64_t container) {
             for (auto p=path.parent_path(); p!=root.parent_path(); p=p.parent_path())
                 if (p==p.parent_path() || !Plain(p,true)) return {};
             if (fs::exists(parent/L"Binaries") || fs::exists(parent/L"Scripts") ||
-                fs::exists(parent/L"reFramework.json") || fs::exists(parent/L"settings.json")) return {};
+                fs::exists(names::Manifest(parent)) || fs::exists(parent/L"settings.json")) return {};
             for (const auto& entry : fs::directory_iterator(path.parent_path()))
                 if (Key(entry.path().extension())==L".pak" && entry.path()!=path) return {};
             auto hash=Digest(parent/(name+L".uplugin"));
@@ -386,7 +387,7 @@ bool AllowArchive(const fs::path& source, unsigned& priority) {
     auto it = decisions.find(Key(source));
     if (it == decisions.end()) {
         // Only rank our own generated names when mixing both layouts.
-        if (!deployedRanks.empty() && Key(source.parent_path().filename()) == L"~reframework") {
+        if (!deployedRanks.empty() && (Key(source.parent_path().filename()) == L"~relink" || Key(source.parent_path().filename()) == Key(names::oldDeployment))) {
             const auto name = Key(source.filename());
             if (name.size() > 15 && name.compare(0, 3, L"rf_") == 0 && name[8] == L'_' &&
                 name.compare(name.size() - 6, 6, L"_p.pak") == 0) {

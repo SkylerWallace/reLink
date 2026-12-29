@@ -61,7 +61,7 @@ a copy of reLink, and a preloaded module. Keep the standalone DLL tests.
 
 In an isolated Steam 1.005 installation with portable mode, copy the
 test CompilerProxy.dll as reLink.next.dll and put its SHA-256 in
-reFramework/Data/reLink.next.sha256. Confirm the load trace precedes
+reLink/Data/reLink.next.sha256. Confirm the load trace precedes
 archive pre-mount, the process contains both modules, and title startup
 completes. Test actual loader releases separately before claiming support.
 
@@ -104,7 +104,7 @@ of `LoaderTests.exe enabled`. Check one external start and zero managed
 starts. Repeat with fresh trees using `disabled` and either
 `LoadRecursively=0` or `LoadPlugins=0` under `[GlobalSets]` in
 `Win64/global.ini`. Expect zero external starts and one managed start.
-Check `reFramework/Data/Reports` for version, relative paths, module state,
+Check `reLink/Data/Reports` for version, relative paths, module state,
 and Windows errors. Keep UAL out of the player and author packages.
 
 LoaderTests also checks a renamed rule-based adapter against the nested
@@ -118,8 +118,8 @@ Both inventory rows must include the same SHA-256 in either case.
 
 For the live check, use a disposable Steam 1.005 copy with portable data,
 UAL as dsound.dll, and a traced sample in plugins/Sample/Counter.asi.
-Place an identical ManagedCopy.asi in an isolated reFramework/Mods folder
-with a matching initializeASI rule in reFramework/Compatibility. On this
+Place an identical ManagedCopy.asi in an isolated reLink/Mods folder
+with a matching initializeASI rule in reLink/Compatibility. On this
 build, Options > Mods > Compatibility showed the loader as loaded, the
 external ASI as a duplicate, and the adapter as blocked. Verify one sample
 initialization and return to the eight Options categories without changes.
@@ -253,7 +253,7 @@ For startup and menu changes, compare the same isolated Steam 1.005
 loadout with Shader Injector absent and enabled. Keep the profile,
 outfits, and other loaders fixed. Record the injector version, a fresh
 ShaderInjector.log showing D3D12 hooks and shader replacement, and
-the matching RebirthUI and reFramework logs. Check the title screen,
+the matching RebirthUI and reLink logs. Check the title screen,
 Options → Mods, the retroFITS settings page, and Back. Compare archive
 decisions. Record ReShade separately when present. A visible overlay
 alone does not establish that replacement shaders or the menu work.
@@ -339,7 +339,7 @@ crash investigation below. Keep live compatibility open until verified.
 - `VortexTests` exercises both locations with disposable hardlinks.
   A partial deployment must stay read-only. With a verified DLL and
   manifest, startup and profile edits leave the installed files intact.
-  Repeat with an embedded `REFRAMEWORK_MANIFEST` resource and no sidecar.
+  Repeat with an embedded `RELINK_MANIFEST` resource and no sidecar.
   Require discovery without code execution, explicit sidecar precedence,
   rejection of mixed Unreal packages, and a persistent Off switch.
 - On December 17, 2026 the same retroFITS ZIP was installed in both Steam
@@ -386,7 +386,7 @@ before claiming wardrobe support. See the [setup](ReunionClients.md#dresscode-wi
 
 ## 1.1.0 single-DLL packages
 
-On Steam 1.005 (build 23447986), the reissued reFramework and retroFITS
+On Steam 1.005 (build 23447986), the reissued reLink and retroFITS
 2.0.0 DLLs reached the title screen together. The client directory contained
 only its DLL. Both versions were present in the game process and the startup
 log confirmed one retroFITS activation. This run covered discovery and
@@ -645,7 +645,7 @@ sizes. This was the only 44-byte container header found in the loadout.
 dumps show the same worker-thread failure with the above stack hash.
 The reader consumed 44 bytes, the package count was -1, and the first
 entry pointer was null. Two historical module lists contained neither
-the local D3DCompiler proxy nor a named reFramework DLL. The dumps do
+the local D3DCompiler proxy nor a named reLink DLL. The dumps do
 not name the input file. StoryStepsCore is the leading suspect. The final
 archive name in the log cannot identify which asynchronous read failed.
 
@@ -657,7 +657,7 @@ cannot certify this package.
 ## Automatic local startup
 
 Use a clean Default profile on Steam 1.005 with existing IoStore packs.
-Install a dual-mode loader under Win64/reFramework/Mods. Verify that its
+Install a dual-mode loader under Win64/reLink/Mods. Verify that its
 handler runs before the first mount, the title opens without a setup
 dialog, and no second launch is needed. Replace the DLL while closed and
 repeat with the same framework. Turn the loader off in a fixture without
@@ -852,7 +852,7 @@ separate gameplay checks.
    helper under another mod and omit the warp helper. Expect three companion
    warnings. Restore both and check that the warnings clear.
 3. Repeat the 4.5.4 full profile. Add the two same-title plugin descriptors
-   with lab-owned receipt links in separate reFramework/Mods subfolders.
+   with lab-owned receipt links in separate reLink/Mods subfolders.
    Add both Party Fix DLL folders there, leaving out PartyBossWarpFix.dll.
    Keep UE4SS out of this run. Check title Options → Mods → Compatibility,
    wrap to the last row, and confirm the labels, owners, missing requirements,
@@ -1068,6 +1068,17 @@ This run tested discovery only. It did not start the library components.
   Count class, method, and field lookups including synchronous row callbacks.
   Keep timing probes out of the shipped DLL.
 
+## reLink filename transition
+
+- Start with a clean installation and verify new manifests, plugin DLLs,
+  SDK includes, portable data, state files, logs, and tools use reLink.
+- Mix an existing local package with a new one. Edit the old INI, confirm
+  the original profile and library selection, and verify the new manifest
+  wins when both names are present. Reject a stale save after the switch.
+- Check an older DLL package and archive sidecar. Reject player state in
+  either layout. Upgrade a paired ZIP to the standalone DLL, roll back,
+  and verify the original host, deployment, and plugin files.
+
 ## Batch 4.4.4 author workflow
 
 - Generate INI and JSON manifests from an extracted kit with `--guide`.
@@ -1089,7 +1100,7 @@ This run tested discovery only. It did not start the library components.
   the existing loader owns startup and that a missing host uses the
   original fallback. For ManagedNative, test restart-only changes.
 - Compile the generated Native example with the extracted SDK in an x64
-  developer shell and check its folder with reFrameworkCheck --package.
+  developer shell and check its folder with reLinkCheck --package.
 - Generate a Blueprint manifest for the RFSettings Actor and an Ini
   manifest for Camera Guide. Use separate IDs, install the cooked Actor
   as described below and copy examples/QuickCamera/Camera.ini beside the
@@ -1157,9 +1168,9 @@ This run tested discovery only. It did not start the library components.
   disposable configurations. Keep the full manifest and legacy suites.
   Reject ambiguous controls, unsafe paths, duplicate targets, and stale
   edits. Malformed archive metadata must preserve disabled state.
-- On standalone Steam 1.005, place QuickCamera in the local reFramework
+- On standalone Steam 1.005, place QuickCamera in the local reLink
   Mods folder. Place QuickHUD and a disabled GuardianBlade_P set in the
-  external library's Mods folder. Add GuardianBlade_P.reFramework.json
+  external library's Mods folder. Add GuardianBlade_P.reLink.json
   with a custom name, version, author, icon, and description.
 - Use title Options → Mods. Set Quick HUD → Hints to On. Check the
   external player copy, unknown JSON keys, and untouched package seed.
@@ -1370,7 +1381,7 @@ Changing Booth and the controller right stick.
    Lei'd. Check its own thumbnail and 13 checkboxes. Change Cloud's lei,
    restart, verify the saved value, and reset it. Compare the original
    package and profile hashes.
-2. Add [Setting Controls](../examples/SettingControls/reFramework.json).
+2. Add [Setting Controls](../examples/SettingControls/reLink.json).
    Toggle the switch. Change Camera Mode to Standard. Zoom must disappear,
    and the next row must edit Distance. Set Distance to 7, step Strength
    down to 0.4, type rg as a preset name, collapse, and expand Preview,
@@ -1747,7 +1758,7 @@ The retroFITS reference implementation in CustomModelImport.cpp
 (MountRebirth105) passes an absolute PAK path to the game's mount function
 with IoStore enabled. It also resolves a platform file, registers virtual
 plugin roots, and uses a mount function supplied by the retroFITS startup
-integration. Those bindings and timing are absent from reFramework.
+integration. Those bindings and timing are absent from reLink.
 Its current title callback occurs after the initial game archive scan.
 Do not treat the working DLL path as proof that late IoStore mounting
 works. The next experiment should verify mount timing, precedence, and
@@ -1796,7 +1807,7 @@ Steam 1.005 title check for changes to these paths.
    it, and enable again. Expect a single start or stop per transition.
 2. Change Diagnostics to On. Use R (Y / Triangle) to restore only that
    row. Change it again. Use G (X / Square) and cancel, then confirm.
-   Inspect values.json and reFramework.state.json separately. Verify both
+   Inspect values.json and reLink.state.json separately. Verify both
    lower-right glyphs and check that no reset actions appear as values.
 3. Enable a second independent package. Return to Mods → Load Order.
    Move a row, place it, and use Back. Cancel the first prompt and then save. Check the
@@ -1939,7 +1950,7 @@ the player's installation, mod list, and saves untouched.
 
 1. Build a clean standalone package with no bridge, UE4SS headers, libraries, or
    environment overrides. Check packaged files and DLL imports for dependencies.
-2. Start with the base game and reFramework alone. Verify that Settings opens,
+2. Start with the base game and reLink alone. Verify that Settings opens,
    MCM shows only reLink Settings, stock options still apply, and Back restores focus.
 3. Install only the framework's sample mod. Change a toggle, cancel a second edit,
    restart, and verify the first change persisted. Check its native menu entry.
@@ -2247,7 +2258,7 @@ Zack could not be selected in the solo test. No in-game result was
 established for the guest battles, animations, materia, or Stream Guard
 visuals and audio. Check the weapon on Zack. Cloud's Nail Bat is the
 internal table reference and does not identify the visible recipient.
-The corrected build was exercised with the standalone reFramework proxy.
+The corrected build was exercised with the standalone reLink proxy.
 The updated optional retroFITS pair was packaged separately and has not
 been live-tested in this batch.
 
@@ -2467,7 +2478,7 @@ Run ArchiveTests with a root proxy and nested DLLs sharing the same
 filename. Check explicit enable, changed digest, disabled clients, page
 ownership, and failed registration rollback. Verify the release ZIP has
 only one client DLL and no player state. Test that DLL beside the game
-and under reFramework/Mods in separate profiles. On Steam 1.005 both
+and under reLink/Mods in separate profiles. On Steam 1.005 both
 placements reached the title screen. Managed startup reported one handler
 and eight settings. Save and restore Outfit Sort. Verify field equipment
 and archive conversion with actual packs before release.
@@ -2512,7 +2523,7 @@ outfit and unearned outfits from a chest, a shop, and a quest.
   Reset both settings and verify unrelated favorites survive.
 * Compare standalone startup before shipping a pair. B4SoloFits ran
   retroFITS 1.3.0 on Steam 1.005 with the managed packs parked outside
-  Paks. Six entries registered without reFramework.dll loaded. B4SoloRF
+  Paks. Six entries registered without reLink.dll loaded. B4SoloRF
   reached the field and equipment screen with the framework provider
   active, retroFITS absent, and two shared clients registered.
 * In the isolated Steam 1.005 lab, B4Cold and B4Warm accepted 20 archives

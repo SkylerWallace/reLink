@@ -24,7 +24,7 @@ def trace(restart):
                    "scroll rows=36 capacity=12 side=right original=1 ok=1", "focus row=12",
                    "focus row=13", "cancel row=13 index=6"]
     events += ["scroll restored=1", "back count=8 focus=7"]
-    return ([f"1 t=1 reFramework title MCM prototype pid={1 + restart}"] +
+    return ([f"1 t=1 reLink title MCM prototype pid={1 + restart}"] +
             ["2 t=1 MCM " + event for event in events] +
             ["3 t=1 OnOptionListPressedItem index=0 left=8 right=15 bytes=4",
              "4 t=1 detaching callbacks=1"])

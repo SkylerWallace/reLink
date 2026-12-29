@@ -72,7 +72,7 @@ points and framework exports.
 2. Start the game once. The optional loader stays blocked without approval.
    Open **Options > Mods > reLink Settings > Loadout Profile > New or browse...**.
    Go up one level from `Profiles` to the installation's data folder.
-   In portable mode this is `Win64/reFramework/Data`. Close the game.
+   In portable mode this is `Win64/reLink/Data`. Close the game.
 3. In PowerShell in the game's `Win64` folder, run
    `(Get-FileHash -Algorithm SHA256 -LiteralPath .\reLink.next.dll).Hash`.
    Check the file's source and compare with the author's checksum when
@@ -141,11 +141,11 @@ extension, account, or network connection is needed.
 | Ambiguous rules | Two or more definitions match the same file. None wins. Remove the duplicate definition. |
 | Invalid, Not checked, or Incomplete | Review the indicated JSON file, path, size, or scan limits. |
 
-The built-in database covers fingerprints for Reunion, the independent party provider, Modded Command Menu, Party Mod Manager, UE4SS and its proxy, the 1.005 fix, Kismet Debugger, FFVIIHook, the original Reunion menu, Dresscode, Party Fix and its optional components, StoryStepsCore, and Chapter Select Plus. See the [compatibility matrix in the source repository](https://github.com/SkylerWallace/reFramework/blob/main/docs/RealModValidation.md#legacy-compatibility-matrix) for the scope of the checks. They come from the Steam 1.005 test profiles. Matching provider descriptors cannot establish that the provider owns every package. Use the [independent party checks](PartyPreview.md) for that group.
+The built-in database covers fingerprints for Reunion, the independent party provider, Modded Command Menu, Party Mod Manager, UE4SS and its proxy, the 1.005 fix, Kismet Debugger, FFVIIHook, the original Reunion menu, Dresscode, Party Fix and its optional components, StoryStepsCore, and Chapter Select Plus. See the [compatibility matrix in the source repository](https://github.com/SkylerWallace/reLink/blob/main/docs/RealModValidation.md#legacy-compatibility-matrix) for the scope of the checks. They come from the Steam 1.005 test profiles. Matching provider descriptors cannot establish that the provider owns every package. Use the [independent party checks](PartyPreview.md) for that group.
 
 ## Add a local definition
 
-Place one UTF-8 JSON file per fingerprint in `End/Binaries/Win64/reFramework/Compatibility`. Create the folder if needed. This file belongs to the framework installation and applies across profiles. No editor, compiler, or changes to the original download are required.
+Place one UTF-8 JSON file per fingerprint in `End/Binaries/Win64/reLink/Compatibility`. Create the folder if needed. This file belongs to the framework installation and applies across profiles. No editor, compiler, or changes to the original download are required.
 
 ```json
 {
@@ -179,10 +179,10 @@ A compatibility maintainer can supply a small definition for a tested build.
 The original author can keep the existing filename and distribution. A
 matching definition makes a mod **available**. Only the player can turn it on.
 
-1. Put the original file in its own folder under `reFramework/Mods` or an
+1. Put the original file in its own folder under `reLink/Mods` or an
    active external library's `Mods` folder. Keep it out of Win64 and other
    loaders' startup folders. Keep any ordinary text and INI files beside it.
-2. Install the definition in `Win64/reFramework/Compatibility`. In Options →
+2. Install the definition in `Win64/reLink/Compatibility`. In Options →
    Mods → Compatibility look for **Adapter available**. Confirm the location.
 3. Open its separate page under **Mods**, verify the name and hash prefix,
    then turn **Enabled** on. Use **Load Order → Game Ready** to set its
@@ -236,7 +236,7 @@ stores its own choices. Removing the binary or rule prevents the next start.
 
 ## Locations and limits
 
-- The game Win64 folder includes ASIs, common proxy filenames, and files named by rules. The bootstrap names D3DCompiler_43.dll and reFramework.dll are reserved here. A generic DLL in Win64 needs a definition or a verified Vortex hardlink.
+- The game Win64 folder includes ASIs, common proxy filenames, and files named by rules. The bootstrap names D3DCompiler_43.dll and reLink.dll are reserved here. A generic DLL in Win64 needs a definition or a verified Vortex hardlink.
 - The scanner checks Win64/ue4ss and its Mods folders including each mod's dlls subfolder. End/Mods includes plugin descriptors and native candidates. Under End/Content/Paks/~mods the scanner checks named .utoc indexes. Verified Vortex deployments also contribute other .utoc indexes, PAKs, and UE4SS Mods entry points at Scripts/main.lua.
-- The dedicated reFramework/Mods folder and active external Mods directories include DLLs, ASIs, plugin descriptors, and named indexes. Files may be at the root, one directory down, or in a mod's dlls folder. Manifest-managed subfolders are excluded. Reparse points and hidden dot directories are skipped.
+- The dedicated reLink/Mods folder and active external Mods directories include DLLs, ASIs, plugin descriptors, and named indexes. Files may be at the root, one directory down, or in a mod's dlls folder. Manifest-managed subfolders are excluded. Reparse points and hidden dot directories are skipped.
 - A scan examines up to 4,096 entries, 512 regular candidates, and up to 512 additional Vortex components. Only files named in the catalog are hashed, up to 32 MiB per file and 64 MiB in total per scan. Existing compatibility rows take priority within the native 128-row limit. The log lists the findings even when the page fills.

@@ -1,5 +1,6 @@
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
+#include "Names.h"
 #include <windows.h>
 #include "LegacyAdapter.h"
 #include "Vortex.h"
@@ -173,7 +174,7 @@ struct Scanner {
             const auto name = path.filename().wstring();
             if (name.front() == L'.') continue;
             if (children && it->is_directory(ec) && Plain(path,true)) {
-                if (location != Location::Loader && (fs::exists(path/L"reFramework.json",ec) ||
+                if (location != Location::Loader && (!names::Missing(names::Manifest(path)) ||
                     (location == Location::Libraries && fs::exists(path/L"settings.json",ec)))) continue;
                 const auto child = prefix + name + L"/";
                 Directory(path,child,location,false);
@@ -191,7 +192,7 @@ struct Scanner {
             String version;
             if (location == Location::Bin) {
                 // The host or the paired bootstrap owns these names in Win64.
-                if (Same(name,L"reFramework.dll") || Same(name,L"D3DCompiler_43.dll")) continue;
+                if (Same(name,L"reLink.dll") || Same(name,names::oldCore) || Same(name,L"D3DCompiler_43.dll")) continue;
                 ual=Same(ext,L".dll") && UltimateLoader(path,version);
                 if (!ual && !Same(ext,L".asi") && !IsProxy(name) && !Named(name)) {
                     if (native) Component(path,prefix+name,location,L"DLL");
@@ -367,7 +368,7 @@ bool Isolated(const fs::path& bin, const fs::path& binary, const Vortex& vortex)
         for (auto type : {L".asi",L".dll",L".uplugin",L".pak",L".utoc",L".ucas"})
             if (Same(ext,type)) return false;
         const auto name = item.path().filename().wstring();
-        if (Same(name,L"settings.json") || Same(name,L"reFramework.json")) return false;
+        if (Same(name,L"settings.json") || Same(name,L"reLink.json") || Same(name,names::oldManifest)) return false;
     }
     return true;
 }
@@ -571,8 +572,8 @@ std::vector<Finding> Collect(const fs::path& bin, std::vector<Adapter>* adapters
         scan.Directory(end/L"Mods",L"End/Mods/",Location::Plugins,true);
         if (Plain(end/L"Content",true) && Plain(end/L"Content/Paks",true))
             scan.Directory(end/L"Content/Paks/~mods",L"~mods/",Location::Archives,true);
-        if (Plain(bin/L"reFramework",true))
-            scan.Directory(bin/L"reFramework/Mods",L"reFramework/Mods/",Location::Libraries,true);
+        for (auto name : {L"reLink",names::oldRoot}) if (Plain(bin/name,true))
+            scan.Directory(bin/name/L"Mods",String(name)+L"/Mods/",Location::Libraries,true);
         size_t number{};
         for (const auto& root : ActiveLibraries(bin)) {
             CheckDataPath(root,false);

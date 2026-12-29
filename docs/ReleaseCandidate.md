@@ -1,4 +1,4 @@
-# reFramework 1.0.0-rc.1
+# reLink 1.0.0-rc.1
 
 Private Windows x64 candidate tested on December 16, 2026. This report
 covers the ZIPs below. Repeat these checks for any release rebuild.
@@ -57,7 +57,7 @@ the independent one. Both use the same Unreal package path.
 | --- | --- |
 | Standalone ZIP | `e3a4db5cace72a82ea3b8deb46a21ea67f95d6dbdd9b65376c40f3ac4eb1fc05` |
 | D3DCompiler_43.dll | `31d20397a78429a3ce82b2ceaad2ad348355e165e2a1ebd29a5ef054de340917` |
-| reFrameworkHost.exe | `a3f4e85f59185cbf5e931cd41997147ed56c0b12299fe8b9dac6645d7c6bb587` |
+| reLinkHost.exe | `a3f4e85f59185cbf5e931cd41997147ed56c0b12299fe8b9dac6645d7c6bb587` |
 | AuthorKit ZIP | `c143d5325ce4525173bcd012fdb0153c64689e66dc969b124daebaf137909a7d` |
 
 - The [package rehearsal](Release.md) passed installation, upgrade from

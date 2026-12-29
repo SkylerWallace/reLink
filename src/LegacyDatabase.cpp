@@ -1,5 +1,6 @@
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
+#include "Names.h"
 #include <windows.h>
 #include "Json.h"
 #include "LegacyAdapter.h"
@@ -166,7 +167,7 @@ Rule Parse(const fs::path& path) {
         Require(JsonText(obj.at("adapter")) == L"initializeASI" && rule.id.back() != L'.');
         Require(!_wcsicmp(ext.c_str(),L".dll") || !_wcsicmp(ext.c_str(),L".asi"));
         Require(!IsProxy(rule.file));
-        for (auto reserved : {L"reFramework.dll",L"reFrameworkPlugin.dll",L"UE4SS.dll",L"main.dll"})
+        for (auto reserved : {L"reLink.dll",names::oldCore,L"reLinkPlugin.dll",names::oldPlugin,L"UE4SS.dll",L"main.dll"})
             Require(_wcsicmp(rule.file.c_str(),reserved) != 0);
         for (const auto& builtIn : Defaults())
             Require(rule.id != builtIn.id && _wcsicmp(rule.sha256.c_str(),builtIn.sha256.c_str()) != 0);
@@ -201,7 +202,7 @@ bool StandardClient(const fs::path& descriptor, bool* needsGraph) {
 
 std::vector<Rule> Database(const fs::path& bin, std::vector<Finding>& warnings) {
     auto rules = Defaults();
-    const auto root = bin / L"reFramework/Compatibility";
+    const auto root = names::Directory(bin,L"Compatibility");
     try {
         CheckDataPath(root,false);
         if (!fs::exists(root)) return rules;

@@ -1,5 +1,6 @@
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
+#include "Names.h"
 #include <windows.h>
 #include "BlueprintConfig.h"
 #include "Libraries.h"
@@ -162,14 +163,14 @@ std::string Inspect(const Provider& p, BlueprintData* data=nullptr) {
     Plain(p.folder.parent_path());
     Plain(p.folder);
     Plain(p.folder/(p.plugin+L".uplugin"),false);
-    Check(!fs::exists(p.folder/L"reFramework.json"));
+    Check(!fs::exists(names::Manifest(p.folder)));
     const Vortex ownership(bin);
     const bool automatic=!p.automatic.material.empty();
     if (automatic) {
         CheckDataPath(p.preview,false);
         Check(ClientMaterial(p.plugin,ownership)==p.automatic.material);
     } else {
-        Plain(bin/L"reFramework");
+        Plain(p.preview.parent_path().parent_path());
         Plain(p.preview.parent_path());
         Plain(p.preview);
     }
@@ -274,7 +275,7 @@ bool Deliver(const Provider& p, const Values& values, const Fields& expected) no
 
 std::string Preferences(const Provider& p) {
     Check(ValuesFile(GameBin(),p.plugin,false,true)==p.profile);
-    return ReadConfig(ReadPath(p.profile,p.preview/L"reFramework.values"));
+    return ReadConfig(ReadPath(p.profile,names::Prefer(p.preview/L"reLink.values",p.preview/names::oldValues)));
 }
 
 bool Unchanged(const Provider& p) {
@@ -331,7 +332,7 @@ uint64_t Register(const RF_BPProvider* api,const ClientDefaults* defaults) noexc
         Check(p.module && p.module==Owner(p.apply));
         const auto bin=GameBin();
         p.folder=bin.parent_path().parent_path()/L"Mods"/p.plugin;
-        p.preview=bin/L"reFramework/Blueprints"/p.plugin;
+        p.preview=names::Directory(bin,L"Blueprints")/p.plugin;
         p.profile=ValuesFile(bin,p.plugin,false,true);
         BlueprintData data;
         if (defaults) {

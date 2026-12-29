@@ -3,7 +3,7 @@
   "VersionName": "0.0.1",
   "Category": "Modding",
   "CanContainContent": true,
-  "FriendlyName": "reFramework experimental legacy provider",
+  "FriendlyName": "reLink experimental legacy provider",
   "Description": "Independent legacy Blueprint compatibility test. Do not install alongside Reunion.",
   "FileVersion": 3
 }

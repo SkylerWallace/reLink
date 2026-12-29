@@ -8,7 +8,7 @@ The player needs reLink and your plugin. This path uses no editor module
 at runtime, provider assets, native adapter, Reunion Mod Loader, or UE4SS.
 
 1. Start with the [ordinary Actor layout](Blueprints.md#minimal-actor).
-   Put [reFramework.json](../examples/RFSettings/reFramework.json) next to
+   Put [reLink.json](../examples/RFSettings/reLink.json) next to
    your .uplugin. Change the id, metadata, actor asset name, and settings.
    Keep `management.type` set to `blueprint` and `settingsFunction` set to true.
 2. On the concrete Actor Blueprint create a public, impure **function**
@@ -108,7 +108,7 @@ For an external SDK adapter, use the manual export workflow below.
 
 1. Install the plugin as `End/Mods/<Name>/<Name>.uplugin` without a management
    manifest. Export the original `DA_ModConfig.uasset` to
-   `Win64/reFramework/Blueprints/<Name>/`. Use the exact plugin stem. A provider
+   `Win64/reLink/Blueprints/<Name>/`. Use the exact plugin stem. A provider
    connects to this existing inventory entry. The adapter itself can be a
    separately managed native plugin.
 2. Include [sdk/BlueprintConfig.h](../sdk/BlueprintConfig.h) and resolve
@@ -197,7 +197,7 @@ the provider always receives floats.
 
 The first registration reads live values without forcing defaults. After a
 successful edit, the framework stores the named typed values in
-`Settings/bp-<plugin>/reFramework.values` in [player settings](Profiles.md).
+`Settings/bp-<plugin>/reLink.values` in [player settings](Profiles.md).
 A previous file beside the preview remains a seed. The file includes the plugin name
 and the BLAKE3-160 digest of the inspected config. The next registration
 replays that profile and verifies readback. These settings follow the plugin across saves

@@ -87,7 +87,7 @@ fs::path Fixture(const fs::path& root, const char* id, const char* actor, const 
     const auto packs = folder / "Content/Paks/WindowsNoEditor";
     fs::create_directories(packs);
     std::ofstream(folder / (std::string(id)+".uplugin")) << "{}";
-    std::ofstream(folder / "reFramework.json")
+    std::ofstream(folder / "reLink.json")
         << "{\"schema\":2,\"id\":\"" << id << "\",\"name\":\"" << id
         << "\",\"description\":\"Test\",\"management\":{\"type\":\"blueprint\",\"actor\":\""
         << actor << "\"" << extra << "}}";
@@ -100,7 +100,7 @@ void SettingsTest(const fs::path& root) {
     using namespace settings::blueprint;
     Fixture(root,"typed","BP_RFSettings");
     Fixture(root,"empty","BP_Test",",\"settingsFunction\":true");
-    fs::copy_file("../examples/RFSettings/reFramework.json",root/"typed/reFramework.json",
+    fs::copy_file("../examples/RFSettings/reLink.json",root/"typed/reLink.json",
                   fs::copy_options::overwrite_existing);
     auto mods=DiscoverMods();
     assert(Find(mods,L"empty")==-1);
@@ -224,9 +224,9 @@ int main() {
     assert(!CompatibleGraphs(child,parent));
     const auto root=bin.parent_path().parent_path() / "Mods";
     SettingsTest(root);
-    const auto group=bin/"reFramework/Mods/PartyCompatibility";
+    const auto group=bin/"reLink/Mods/PartyCompatibility";
     fs::create_directories(group);
-    std::ofstream(group/"reFramework.json") << R"({"schema":2,"id":"reframework.party","name":"Party","description":"test","management":{"type":"legacyParty"}})";
+    std::ofstream(group/"reLink.json") << R"({"schema":2,"id":"reframework.party","name":"Party","description":"test","management":{"type":"legacyParty"}})";
     auto initial=DiscoverMods();
     auto groupIndex=Find(initial,L"reframework.party");
     assert(groupIndex>=0 && initial[groupIndex].manager.legacyParty);
@@ -253,7 +253,7 @@ int main() {
     assert(!PartyPackagesExclusive(isolated));
     index(bundled,4);
     assert(PartyPackagesExclusive(isolated));
-    auto patch=isolated/"Content/Paks/~reFramework/another.utoc";
+    auto patch=isolated/"Content/Paks/~reLink/another.utoc";
     index(patch,2);
     assert(!PartyPackagesExclusive(isolated));
     index(patch,4); // A collision unrelated to the party group is allowed.
@@ -286,7 +286,7 @@ int main() {
     Fixture(root,"invalid","../Other");
     Fixture(root,"hot","BP_Test",",\"hot\":true");
     Fixture(root,"missing","BP_Test",",\"autoStart\":false,\"requires\":[\"absent\"]");
-    Fixture(bin / "reFramework/Mods","wrongroot","BP_Test");
+    Fixture(bin / "reLink/Mods","wrongroot","BP_Test");
     auto changed=Fixture(root,"changed","BP_Test",",\"autoStart\":false");
     auto extra=Fixture(root,"extra","BP_Test");
     std::ofstream(extra / "other.pak") << "ambiguous";
@@ -298,7 +298,7 @@ int main() {
     assert(mods[legacy].fields.size()==2 && mods[legacy].fields[1].choices[0]==L"Missing");
     fs::create_directories(root/"FF7RML");
     std::ofstream(root/"FF7RML/FF7RML.uplugin")
-        << R"({"FriendlyName":"reFramework experimental legacy provider"})";
+        << R"({"FriendlyName":"reLink experimental legacy provider"})";
     auto independent=DiscoverMods();
     const auto& dependency=independent.at(Find(independent,L"@plugin/Legacy")).fields.at(1);
     assert(dependency.label==L"Independent provider" && dependency.choices[0]==L"Installed");

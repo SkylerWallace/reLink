@@ -43,7 +43,7 @@ below remain available for the explicit two-client manifest.
    End/Mods/FF7RModToolsAPI and End/Mods/PartyModMenu. Each plugin folder
    contains its own descriptor and Content/Paks/WindowsNoEditor archive
    trio. Keep the original client files and names intact.
-2. Extract reFramework-PartyPreview.zip to a **separate empty directory**.
+2. Extract reLink-PartyPreview.zip to a **separate empty directory**.
    Copy its End/Mods/FF7RML folder into the test End/Mods folder only
    after the above ownership check. Never merge or overwrite this folder.
 3. From the extracted preview directory, run the following in PowerShell
@@ -81,8 +81,8 @@ python -B .\tools\prepare_party.py --end $end --check-only
 $codec = 'D:\LocalTools\oo2core_8_win64.dll'
 foreach ($id in 'PartyModMenu','FF7RModToolsAPI') {
     $toc = Get-ChildItem "$end\Mods\$id\Content\Paks\WindowsNoEditor" -Filter *.utoc
-    $dest = "$end\Binaries\Win64\reFramework\Blueprints\$id"
-    .\tools\reFrameworkBlueprintExport.exe $toc.FullName $codec $dest
+    $dest = "$end\Binaries\Win64\reLink\Blueprints\$id"
+    .\tools\reLinkBlueprintExport.exe $toc.FullName $codec $dest
     if ($LASTEXITCODE) { throw "Snapshot export failed for $id" }
 }
 ```
@@ -93,11 +93,11 @@ foreach ($id in 'PartyModMenu','FF7RModToolsAPI') {
    `Blueprint command lookup singleton=1 extension=1` at startup and
    after entering the field. With automatic extraction or valid snapshots,
    expect two command menu toggles and four PMM toggles. Registration
-   reads back any stored reFramework.values before activation. Reopen
+   reads back any stored reLink.values before activation. Reopen
    Options to refresh the list. See [configuration](BlueprintConfig.md).
 6. To remove the preview, disable the group, quit the game, and move the
-   independent FF7RML folder and reFramework/Mods/PartyCompatibility out
-   of the test tree. Back up reFramework/Blueprints before removing test
+   independent FF7RML folder and reLink/Mods/PartyCompatibility out
+   of the test tree. Back up reLink/Blueprints before removing test
    profiles. Keep incompatible clients out of the next launch until their
    matching provider is in place.
 

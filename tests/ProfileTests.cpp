@@ -27,19 +27,19 @@ Mod LoadMod() {
 void Run() {
     const auto bin = GameBin();
     const auto end = bin.parent_path().parent_path();
-    const auto local = bin / L"reFramework/Mods/Palette";
+    const auto local = bin / L"reLink/Mods/Palette";
     const auto library = end.parent_path().parent_path() / "Wardrobe";
-    const auto deployed = end / "Content/Paks/~reFramework/rf_10000_palette_P.pak";
+    const auto deployed = end / "Content/Paks/~reLink/rf_10000_palette_P.pak";
     fs::create_directories(library / "Mods");
     fs::create_directories(end / "Content/Paks");
-    Put(bin / "reFramework.library.txt", library.u8string());
-    Put(local / "reFramework.json", R"({"schema":2,"id":"palette","name":"Palette","description":"Profiles",
+    Put(bin / "reLink.library.txt", library.u8string());
+    Put(local / "reLink.json", R"({"schema":2,"id":"palette","name":"Palette","description":"Profiles",
         "settings":[{"id":"hint","type":"toggle","default":false,"label":"Hints","help":"Display hints."}],
         "management":{"type":"archive","variants":["blue","gold"]}})");
     Put(local / "Packages/blue/demo.pak", "blue");
     Put(local / "Packages/gold/demo.pak", "gold");
     const auto seed = local / "values.json";
-    const auto legacy = local / "reFramework.state.json";
+    const auto legacy = local / "reLink.state.json";
     Put(seed, R"({"hint":true,"foreign":3})");
     const std::string state = R"({"id":"palette","@enabled":true,"@order":11,"@variant":"gold"})";
     Put(legacy, state);
@@ -60,7 +60,7 @@ void Run() {
     const auto global = ValuesFile(bin, L"palette", false);
     wchar_t appdata[MAX_PATH]{};
     assert(GetEnvironmentVariableW(L"LOCALAPPDATA", appdata, MAX_PATH));
-    assert(global == fs::path(appdata) / "reFramework/FF7Rebirth/Settings/mod-palette/values.json");
+    assert(global == fs::path(appdata) / "reLink/FF7Rebirth/Settings/mod-palette/values.json");
     auto mod = LoadMod();
     assert(mod.fields[0].saved && mod.fields[1].saved && mod.fields[2].saved == 11 && mod.fields[3].saved == 1);
     assert(Commit(mod, 0, 0) && ReadConfig(global).find("\"foreign\":3") != std::string::npos);
@@ -128,11 +128,11 @@ void Run() {
     Put(selector, "Default\n..");
     assert(!ReadLibraries(bin).valid && !FinishLibraries(true) && ReadConfig(deployed) == "blue");
 
-    Put(bin / "reFramework.portable", "portable");
+    Put(bin / "reLink.portable", "portable");
     auto portable = ReadProfiles(bin);
     assert(ReadFavorites().empty() && SaveFavorites({}, {L"portable"}));
     assert(ReadFavorites() == Favorites{L"portable"});
-    assert(portable.home == bin / L"reFramework/Data" && portable.current == L"Default");
+    assert(portable.home == bin / L"reLink/Data" && portable.current == L"Default");
     const auto portableValues = ValuesFile(bin, L"palette", true);
     assert(portableValues == portable.home / "Settings/mod-palette/values.json");
     Put(portableValues, R"({"hint":true})");

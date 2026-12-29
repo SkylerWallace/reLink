@@ -1,4 +1,4 @@
-# reFramework · Sample Mod
+# reLink · Sample Mod
 
 **Options → Mods → Sample Mod**
 
@@ -22,7 +22,7 @@ Copy these items from the ZIP into `End\Binaries\Win64` beside
 `ff7rebirth_.exe`, preserving the directory structure.
 
 - `D3DCompiler_43.dll`
-- `reFramework\Mods\SampleMod\settings.json`
+- `reLink\Mods\SampleMod\settings.json`
 
 The DLL forwards the one compiler function imported by the tested games.
 It uses the Windows JSON runtime and rebirth_addr (MIT, CaitGPT). No UE4SS,
@@ -95,7 +95,7 @@ Install only Sample Mod for this test. Start with no saved sample values in a di
 
 Build with `Build.cmd` using Visual Studio x64 C++ tools and a Windows SDK. The interactive DLL is under `build\Prototype`. Keep the
 separate observer in the parent folder out of this test. Use the two
-`%TEMP%\reFramework-Settings-<pid>.log` files in chronological order.
+`%TEMP%\reLink-Settings-<pid>.log` files in chronological order.
 
 ```powershell
 python -B -m unittest discover -s tests -v

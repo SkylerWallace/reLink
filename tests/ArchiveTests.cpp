@@ -46,7 +46,7 @@ int main(int argc,char** argv) {
     const std::string stage = argv[1];
     const bool inEnd = stage == "relocated" || stage == "reenabled";
     if (stage == "setup" || stage == "updated" || stage == "disabled" || inEnd) {
-        const auto old = bin / "reFramework/Mods/Setup";
+        const auto old = bin / "reLink/Mods/Setup";
         const auto folder = inEnd ? bin.parent_path().parent_path() / "Mods/Setup" : old;
         const auto dll = folder / "D3DCompiler_43.dll";
         const bool enabled = stage != "disabled" && stage != "relocated";
@@ -54,7 +54,7 @@ int main(int argc,char** argv) {
             fs::create_directories(folder.parent_path());
             fs::copy(old,folder,fs::copy_options::recursive);
             assert(DiscoverMods().empty()); // Duplicate IDs must never pick a winner.
-            fs::remove(old/"reFramework.json");
+            fs::remove(old/"reLink.json");
             assert(!NativeEndPackage(bin,old));
             std::ofstream(folder/"Other.uplugin") << "{}";
             assert(DiscoverMods().empty()); // Unreal owns mixed plugin folders.
@@ -64,7 +64,7 @@ int main(int argc,char** argv) {
         if (stage == "setup") {
             fs::create_directories(folder);
             fs::copy_file("DualClient.dll",dll);
-            std::ofstream(folder/"reFramework.json") <<
+            std::ofstream(folder/"reLink.json") <<
                 R"({"schema":2,"id":"test.dual","name":"Test Loader","description":"Test.","management":{"type":"native","phase":"preMount","adapter":"dualMode","binary":"D3DCompiler_43.dll"}})";
         } else {
             // A different hash, but the same usable test module.
@@ -93,12 +93,12 @@ int main(int argc,char** argv) {
         std::printf("Local native package %s passed\n",argv[1]);
         return 0;
     }
-    auto plugin = bin / "reFramework/Mods/Observer";
+    auto plugin = bin / "reLink/Mods/Observer";
     fs::create_directories(plugin);
-    auto manifest = plugin / "reFramework.json";
-    auto file = plugin / "reFrameworkPlugin.dll";
-    fs::copy_file(fs::path(argv[1]) / "ArchiveObserver/reFramework.json", manifest);
-    fs::copy_file("ArchiveObserver/reFrameworkPlugin.dll", file);
+    auto manifest = plugin / "reLink.json";
+    auto file = plugin / "reLinkPlugin.dll";
+    fs::copy_file(fs::path(argv[1]) / "ArchiveObserver/reLink.json", manifest);
+    fs::copy_file("ArchiveObserver/reLinkPlugin.dll", file);
     auto mods = DiscoverMods();
     assert(mods.size() == 1 && !mods.front().manager.hot);
     std::wstring why;
@@ -120,7 +120,7 @@ int main(int argc,char** argv) {
         fs::create_directories(dir);
         auto path=dir/proxy.filename();
         fs::copy_file(proxy,path);
-        std::ofstream(dir/"reFramework.json") << "{\"id\":\"" << id <<
+        std::ofstream(dir/"reLink.json") << "{\"id\":\"" << id <<
             R"(","schema":2,"name":"Z Loader","description":"Test.","management":{"type":"native","autoStart":false,"phase":"preMount","adapter":"dualMode","binary":"D3DCompiler_43.dll"}})";
         auto discovered=DiscoverMods();
         bool found=false;

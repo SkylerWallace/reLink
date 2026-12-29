@@ -3,7 +3,7 @@
   "id": "example.atlas",
   "name": "Atlas Camera",
   "version": "1.2.0",
-  "author": "reFramework",
+  "author": "reLink",
   "icon": "camera",
   "banner": true,
   "description": "Choose a framing guide and adjust the camera preview.",

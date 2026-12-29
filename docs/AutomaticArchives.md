@@ -11,7 +11,7 @@ required for enable, disable, and load order.
 | Location | First discovery | What changes on restart |
 | --- | --- | --- |
 | `End\Content\Paks\~mods` | On in Default, off in fresh named profiles | An early startup check lets the game load the set in place or skips it. |
-| `End\Binaries\Win64\reFramework\Mods` | On in Default, off in fresh named profiles | The loader mounts new local sets in place. |
+| `End\Binaries\Win64\reLink\Mods` | On in Default, off in fresh named profiles | The loader mounts new local sets in place. |
 | `Mods` in an [active external directory](ExternalLibrary.md) | On in Default, off in fresh named profiles | New sets mount from the library. |
 
 Place the files directly in the chosen folder or in one subfolder.
@@ -57,7 +57,7 @@ No archive is unloaded in the middle of gameplay.
 
 ## Optional archive metadata
 
-In the development build, place [TravelOutfit_P.reFramework.json](../examples/ArchiveMetadata/TravelOutfit_P.reFramework.json)
+In the development build, place [TravelOutfit_P.reLink.json](../examples/ArchiveMetadata/TravelOutfit_P.reLink.json)
 beside `TravelOutfit_P.pak` to customize its entry. Match the entire stem
 including `_P`. Each file describes one eligible automatic archive.
 

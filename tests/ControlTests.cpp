@@ -38,13 +38,13 @@ void Write(const std::filesystem::path& name, const std::string& bytes) {
 int main(int argc, char** argv) {
     assert(argc == 2);
     auto sample = Read(argv[1]);
-    auto controls=Read(std::filesystem::path(argv[1]).parent_path().parent_path()/"SettingControls/reFramework.json");
+    auto controls=Read(std::filesystem::path(argv[1]).parent_path().parent_path()/"SettingControls/reLink.json");
     namespace fs = std::filesystem;
-    auto test = fs::absolute("reFramework/Mods/SampleMod");
+    auto test = fs::absolute("reLink/Mods/SampleMod");
     assert(fs::create_directories(test));
     fs::current_path(test);
     assert(!HasManifest());
-    Write("reFramework.json",controls);
+    Write("reLink.json",controls);
     Mod demo;
     assert(Load(demo) && demo.fields.size()==8);
     auto& f=demo.fields;
@@ -121,7 +121,7 @@ int main(int argc, char** argv) {
     assert(Load(again) && again.fields[3].saved==11 && again.fields[5].saved==7);
     assert(again.fields[6].choices[again.fields[6].saved]==L"Four");
     assert(RestoreAllDefaults(demo) && Load(again) && again.fields[6].saved==0);
-    Write("reFramework.json",R"({"id":"nested","settings":[
+    Write("reLink.json",R"({"id":"nested","settings":[
         {"id":"a","page":"Gear/Stats","default":false},
         {"id":"b","page":"Gear/Passives","default":false},
         {"id":"c","page":"Gear/Stats","default":false},
@@ -151,10 +151,10 @@ int main(int argc, char** argv) {
         R"({"id":"a","preview":"../bad.png","default":true})",
         R"({"id":"a","preview":"CON.png","default":true})",
         R"({"id":"a","control":"number","min":0,"max":1,"step":0.00001,"default":0})"}) {
-        Write("reFramework.json",std::string(R"({"id":"bad","settings":[)")+bad+"]}");
+        Write("reLink.json",std::string(R"({"id":"bad","settings":[)")+bad+"]}");
         assert(DiscoverMods().empty());
     }
-    fs::remove("reFramework.json");
+    fs::remove("reLink.json");
     std::puts("Control presentations, saved text, decimal round trips, visibility, and filtering passed");
     Write("settings.json", sample);
     assert(HasManifest());

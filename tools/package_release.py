@@ -14,8 +14,8 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "build"
 PROXY = "D3DCompiler_43.dll"
-HOST = "reFrameworkHost.exe"
-CHECKER = "reFrameworkCheck.exe"
+HOST = "reLinkHost.exe"
+CHECKER = "reLinkCheck.exe"
 NOTICE = "ThirdPartyNotices.txt"
 PLAYER = {PROXY: BUILD / "DllOnly" / PROXY}
 BIN = "End/Binaries/Win64/"
@@ -108,8 +108,8 @@ def check_install(game, package, previous):
     binary = game / "End/Binaries/Win64"
     binary.mkdir(parents=True)
     (game / "End/Content/Paks").mkdir(parents=True)
-    protected = [NOTICE, "ff7rebirth_.exe", "retroFITS.outfits", "reFramework/Mods/Keep/settings.json",
-                 "reFramework/Data/Profiles/Default/Local/mod-Keep/values.json"]
+    protected = [NOTICE, "ff7rebirth_.exe", "retroFITS.outfits", "reLink/Mods/Keep/settings.json",
+                 "reLink/Data/Profiles/Default/Local/mod-Keep/values.json"]
     for name in protected:
         path = binary / name
         path.parent.mkdir(exist_ok=True, parents=True)
@@ -122,7 +122,7 @@ def check_install(game, package, previous):
         for name in protected:
             if (binary / name).read_bytes() != name.encode():
                 raise ValueError(f"Installer modified {name}")
-        for name in (PROXY, HOST, "reFramework.dll"):
+        for name in (PROXY, HOST, "reLink.dll", "reFrameworkHost.exe", "reFramework.dll"):
             path = binary / name
             if (path.read_bytes() if path.exists() else None) != expected.get(name):
                 raise ValueError(f"Wrong installed state: {name}")
@@ -132,8 +132,8 @@ def check_install(game, package, previous):
     current = {PROXY: PLAYER[PROXY].read_bytes()}
     if previous:
         with zipfile.ZipFile(previous) as old:
-            prefix = BIN if BIN + PROXY in old.namelist() else ""
-            before = {name: old.read(prefix + name) for name in (PROXY, HOST, "reFramework.dll")
+            prefix = next((p for p in (BIN, "Win64/", "") if p + PROXY in old.namelist()), "")
+            before = {name: old.read(prefix + name) for name in (PROXY, HOST, "reLink.dll", "reFrameworkHost.exe", "reFramework.dll")
                       if prefix + name in old.namelist()}
         run(before, "-Package", previous)
         transaction = run(current, "-InstalledPackage", previous, "-Package", package)

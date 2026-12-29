@@ -19,7 +19,7 @@ inline void CheckKeys(const Json& data, bool legacy, std::string& section) {
     Keys(data,{L"schema",L"id",L"name",L"description",L"version",L"author",L"icon",L"banner",
                L"management",L"config",L"settings",L"capabilities"});
     if (legacy && (data.contains("management") || data.contains("config") || data.contains("capabilities")))
-        throw std::runtime_error("use reFramework.json for schema 2 features");
+        throw std::runtime_error("use reLink.json for schema 2 features");
     if (data.contains("management")) {
         section="management";
         const auto& setup=AsObject(data.at("management"));
@@ -44,7 +44,7 @@ inline void CheckKeys(const Json& data, bool legacy, std::string& section) {
             Keys(item,{L"id",L"type",L"default",L"label",L"help",L"apply",L"min",L"max",L"step",
                        L"choices",L"binding",L"section",L"key",L"control",L"group",L"page",L"visibleWhen",L"preview"});
             if (legacy && (item.contains("binding") || item.contains("apply") || item.contains("section") || item.contains("key")))
-                throw std::runtime_error("use reFramework.json for setting bindings and apply policies");
+                throw std::runtime_error("use reLink.json for setting bindings and apply policies");
             if (item.contains("binding"))
                 Keys(AsObject(item.at("binding")),{L"format",L"file",L"section",L"key"});
             if (item.contains("type")) {

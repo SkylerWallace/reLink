@@ -129,7 +129,7 @@ void Note(const wchar_t* kind, const wchar_t* name) noexcept {
         if (GetTempPathW(MAX_PATH, temp) >= MAX_PATH) temp[0] = 0;
         auto pid = std::to_wstring(GetCurrentProcessId());
         auto details = std::wstring(kind) + L": " + std::wstring(name, wcsnlen_s(name, 512)) +
-            L"\r\nLog: " + temp + L"reFramework-Settings-" + pid + L".log\r\n";
+            L"\r\nLog: " + temp + L"reLink-Settings-" + pid + L".log\r\n";
         auto bytes = fs::path(details).u8string();
         DWORD written{};
         SetFilePointer(session.progress, 0, nullptr, FILE_BEGIN);

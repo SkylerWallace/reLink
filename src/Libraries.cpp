@@ -1,3 +1,4 @@
+#include "Names.h"
 #include "Libraries.h"
 #include "Management.h"
 #include "Settings.h"
@@ -8,7 +9,7 @@
 
 namespace settings::mcm {
 namespace {
-constexpr auto config = L"reFramework.library.txt";
+constexpr auto config = L"reLink.library.txt";
 thread_local const Loadout* preview{};
 thread_local const std::vector<fs::path>* scanning{};
 
@@ -62,7 +63,7 @@ Loadout Decode(std::istream& in, bool& another) {
 
 fs::path Input(const fs::path& bin, const Profiles& book) {
     auto file = LibraryFile(book, false);
-    return book.current == L"Default" ? ReadPath(file, bin / config) : file;
+    return book.current == L"Default" ? ReadPath(file, names::Prefer(bin / config,bin / names::oldLibrary)) : file;
 }
 
 bool Fresh(const fs::path& bin, const Libraries& saved) {
@@ -133,7 +134,7 @@ bool Transition(const fs::path& bin, Libraries& saved, bool finish, bool deploy,
     if (proposedReport) *proposedReport = std::move(report);
     // An offline drive can hide the last deployed manifest. Still require
     // the archive checks in that case, so nothing gets left silently mounted.
-    const auto receipt = bin.parent_path().parent_path() / L"Content/Paks/~reFramework/deployment.txt";
+    const auto receipt = names::Deployment(bin.parent_path().parent_path() / L"Content/Paks") / L"deployment.txt";
     deploy |= HasArchives(before) || HasArchives(after) || fs::exists(receipt);
     // Only known outgoing libraries can retire a previously deployed ID.
     // Disabled placeholders are for receipt validation only, never saved.

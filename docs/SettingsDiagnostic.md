@@ -30,7 +30,7 @@ Use it for short diagnostic runs. It is unsuitable for a general mod loadout.
    DLL or replace a system file. Copy the diagnostic DLL beside
    `End\Binaries\Win64\ff7rebirth_.exe` in the test copy only.
 4. Launch with Steam running and use a separate `-UserDir` profile. Look for
-   `%TEMP%\reFramework-Settings-<pid>.log` from the game process.
+   `%TEMP%\reLink-Settings-<pid>.log` from the game process.
    At the title screen open **Options → Camera**, open the first slider, and
    back out of the slider, Camera, and Options without changing the setting.
 5. Continue a disposable save. Open **Main Menu → System → Options**.

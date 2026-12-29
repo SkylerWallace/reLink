@@ -2,7 +2,7 @@
 // without starting a real game, requiring a shell, or opening a dialog.
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
-#include "../sdk/reFramework.h"
+#include "../sdk/reLink.h"
 #include "Libraries.h"
 #include "Management.h"
 #include <cassert>
@@ -30,16 +30,16 @@ Mod& Lookup(Registry& mods, const wchar_t* id) {
 }
 
 void CheckMixedPlan(const fs::path& bin) {
-    const auto root = bin / "reFramework/Mods";
-    Put(root / "Provider/reFramework.json",
+    const auto root = bin / "reLink/Mods";
+    Put(root / "Provider/reLink.json",
         R"({"id":"dep","name":"Provider","version":"2","description":"Test","management":{"type":"native"}})");
-    Put(root / "Client/reFramework.json",
+    Put(root / "Client/reLink.json",
         R"({"id":"client","name":"Client","description":"Test","management":{"type":"native","requires":["dep"],"versions":{"DEP":"1"}}})");
-    Put(root / "Invalid/reFramework.json",
+    Put(root / "Invalid/reLink.json",
         R"({"id":"bad","name":"Bad","description":"Test","management":{"type":"native","versions":{"missing":"1"}}})");
-    Put(root / "Broken/reFramework.json", "{");
+    Put(root / "Broken/reLink.json", "{");
     for (auto folder : {"One","Two"})
-        Put(root / folder / "reFramework.json",
+        Put(root / folder / "reLink.json",
             R"({"id":"twice","name":"Copy","description":"Test","management":{"type":"native"}})");
     auto mods = DiscoverMods();
     assert(mods.size() == 2 && CurrentDiscovery().skipped.size() == 2);
@@ -50,7 +50,7 @@ void CheckMixedPlan(const fs::path& bin) {
     std::wstring reason;
     assert(!Manage(mods, int(&client - mods.data()), 0, 1, reason));
     assert(reason.find(L"Requires dep 1 (found 2)") != reason.npos);
-    assert(!fs::exists(root / "Client/reFramework.state.json"));
+    assert(!fs::exists(root / "Client/reLink.state.json"));
     client.fields[0].saved = 1;
     provider.fields[0].active = 1;
     Describe(mods);
@@ -81,11 +81,11 @@ void LiveSwitch(const fs::path& examples, const fs::path& root) {
     auto dir = root / "Live";
     auto pulse = dir / "Mods/Pulse";
     fs::create_directories(pulse);
-    auto manual = ReadConfig(examples / "Pulse/reFramework.json");
+    auto manual = ReadConfig(examples / "Pulse/reLink.json");
     manual.insert(manual.find(R"("hot")"), R"("autoStart":false,)");
-    Put(pulse / "reFramework.json",manual);
-    auto dll = pulse / "reFrameworkPlugin.dll";
-    fs::copy_file("reFrameworkPlugin.dll", dll);
+    Put(pulse / "reLink.json",manual);
+    auto dll = pulse / "reLinkPlugin.dll";
+    fs::copy_file("reLinkPlugin.dll", dll);
     fs::copy(examples / "Compass", dir / "Mods/Compass", fs::copy_options::recursive);
     auto state = StateFile(GameBin(), pulse, L"example.pulse", true);
     auto bin = GameBin();
@@ -94,7 +94,7 @@ void LiveSwitch(const fs::path& examples, const fs::path& root) {
     page.Insert(pages);
     std::wstring error;
     page.draft.entries.push_back({dir});
-    Put(dir / "Mods/Broken/reFramework.json", "{");
+    Put(dir / "Mods/Broken/reLink.json", "{");
     assert(page.Save(pages, error) && !page.saved.Pending() && !PendingRestart(pages));
     assert(CurrentDiscovery().skipped == std::vector<std::wstring>{L"Broken"});
     assert(!GetModuleHandleW(dll.c_str()) && !fs::exists(state));
@@ -131,8 +131,8 @@ void LiveSwitch(const fs::path& examples, const fs::path& root) {
     page.draft = {};
     assert(page.Save(pages, error) && !page.saved.Pending());
     auto cold = dir / "Mods/Startup";
-    Put(cold / "reFramework.json", R"({"id":"test.cold","name":"Startup","description":"Test","management":{"type":"native"}})");
-    Put(dir / "Settings/mod-test.cold/reFramework.state.json", R"({"id":"test.cold","@enabled":true})");
+    Put(cold / "reLink.json", R"({"id":"test.cold","name":"Startup","description":"Test","management":{"type":"native"}})");
+    Put(dir / "Settings/mod-test.cold/reLink.state.json", R"({"id":"test.cold","@enabled":true})");
     page.draft.entries.push_back({dir});
     assert(page.Save(pages, error) && PendingRestart(pages));
     assert(Lookup(pages, L"example.pulse").fields[1].active);
@@ -154,14 +154,14 @@ void SwitchArchives(const fs::path& first, const fs::path& second) {
     const auto bin = GameBin();
     auto paks = bin.parent_path().parent_path() / "Content/Paks";
     fs::create_directories(paks);
-    auto target = paks / "~reFramework/rf_10000_test.assets_P.pak";
+    auto target = paks / "~reLink/rf_10000_test.assets_P.pak";
     auto archive = first / "Mods/Assets";
-    Put(archive / "reFramework.json",
+    Put(archive / "reLink.json",
         R"({"id":"test.assets","name":"Assets","description":"Test","management":{"type":"archive"}})");
     Put(archive / "Packages/Test.pak", "sample");
     Put(first / "Mods/vortex.deployment.assets.json",
-        R"({"files":[{"relPath":"Assets\\reFramework.json"},{"relPath":"Assets\\Packages\\Test.pak"}]})");
-    Put(first / "Settings/mod-test.assets/reFramework.state.json",
+        R"({"files":[{"relPath":"Assets\\reLink.json"},{"relPath":"Assets\\Packages\\Test.pak"}]})");
+    Put(first / "Settings/mod-test.assets/reLink.state.json",
         R"({"id":"test.assets","@enabled":true})");
     auto book = ReadLibraries(bin);
     std::wstring error;
@@ -221,13 +221,13 @@ int wmain(int argc, wchar_t** argv) {
     const auto examples = fs::path(argv[1]);
     fs::copy(examples / "Beacon", first / "Mods/Beacon", fs::copy_options::recursive);
     fs::copy(examples / "Compass", second / "Mods/Compass", fs::copy_options::recursive);
-    auto local = bin / "reFramework/Mods/Local";
+    auto local = bin / "reLink/Mods/Local";
     fs::create_directories(local);
     fs::copy_file(examples / "SampleMod/settings.json", local / "settings.json");
     auto mods = DiscoverMods();
     assert(mods.size() == 3);
     auto receipt = first / "Mods/vortex.deployment.json";
-    Put(receipt, R"({"files":[{"relPath":"Beacon\\reFramework.json"},{"relPath":"Beacon\\Beacon.ini"}]})");
+    Put(receipt, R"({"files":[{"relPath":"Beacon\\reLink.json"},{"relPath":"Beacon\\Beacon.ini"}]})");
     auto ini = first / "Mods/Beacon/Beacon.ini";
     auto hash = Digest(ini);
     mods = DiscoverMods();
@@ -265,14 +265,14 @@ int wmain(int argc, wchar_t** argv) {
     assert(DiscoverMods().size() == 1);
     fs::rename(missing, first);
     auto dependent = local.parent_path() / "Client";
-    Put(dependent / "reFramework.json",
+    Put(dependent / "reLink.json",
         R"({"id":"test.client","name":"Client","description":"Test","management":{"type":"native","requires":["test.provider"]}})");
-    Put(dependent / "reFramework.state.json", R"({"id":"test.client","@enabled":true})");
-    Put(first / "Mods/Provider/reFramework.json",
+    Put(dependent / "reLink.state.json", R"({"id":"test.client","@enabled":true})");
+    Put(first / "Mods/Provider/reLink.json",
         R"({"id":"test.provider","name":"Provider","description":"Test","management":{"type":"native"}})");
-    Put(first / "Settings/mod-test.provider/reFramework.state.json", R"({"id":"test.provider","@enabled":true})");
+    Put(first / "Settings/mod-test.provider/reLink.state.json", R"({"id":"test.provider","@enabled":true})");
     assert(!StageLibraries(saved = ReadLibraries(bin), {}, error, Ready) && error.find(L"Requires") != error.npos);
-    Put(dependent / "reFramework.state.json", R"({"id":"test.client","@enabled":false})");
+    Put(dependent / "reLink.state.json", R"({"id":"test.client","@enabled":false})");
     assert(StageLibraries(saved, {}, error, Ready));
     assert(StageLibraries(saved, one, error, Ready) && !ReadLibraries(bin).Pending());
     assert(StageLibraries(saved, {}, error, Ready) && FinishLibraries(false));

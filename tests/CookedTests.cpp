@@ -79,15 +79,15 @@ void Container(const fs::path& stem, uint64_t id, Bytes data) {
 void Managed(const fs::path& bin) {
     using namespace settings::mcm;
     const auto end=bin.parent_path().parent_path();
-    auto root=bin/"reFramework/Mods", profiles=bin/"reFramework/Merges";
-    auto deployed=end/"Content/Paks/~reFramework";
-    auto cache=end/"reFramework-merge-cache";
+    auto root=bin/"reLink/Mods", profiles=bin/"reLink/Merges";
+    auto deployed=end/"Content/Paks/~reLink";
+    auto cache=end/"reLink-merge-cache";
     fs::create_directories(deployed.parent_path());
     Write(bin/"ff7rebirth_.exe",{1});
     for (std::string id : {"main","other"}) {
         fs::create_directories(root/id/"Packages");
         fs::create_directories(profiles/id);
-        std::ofstream(root/id/"reFramework.json")
+        std::ofstream(root/id/"reLink.json")
             <<"{\"schema\":2,\"id\":\""<<id<<"\",\"name\":\""<<id
             <<"\",\"description\":\"Merge fixture\",\"management\":{\"type\":\"archive\",\"preserveName\":true}}";
     }

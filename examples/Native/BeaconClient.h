@@ -1,5 +1,5 @@
 #pragma once
-#include "../../sdk/reFramework.hpp"
+#include "../../sdk/reLink.hpp"
 
 // Keep this object alive until Stop. Call on the game thread outside
 // DllMain. Replace these state assignments with your mod's own logic.

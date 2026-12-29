@@ -9,7 +9,7 @@ agree. The [CSV workflow](Compatibility.md) remains available.
 ## Automatic merging in the manager
 
 This is opt-in per group. Use managed **archive** packages in the game
-or an external library. A normal package contains a reFramework.json
+or an external library. A normal package contains a reLink.json
 manifest and one original trio in Packages. Leave DLL and Blueprint
 dependencies in their required locations. The merger itself is standalone.
 Do not deploy the same archive twice through Vortex and reLink.
@@ -30,7 +30,7 @@ Zack’s sword. Test the visual change on Zack. Enable the companion alongside t
 }
 ```
 
-Under End/Binaries/Win64/reFramework create the following local files.
+Under End/Binaries/Win64/reLink create the following local files.
 Supply the original raw tables described below and keep them private.
 
 ```text
@@ -53,7 +53,7 @@ originals and checking the author baselines first.
 ```powershell
 $gameHash = (Get-FileHash .\ff7rebirth_.exe -Algorithm SHA256).Hash.ToLowerInvariant()
 @($gameHash, 'partyfix', 'streamguardsword') |
-  Out-File .\reFramework\Merges\party.txt -Encoding ascii -NoClobber
+  Out-File .\reLink\Merges\party.txt -Encoding ascii -NoClobber
 ```
 
 The file contains the lowercase executable SHA-256 followed by two to
@@ -74,7 +74,7 @@ uninstalling their manifests.
    merge leaves the previous deployment intact. Fix the inputs before
    retrying. Reopen Options after restart to check the deployed group.
 
-The cache lives under End/reFramework-merge-cache, outside the mount
+The cache lives under End/reLink-merge-cache, outside the mount
 paths. The key covers the writer revision, pinned build, active IDs,
 filenames, source trios, and baseline contents. Cache hits require matching
 output hashes. Archive deployment uses verified copies for merged sets.
@@ -105,7 +105,7 @@ an archive's date or name.
    mod folder. Run the following from the unpacked SDK.
 
 ```powershell
-.\tools\reFrameworkMerge.exe --cooked .\Base105 .\Combined `
+.\tools\reLinkMerge.exe --cooked .\Base105 .\Combined `
   .\PartyFix\PartyFix_P.utoc .\Base104\CharaSpec.uasset `
   .\StreamGuardSword\ZCBusterSplit_Data_P.utoc
 ```

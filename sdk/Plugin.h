@@ -1,5 +1,5 @@
 #pragma once
-#include "reFramework.h"
+#include "reLink.h"
 
 // Implement these named exports in a trusted Windows x64 plugin. RF_Start
 // returns 1 after initialization and 0 after rolling back a failure.

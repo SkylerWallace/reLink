@@ -35,11 +35,16 @@ function Read-Package([string]$ZipPath, [string]$Destination) {
     try {
         $prefix = if ($zip.GetEntry('End/Binaries/Win64/D3DCompiler_43.dll')) { 'End/Binaries/Win64/' }
                   elseif ($zip.GetEntry('Win64/D3DCompiler_43.dll')) { 'Win64/' } else { '' }
-        foreach ($name in $files) {
+        # Each package must use one consistent set of binary names.
+        $legacy = @($zip.Entries | Where-Object { $_.Name -in $legacyNames })
+        $current = @($zip.Entries | Where-Object { $_.Name -in $currentNames })
+        if ($legacy.Count -and $current.Count) { throw 'Missing or ambiguous loader names' }
+        $core,$companion = if ($legacy.Count) { $legacyNames } else { $currentNames }
+        foreach ($name in @('D3DCompiler_43.dll',$core,$companion)) {
             $entries = @($zip.Entries | Where-Object { $_.FullName -in @($name,"Win64/$name","End/Binaries/Win64/$name") })
-            if (!$entries.Count -and $name -eq 'reFramework.dll') { continue }
-            if (!$entries.Count -and $name -eq 'reFrameworkHost.exe' -and
-                $prefix -eq 'End/Binaries/Win64/' -and !$hashes.ContainsKey('reFramework.dll')) { continue }
+            if (!$entries.Count -and $name -eq $core) { continue }
+            if (!$entries.Count -and $name -eq $companion -and
+                $prefix -eq 'End/Binaries/Win64/' -and !$hashes.ContainsKey($core)) { continue }
             if ($entries.Count -ne 1 -or $entries[0].FullName -cne "$prefix$name" -or
                 $entries[0].Length -lt 1 -or $entries[0].Length -gt 64MB) { throw "Missing or ambiguous $name" }
             $stream = $entries[0].Open()
@@ -94,7 +99,7 @@ function Get-DeploymentDigest([string]$Directory) {
 }
 
 function Assert-GameClosed {
-    if (Get-Process -Name 'ff7rebirth','ff7rebirth_','reFrameworkHost','reFrameworkUpdater' -ErrorAction SilentlyContinue) {
+    if (Get-Process -Name 'ff7rebirth','ff7rebirth_','reLinkHost','reLinkUpdater','reFrameworkHost','reFrameworkUpdater' -ErrorAction SilentlyContinue) {
         throw 'Close Rebirth and wait for any updater or legacy host to exit first.'
     }
 }
@@ -103,12 +108,26 @@ $root = (Get-Item -LiteralPath $GameRoot -Force).FullName
 $end = Join-Path $root End
 $bin = Join-Path $end 'Binaries\Win64'
 $paks = Join-Path $end 'Content\Paks'
-$deployed = Join-Path $paks '~reFramework'
-$history = Join-Path $end 'reFramework-recovery'
-$files = @('D3DCompiler_43.dll','reFramework.dll','reFrameworkHost.exe')
+$deployed = Join-Path $paks '~reLink'
+$history = Join-Path $end 'reLink-recovery'
+$currentNames = @('reLink.dll','reLinkHost.exe')
+$legacyNames = @('reFramework.dll','reFrameworkHost.exe')
+$files = @('D3DCompiler_43.dll') + $currentNames + $legacyNames
+$priorDeployment = Join-Path $paks '~reFramework'
+$priorHistory = Join-Path $end 'reFramework-recovery'
 Assert-GameClosed
 foreach ($folder in @($root,$end,"$end\Binaries",$bin,"$end\Content",$paks)) { Assert-PlainPath $folder $true }
 Assert-PlainPath "$bin\ff7rebirth_.exe" $false
+if (Test-Path -LiteralPath $priorDeployment) {
+    if (Test-Path -LiteralPath $deployed) { throw 'Multiple deployment folders. Resolve the conflict first.' }
+    $deployed = $priorDeployment
+}
+if ($Rollback -and !(Test-Path -LiteralPath "$history\$Rollback") -and (Test-Path -LiteralPath $priorHistory)) {
+    Assert-PlainPath $priorHistory $true
+    $history = $priorHistory
+    $files = @('D3DCompiler_43.dll') + $legacyNames
+    $deployed = $priorDeployment
+}
 if (!(Test-Path -LiteralPath $history)) { [void][IO.Directory]::CreateDirectory($history) }
 Assert-PlainPath $history $true
 $id = if ($Rollback) { $Rollback } else { [guid]::NewGuid().ToString('N') }
@@ -127,6 +146,12 @@ function Undo-Install {
     if (Test-Path -LiteralPath "$work\restored") { throw 'Already restored' }
     $plan = [IO.File]::ReadAllText($journal) | ConvertFrom-Json
     if ($plan.id -ne $id -or $plan.root -ne $root) { throw 'Recovery record mismatch' }
+    if ($plan.PSObject.Properties['deploymentName']) {
+        if ($plan.deploymentName -notin @('~reLink','~reFramework')) { throw 'Recovery record mismatch' }
+        $target = Join-Path $paks $plan.deploymentName
+        if ($target -ne $deployed -and (Test-Path -LiteralPath $deployed)) { throw 'Deployment changed' }
+        $deployed = $target
+    }
     foreach ($name in $files) {
         $old = $plan.old.$name
         $new = $plan.new.$name
@@ -169,7 +194,8 @@ function Undo-Install {
     "Restored $id"
 }
 
-$installOrder = @('reFrameworkHost.exe','reFramework.dll','D3DCompiler_43.dll')
+$installOrder = @($files)
+[array]::Reverse($installOrder)
 if ($Rollback) { Undo-Install; return }
 
 $oldFiles = Read-Package $InstalledPackage ''
@@ -184,9 +210,9 @@ $initialDeployment = if (!$InstalledPackage) { Get-DeploymentDigest $deployed } 
 [void][IO.Directory]::CreateDirectory($staged)
 $newFiles = Read-Package $Package $staged
 # Retire only a verified legacy deployment when switching to direct mounts.
-$archives = if ($Remove -or !$newFiles.ContainsKey('reFrameworkHost.exe')) { Get-DeploymentDigest $deployed } else { '-' }
+$archives = if ($Remove -or (!$newFiles.ContainsKey('reLinkHost.exe') -and !$newFiles.ContainsKey('reFrameworkHost.exe'))) { Get-DeploymentDigest $deployed } else { '-' }
 foreach ($name in $files) { if (!$newFiles.ContainsKey($name)) { $newFiles[$name] = '-' } }
-$plan = @{id=$id; root=$root; old=$oldFiles; new=$newFiles; archives=$archives; initialDeployment=$initialDeployment}
+$plan = @{id=$id; root=$root; old=$oldFiles; new=$newFiles; archives=$archives; initialDeployment=$initialDeployment; deploymentName=[IO.Path]::GetFileName($deployed)}
 [IO.File]::WriteAllText($journal,($plan | ConvertTo-Json -Depth 4))
 "Recovery ID $id"
 Assert-GameClosed

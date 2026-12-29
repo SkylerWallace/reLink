@@ -13,8 +13,8 @@ if ($Verify) {
     $info = (Get-Item -LiteralPath $Verify).VersionInfo
     $description = switch ([IO.Path]::GetFileName($Verify)) {
         'D3DCompiler_43.dll' { 'Mod manager and native UI framework for FINAL FANTASY VII REBIRTH' }
-        'reFrameworkHost.exe' { 'Mod deployment host for FINAL FANTASY VII REBIRTH' }
-        'reFrameworkCheck.exe' { 'Mod validation tool for FINAL FANTASY VII REBIRTH' }
+        'reLinkHost.exe' { 'Mod deployment host for FINAL FANTASY VII REBIRTH' }
+        'reLinkCheck.exe' { 'Mod validation tool for FINAL FANTASY VII REBIRTH' }
         default { throw "Unexpected binary $Verify" }
     }
     $fixed = $info.FileMajorPart, $info.FileMinorPart, $info.FileBuildPart, $info.FilePrivatePart

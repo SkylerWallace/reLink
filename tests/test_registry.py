@@ -6,7 +6,7 @@ from tools.check_registry import verify
 
 
 def trace(editing):
-    lines = ["1 t=1 reFramework title MCM prototype pid=" + ("1" if editing else "2")]
+    lines = ["1 t=1 reLink title MCM prototype pid=" + ("1" if editing else "2")]
     rows = [
         ("example.atlas", [1, 6] if editing else [0, 7]),
         ("example.echo", [0] if editing else [1]),

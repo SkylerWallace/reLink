@@ -1,5 +1,6 @@
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
+#include "Names.h"
 #include <windows.h>
 #include "Json.h"
 #include <algorithm>
@@ -265,7 +266,8 @@ void ParseBinding(Field& f, const Json& item, bool legacy) {
     if (b.file.front() == L'.' || b.file.find_first_of(L"/\\:*?\"<>|") != std::wstring::npos ||
         !Same(file.extension().wstring(), b.ini ? L".ini" : L".json"))
         throw std::runtime_error("Use a sibling .ini or .json filename without a path.");
-    if (Same(b.file, L"reFramework.state.json") || Same(b.file, L"settings.json") || Same(b.file, L"reFramework.json"))
+    if (Same(b.file,names::oldState) || Same(b.file,names::oldManifest) ||
+        Same(b.file, L"reLink.state.json") || Same(b.file, L"settings.json") || Same(b.file, L"reLink.json"))
         throw std::runtime_error(utf::Bytes(b.file)+" is reserved by reLink. Use another sibling filename "
                                  "such as config.json and point your mod reader at the same file.");
     // A Windows device name can have a normal-looking extension.
@@ -439,7 +441,7 @@ void ManagementFields(Mod& mod, const Json& data, AuthorReview* offline) {
     if (kind == L"native") m.type = Package::Native;
     else if (kind == L"archive") m.type = Package::Archive;
     else if (kind == L"legacyParty") {
-        if (offline || Path(mod.folder).parent_path()!=GameBin()/L"reFramework/Mods" ||
+        if (offline || !names::Mods(GameBin(),Path(mod.folder).parent_path()) ||
             mod.id!=L"reframework.party" || setup.size()!=1)
             throw std::runtime_error("invalid legacy party group");
         m.type=Package::Blueprint;
@@ -469,7 +471,7 @@ void ManagementFields(Mod& mod, const Json& data, AuthorReview* offline) {
         const auto descriptorFile=folder/(folder.filename().wstring()+L".uplugin");
         if (offline && offline->package && !std::filesystem::exists(descriptorFile))
             throw std::runtime_error("Expected "+descriptorFile.filename().u8string()+
-                " beside reFramework.json. Match the descriptor name to the plugin folder.");
+                " beside reLink.json. Match the descriptor name to the plugin folder.");
         const auto descriptor=templateOnly ? Json::object() : Read(descriptorFile);
         if (descriptor.contains("Modules")) throw std::runtime_error("expected a content plugin");
         if (descriptor.contains("Plugins")) for (const auto& entry : AsArray(descriptor.at("Plugins"))) {
@@ -636,7 +638,7 @@ void CheckMetadataKeys(const Json& data) {
 // A bad optional sidecar must never remove an archive or forget a disabled
 // choice. Reject partial overrides and keep its generated identity and paths.
 void ArchiveMetadata(Mod& mod) {
-    auto file = Path(mod.manager.automatic.pak).replace_extension(L".reFramework.json");
+    auto file = names::Sidecar(mod.manager.automatic.pak);
     try {
         const auto data = Read(file, true);
         if (!data.size()) return;
@@ -827,8 +829,8 @@ Mod Inventory(const Path& file) {
                 constexpr auto provider=L"FF7RML/FF7RML.uplugin";
                 bool independent=false;
                 try {
-                    independent=utf::Wide(Read(mods/provider).value("FriendlyName", ""))==
-                        L"reFramework experimental legacy provider";
+                    const auto providerName=utf::Wide(Read(mods/provider).value("FriendlyName", ""));
+                    independent=providerName==L"reLink experimental legacy provider" || providerName==names::oldProvider;
                 } catch (...) {}
                 dependency(independent ? L"Independent provider" : L"Reunion",provider);
             }
@@ -941,7 +943,7 @@ Mod AuthorReview::InspectDraft(const Path& config, const std::string& draft) {
     if (JsonText(data.at("config").at("file"))!=config.filename().wstring() || data.contains("management"))
         throw std::runtime_error("Expected settings bound to the selected configuration.");
     Document document;
-    return ParseManifest(config.parent_path()/"reFramework.json",document,this,std::move(data));
+    return ParseManifest(config.parent_path()/"reLink.json",document,this,std::move(data));
 }
 
 Mod AuthorReview::Inspect(const Path& path, bool metadata) {
@@ -1180,7 +1182,7 @@ bool Save(Mod& mod, const Field* changed, int index,const std::wstring& scope={}
     try {
         if (mod.readOnly || !SafeFolder(GameBin(), mod.folder)) return false;
         const Path folder(mod.folder);
-        const auto file = folder / L"reFramework.json";
+        const auto file = names::Manifest(folder);
         const auto path = std::filesystem::exists(file) ? file : folder / L"settings.json";
         if (path.filename() != mod.manifest) return false;
         Document document;
@@ -1273,8 +1275,9 @@ static bool CheckManagement(const Mod& before, const Mod& after, bool validateOn
             if (current.manager.automatic.stamp != archive.stamp || current.folder != before.folder) return false;
             AddManagementFields(current, Json::object());
         } else {
-            const auto name = before.manifest == embeddedClient ? embeddedClient : L"reFramework.json";
-            current = LoadFrom(folder / name, document);
+            const auto path = before.manifest == embeddedClient ? folder / embeddedClient : names::Manifest(folder);
+            if (path.filename()!=before.manifest) return false;
+            current = LoadFrom(path, document);
             if (vortex.Uncertain(folder) || vortex.Uncertain(current.dataFolder)) return false;
             if (current.dataFolder != before.dataFolder || !CompatibleSource(current, vortex)) return false;
         }

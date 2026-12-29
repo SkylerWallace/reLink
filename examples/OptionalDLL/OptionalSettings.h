@@ -1,5 +1,5 @@
 #pragma once
-#include "reFramework.hpp"
+#include "reLink.hpp"
 
 // Call on the game thread after initialization, outside DllMain. Pass your
 // own config value so the DLL works with or without a reLink settings page.

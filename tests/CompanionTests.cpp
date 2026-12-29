@@ -17,7 +17,7 @@ int wmain(int argc, wchar_t** argv) {
         const auto pid=wcstoul(argv[1],nullptr,10);
         const auto prefix=HostPrefix(pid);
         // Even a signaled legacy ready event cannot authorize a request.
-        auto old=CreateEventW(nullptr,TRUE,TRUE,(L"Local\\reFramework-"+std::to_wstring(pid)+L"-ready").c_str());
+        auto old=CreateEventW(nullptr,TRUE,TRUE,(L"Local\\reLink-"+std::to_wstring(pid)+L"-ready").c_str());
         auto release=OpenEventW(SYNCHRONIZE,FALSE,(prefix+L"-test-release").c_str());
         auto ready=OpenEventW(EVENT_MODIFY_STATE,FALSE,(prefix+L"-ready").c_str());
         auto deploy=OpenEventW(SYNCHRONIZE,FALSE,(prefix+L"-deploy").c_str());

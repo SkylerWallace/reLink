@@ -10,7 +10,7 @@ For entries in Materia & Equipment and shared UI helpers, see the
 [native UI SDK](NativeUI.md). The MCM refreshes its category list when
 you enable a compatible external directory in reLink Settings.
 
-New mods can use [reFramework.json](Declarative.md) for native settings,
+New mods can use [reLink.json](Declarative.md) for native settings,
 INI or JSON bindings, and optional SDK notifications. This guide covers
 existing schema 1 `settings.json` pages and the controls shared by both.
 Schema 1 pages use [shared player settings](Profiles.md). The mod is
@@ -29,7 +29,7 @@ under `examples`. Keep your ID stable across releases. Install or remove
 manifests with the game closed. Preserve player-owned values during updates.
 
 ```text
-reFramework/
+reLink/
   Mods/
     AtlasCamera/
       settings.json
@@ -41,7 +41,7 @@ reFramework/
 
 ## Write your first page
 
-Save this as `reFramework\Mods\MyWardrobe\settings.json`. The name and
+Save this as `reLink\Mods\MyWardrobe\settings.json`. The name and
 description appear in the native header. The name also labels the row.
 Version, author, icon, and banner are optional.
 
@@ -70,7 +70,7 @@ Version, author, icon, and banner are optional.
   A leading dot is invalid. Mod IDs are compared without ASCII case.
   The registry skips every valid definition of a duplicated ID. An invalid
   manifest or incompatible save affects only that mod. Look for its folder
-  name in the process log under `%TEMP%\reFramework-Settings-<pid>.log`.
+  name in the process log under `%TEMP%\reLink-Settings-<pid>.log`.
 * Keep name, version, author, and description within 28, 24, 40, and 128 UTF-16
   units. Supply the version without a leading v. Text must be nonempty and
   single-line. Avoid control characters, a leading dollar sign, and `<`.
@@ -226,7 +226,7 @@ The player build uses the installed game’s sprites.
 | Landscape | `graphics`, `textures`, `lighting`, `visuals`, `effects`, `reshade`, `environment` |
 
 For [additional controls and focus previews](Declarative.md#setting-controls)
-use a reFramework.json manifest. For a picture set `"banner": true` and
+use a reLink.json manifest. For a picture set `"banner": true` and
 place a 512 × 160, 1024 × 320, or square 64–512 pixel PNG
 beside the manifest as `banner.png`. Use 8-bit RGB or RGBA up to 512 KiB.
 Atlas Camera includes an original example. No path or URL is accepted.

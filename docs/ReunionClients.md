@@ -3,7 +3,7 @@
 The independent V8 provider and **Modded Command Menu 1.0.0-Beta** can
 host **Party Mod Manager 1.1.0** and **Get Lei'd 1.0.1**. Keep the original
 downloads intact. No reLink manifest, recook, or original Reunion
-installation is required. Get Lei'd support starts in reFramework 0.3.0.
+installation is required. Get Lei'd support starts in reLink 0.3.0.
 The standalone ZIP excludes the optional provider and client mods.
 
 ## Dresscode with original Reunion
@@ -42,7 +42,7 @@ shipped in the 1.2.3 download. Importing compatible outfits through
    `End/Mods/FF7RModToolsAPI` and optionally PMM in `End/Mods/PartyModMenu`.
    For the guest test use Party Fix as described in [Party Preview](PartyPreview.md).
    Skip the manifest creation step. An existing
-   `reFramework/Mods/PartyCompatibility` directory reserves the old route
+   `reLink/Mods/PartyCompatibility` directory reserves the old route
    even when disabled. The host never replaces it.
 3. Check **Options → Mods → Compatibility → Reunion clients**. Review
    the ordered client names and classes. A descriptor match alone cannot
@@ -88,7 +88,7 @@ edits. Copy deployment is unsupported for this route.
 
 A maintainer can add one local [compatibility definition](LegacyDiscovery.md)
 per additional **reviewed** client in
-`End/Binaries/Win64/reFramework/Compatibility`. Never infer a class from
+`End/Binaries/Win64/reLink/Compatibility`. Never infer a class from
 a filename. A fingerprint verifies identity, not the safety or behavior of
 a Blueprint. Test the actual cook separately before distributing a rule.
 
@@ -99,7 +99,7 @@ a Blueprint. Test the actual cook separately before distributing a rule.
   its cooked package graph. The game decoder runs before
   any group actor starts. An empty array, disabled dependency, missing
   import, or unreadable graph cannot substitute for that proof.
-  No Modules, Binaries, reFramework.json, or reparse points.
+  No Modules, Binaries, reLink.json, or reparse points.
   Use exactly one matching trio in
   `Content/Paks/WindowsNoEditor`, with stem `<Plugin>End-WindowsNoEditor`.
   Each file is limited to 64 MiB and the descriptor to 64 KiB.

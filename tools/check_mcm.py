@@ -23,7 +23,7 @@ def verify(lines):
     for number, raw in enumerate(lines, 1):
         line = raw.strip()
         if number == 1:
-            if not re.fullmatch(r"\d+ t=\d+ reFramework title MCM prototype pid=\d+", line):
+            if not re.fullmatch(r"\d+ t=\d+ reLink title MCM prototype pid=\d+", line):
                 raise ValueError("Expected a title MCM prototype trace")
             trace.append(line.replace("title MCM prototype", "Phase 0 settings observer"))
             continue

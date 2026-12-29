@@ -43,7 +43,7 @@ PATTERNS = {
 
 def findings(path, content):
     if (path.suffix.lower() in PRIVATE_SUFFIXES or path.name.lower().startswith(".env")
-            or path.name in {"reFramework.state.json", "reFramework.library.txt", "retroFITS.ini"}):
+            or path.name in {"reLink.state.json", "reLink.library.txt", "reFramework.state.json", "reFramework.library.txt", "retroFITS.ini"}):
         yield "private file or build output"
     if content.startswith(b"MZ") or content.startswith(b"PK\x03\x04"):
         yield "binary or archive signature"

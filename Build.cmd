@@ -14,14 +14,14 @@ cl %FLAGS% ..\tests\InspectBuild.cpp ..\src\Discovery.cpp ..\src\KeyDiscovery.cp
 cl %FLAGS% ..\tests\RegistrationTests.cpp ..\src\Registration.cpp /Fe:RegistrationTests.exe || exit /b 1
 RegistrationTests.exe || exit /b 1
 call :versionResource || exit /b 1
-cl %FLAGS% /LD reFramework.res ..\src\Bootstrap.cpp ..\src\Observer.cpp ..\src\Registration.cpp Discovery.obj rebirth_addr.obj /link /OUT:D3DCompiler_43.dll || exit /b 1
+cl %FLAGS% /LD reLink.res ..\src\Bootstrap.cpp ..\src\Observer.cpp ..\src\Registration.cpp Discovery.obj rebirth_addr.obj /link /OUT:D3DCompiler_43.dll || exit /b 1
 cl /nologo /O2 /MT /W3 /c ..\third_party\puff\puff.c || exit /b 1
 cl %FLAGS% /c ..\src\ArchiveIntegrity.cpp ..\src\BlueprintConfig.cpp ..\src\BlueprintData.cpp ..\src\BlueprintGraph.cpp ..\src\Blueprints.cpp ..\src\Controls.cpp ..\src\Runtime.cpp ..\src\Ini.cpp ..\src\Layouts.cpp ..\src\AutoArchives.cpp ..\src\Profiles.cpp ..\src\Libraries.cpp ..\src\Picker.cpp ..\src\LibraryPage.cpp ..\src\Vortex.cpp ..\src\Plan.cpp ..\src\Compatibility.cpp ..\src\LegacyDiscovery.cpp ..\src\LegacyDatabase.cpp ..\src\LegacyAdapter.cpp ..\src\Manager.cpp ..\src\ArchiveService.cpp ..\src\Archives.cpp ..\src\Restart.cpp ..\src\Startup.cpp ..\src\StartupLoadout.cpp ..\src\StartupReport.cpp || exit /b 1
 cl %FLAGS% /c ..\src\ManagedMerge.cpp ..\tools\CookedTable.cpp ..\tools\CookedArchive.cpp ..\tools\CookedHash.cpp || exit /b 1
 set "MANAGEMENT=ArchiveIntegrity.obj puff.obj BlueprintConfig.obj BlueprintData.obj BlueprintGraph.obj Blueprints.obj ManagedMerge.obj CookedTable.obj CookedArchive.obj CookedHash.obj Controls.obj Runtime.obj Ini.obj Layouts.obj AutoArchives.obj Profiles.obj Libraries.obj Picker.obj LibraryPage.obj Vortex.obj Plan.obj Compatibility.obj LegacyDiscovery.obj LegacyDatabase.obj LegacyAdapter.obj Manager.obj ArchiveService.obj Archives.obj Restart.obj Startup.obj StartupLoadout.obj StartupReport.obj user32.lib shell32.lib"
-cl %FLAGS% ..\tools\AuthorCheck.cpp %MANAGEMENT% CheckerVersion.res /Fe:reFrameworkCheck.exe || exit /b 1
-powershell.exe -NoProfile -File ..\tools\DllVersion.ps1 -Verify reFrameworkCheck.exe || exit /b 1
-cl %FLAGS% ..\tools\BlueprintExport.cpp BlueprintData.obj CookedHash.obj /Fe:reFrameworkBlueprintExport.exe || exit /b 1
+cl %FLAGS% ..\tools\AuthorCheck.cpp %MANAGEMENT% CheckerVersion.res /Fe:reLinkCheck.exe || exit /b 1
+powershell.exe -NoProfile -File ..\tools\DllVersion.ps1 -Verify reLinkCheck.exe || exit /b 1
+cl %FLAGS% ..\tools\BlueprintExport.cpp BlueprintData.obj CookedHash.obj /Fe:reLinkBlueprintExport.exe || exit /b 1
 cl %FLAGS% ..\tests\BlueprintDataTests.cpp BlueprintData.obj /Fe:BlueprintDataTests.exe || exit /b 1
 BlueprintDataTests.exe || exit /b 1
 cl %FLAGS% ..\tests\CommandLookupTests.cpp /Fe:CommandLookupTests.exe || exit /b 1
@@ -30,18 +30,18 @@ cl %FLAGS% ..\tests\PartyInputTests.cpp /Fe:PartyInputTests.exe || exit /b 1
 PartyInputTests.exe || exit /b 1
 cl %FLAGS% ..\tests\LiveSettingsTests.cpp user32.lib /Fe:LiveSettingsTests.exe || exit /b 1
 LiveSettingsTests.exe || exit /b 1
-cl %FLAGS% ..\src\Host.cpp %MANAGEMENT% HostVersion.res /Fe:reFrameworkHost.exe || exit /b 1
-powershell.exe -NoProfile -File ..\tools\DllVersion.ps1 -Verify reFrameworkHost.exe || exit /b 1
-cl %FLAGS% /LD ..\examples\Pulse\Pulse.cpp /link /OUT:reFrameworkPlugin.dll || exit /b 1
+cl %FLAGS% ..\src\Host.cpp %MANAGEMENT% HostVersion.res /Fe:reLinkHost.exe || exit /b 1
+powershell.exe -NoProfile -File ..\tools\DllVersion.ps1 -Verify reLinkHost.exe || exit /b 1
+cl %FLAGS% /LD ..\examples\Pulse\Pulse.cpp /link /OUT:reLinkPlugin.dll || exit /b 1
 if not exist ArchiveObserver mkdir ArchiveObserver
 cl %FLAGS% /LD ..\tests\DualClient.cpp /link /OUT:DualClient.dll || exit /b 1
 rc.exe /nologo /fo EmbeddedClient.res ..\tests\EmbeddedClient.rc || exit /b 1
 cl %FLAGS% /LD ..\tests\DualClient.cpp EmbeddedClient.res /link /OUT:EmbeddedClient.dll || exit /b 1
-cl %FLAGS% /LD ..\examples\ArchiveObserver\ArchiveObserver.cpp /link /OUT:ArchiveObserver\reFrameworkPlugin.dll || exit /b 1
+cl %FLAGS% /LD ..\examples\ArchiveObserver\ArchiveObserver.cpp /link /OUT:ArchiveObserver\reLinkPlugin.dll || exit /b 1
 set "CONTROL_TEST=ControlTests-%RANDOM%-%RANDOM%"
 mkdir "%CONTROL_TEST%" || exit /b 1
 rem The tests and any child processes must never read the player's profiles.
-set "LOCALAPPDATA=%TEMP%\reFramework-%CONTROL_TEST%"
+set "LOCALAPPDATA=%TEMP%\reLink-%CONTROL_TEST%"
 mkdir "%LOCALAPPDATA%" || exit /b 1
 powershell.exe -NoProfile -File ..\tests\AuthorCheck.ps1 -Directory "%CONTROL_TEST%\Author" || exit /b 1
 cl %FLAGS% ..\tests\ControlTests.cpp %MANAGEMENT% /Fe:"%CONTROL_TEST%\ControlTests.exe" || exit /b 1
@@ -68,7 +68,7 @@ copy /y "%ARCHIVE_TEST%\ArchiveTests.exe" "%SETUP_TEST%\" >nul || exit /b 1
 "%SETUP_TEST%\ArchiveTests.exe" disabled || exit /b 1
 "%SETUP_TEST%\ArchiveTests.exe" relocated || exit /b 1
 "%SETUP_TEST%\ArchiveTests.exe" reenabled || exit /b 1
-cl %FLAGS% ..\tools\DataMerge.cpp CookedTable.obj CookedArchive.obj CookedHash.obj /Fe:reFrameworkMerge.exe || exit /b 1
+cl %FLAGS% ..\tools\DataMerge.cpp CookedTable.obj CookedArchive.obj CookedHash.obj /Fe:reLinkMerge.exe || exit /b 1
 set "COOKED_TEST=%CONTROL_TEST%\Managed\End\Binaries\Win64"
 mkdir "%COOKED_TEST%" || exit /b 1
 cl %FLAGS% ..\tests\CookedTests.cpp %MANAGEMENT% /Fe:"%COOKED_TEST%\CookedTests.exe" || exit /b 1
@@ -141,9 +141,9 @@ set "HOST_TEST=%CONTROL_TEST%\Companion\End\Binaries\Win64"
 mkdir "%HOST_TEST%\Delayed" || exit /b 1
 cl %FLAGS% ..\tests\CompanionTests.cpp %MANAGEMENT% /Fe:"%HOST_TEST%\ff7rebirth_.exe" || exit /b 1
 copy /y "%HOST_TEST%\ff7rebirth_.exe" "%HOST_TEST%\Delayed\Parent.exe" >nul || exit /b 1
-copy /y "%HOST_TEST%\ff7rebirth_.exe" "%HOST_TEST%\Delayed\reFrameworkHost.exe" >nul || exit /b 1
+copy /y "%HOST_TEST%\ff7rebirth_.exe" "%HOST_TEST%\Delayed\reLinkHost.exe" >nul || exit /b 1
 "%HOST_TEST%\Delayed\Parent.exe" delayed || exit /b 1
-copy /y reFrameworkHost.exe "%HOST_TEST%\" >nul || exit /b 1
+copy /y reLinkHost.exe "%HOST_TEST%\" >nul || exit /b 1
 "%HOST_TEST%\ff7rebirth_.exe" matched || exit /b 1
 set "STARTUP_TEST=%CONTROL_TEST%\Startup\End\Binaries\Win64"
 mkdir "%STARTUP_TEST%" || exit /b 1
@@ -160,7 +160,7 @@ if not "%errorlevel%"=="3" exit /b 1
 "%STARTUP_TEST%\StartupTests.exe" restore || exit /b 1
 "%MANAGER_TEST%\ManagerTests.exe" ..\examples || exit /b 1
 "%MANAGER_TEST%\ManagerTests.exe" ..\examples restart || exit /b 1
-echo changed>>"%MANAGER_TEST%\reFramework\Mods\Pulse\reFrameworkPlugin.dll"
+echo changed>>"%MANAGER_TEST%\reLink\Mods\Pulse\reLinkPlugin.dll"
 "%MANAGER_TEST%\ManagerTests.exe" ..\examples restart changed || exit /b 1
 set "LIBRARY_TEST=%CONTROL_TEST%\Library\Game\End\Binaries\Win64"
 mkdir "%LIBRARY_TEST%" || exit /b 1
@@ -203,28 +203,28 @@ SharedListsTests.exe || exit /b 1
 cl %FLAGS% ..\tests\RetroFitsTests.cpp /Fe:RetroFitsTests.exe || exit /b 1
 RetroFitsTests.exe || exit /b 1
 if not exist SharedLists mkdir SharedLists
-cl %FLAGS% %UIFLAGS% /LD ..\examples\SharedLists\SharedLists.cpp /link /OUT:SharedLists\reFrameworkPlugin.dll || exit /b 1
+cl %FLAGS% %UIFLAGS% /LD ..\examples\SharedLists\SharedLists.cpp /link /OUT:SharedLists\reLinkPlugin.dll || exit /b 1
 if not exist Equipment mkdir Equipment
-cl %FLAGS% %UIFLAGS% /LD ..\examples\Equipment\Equipment.cpp /link /OUT:Equipment\reFrameworkPlugin.dll || exit /b 1
+cl %FLAGS% %UIFLAGS% /LD ..\examples\Equipment\Equipment.cpp /link /OUT:Equipment\reLinkPlugin.dll || exit /b 1
 call :compileProxy "Prototype" || exit /b 1
 "%INTEGRATION%\IntegrationTests.exe" ..\examples Prototype\D3DCompiler_43.dll || exit /b 1
 rem Compile examples using only the standalone public header. Traced builds are for tests.
 cl %FLAGS% ..\tests\DynamicSettingsTests.cpp /Fe:DynamicSettingsTests.exe || exit /b 1
 DynamicSettingsTests.exe || exit /b 1
 if not exist SdkSamples mkdir SdkSamples
-copy /y ..\sdk\reFramework.hpp SdkSamples\reFramework.hpp >nul || exit /b 1
+copy /y ..\sdk\reLink.hpp SdkSamples\reLink.hpp >nul || exit /b 1
 cl %FLAGS% /ISdkSamples /LD ..\examples\OptionalClient\OptionalClient.cpp /link /OUT:SdkSamples\OptionalClient.asi || exit /b 1
 cl %FLAGS% /ISdkSamples /LD ..\examples\LiveClient\LiveClient.cpp /link /OUT:SdkSamples\LiveClient.dll || exit /b 1
 cl %FLAGS% /ISdkSamples /FI..\tests\ExampleTrace.h /LD ..\examples\OptionalClient\OptionalClient.cpp /link /OUT:SdkSamples\plugin.asi || exit /b 1
-cl %FLAGS% /ISdkSamples /FI..\tests\ExampleTrace.h /LD ..\examples\LiveClient\LiveClient.cpp /link /OUT:SdkSamples\reFrameworkPlugin.dll || exit /b 1
+cl %FLAGS% /ISdkSamples /FI..\tests\ExampleTrace.h /LD ..\examples\LiveClient\LiveClient.cpp /link /OUT:SdkSamples\reLinkPlugin.dll || exit /b 1
 set "CPP_TEST=%CONTROL_TEST%\CppSdk\End\Binaries\Win64"
 mkdir "%CPP_TEST%" || exit /b 1
 cl %FLAGS% ..\tests\CppSdkTests.cpp %MANAGEMENT% /Fe:"%CPP_TEST%\CppSdkTests.exe" || exit /b 1
 "%CPP_TEST%\CppSdkTests.exe" ..\examples Prototype\D3DCompiler_43.dll || exit /b 1
 rem Capture dependencies of the tested release binaries while the VS tools are on PATH.
 dumpbin /nologo /imports Prototype\D3DCompiler_43.dll > D3DCompiler_43.dll.imports || exit /b 1
-dumpbin /nologo /imports reFrameworkHost.exe > reFrameworkHost.exe.imports || exit /b 1
-dumpbin /nologo /imports reFrameworkCheck.exe > reFrameworkCheck.exe.imports || exit /b 1
+dumpbin /nologo /imports reLinkHost.exe > reLinkHost.exe.imports || exit /b 1
+dumpbin /nologo /imports reLinkCheck.exe > reLinkCheck.exe.imports || exit /b 1
 :dllOnly
 if not exist DllOnly mkdir DllOnly
 set "FLAGS=%FLAGS% /DRF_DLL_ONLY"
@@ -253,13 +253,13 @@ dumpbin /nologo /imports DllOnly\D3DCompiler_43.dll > DllOnly\D3DCompiler_43.dll
 exit /b 0
 
 :compileProxy
-cl %FLAGS% %UIFLAGS% %2 /DREFRAMEWORK_MCM /LD reFramework.res ..\src\SharedLists.cpp ..\src\LiveSettings.cpp ..\src\BlueprintActor.cpp ..\src\NativeUI.cpp ..\src\ArchiveRoutes.cpp EmbeddedRebirthUI.lib ..\src\Bootstrap.cpp ..\src\Observer.cpp ..\src\Registration.cpp ..\src\Widgets.cpp ..\src\Menu.cpp ..\src\MenuTools.cpp ..\src\MenuKeys.cpp ..\src\Editor.cpp ..\src\StartupMenu.cpp %MANAGEMENT% KeyDiscovery.obj Discovery.obj rebirth_addr.obj /link /OUT:"%~1\D3DCompiler_43.dll" || exit /b 1
+cl %FLAGS% %UIFLAGS% %2 /DRELINK_MCM /LD reLink.res ..\src\SharedLists.cpp ..\src\LiveSettings.cpp ..\src\BlueprintActor.cpp ..\src\NativeUI.cpp ..\src\ArchiveRoutes.cpp EmbeddedRebirthUI.lib ..\src\Bootstrap.cpp ..\src\Observer.cpp ..\src\Registration.cpp ..\src\Widgets.cpp ..\src\Menu.cpp ..\src\MenuTools.cpp ..\src\MenuKeys.cpp ..\src\Editor.cpp ..\src\StartupMenu.cpp %MANAGEMENT% KeyDiscovery.obj Discovery.obj rebirth_addr.obj /link /OUT:"%~1\D3DCompiler_43.dll" || exit /b 1
 powershell.exe -NoProfile -File ..\tools\DllVersion.ps1 -Verify "%~1\D3DCompiler_43.dll" || exit /b 1
 exit /b 0
 
 :versionResource
 powershell.exe -NoProfile -File ..\tools\DllVersion.ps1 || exit /b 1
-rc.exe /nologo /i . /fo reFramework.res ..\src\reFramework.rc || exit /b 1
-rc.exe /nologo /i . /d RF_HOST /fo HostVersion.res ..\src\reFramework.rc || exit /b 1
-rc.exe /nologo /i . /d RF_CHECKER /fo CheckerVersion.res ..\src\reFramework.rc || exit /b 1
+rc.exe /nologo /i . /fo reLink.res ..\src\reLink.rc || exit /b 1
+rc.exe /nologo /i . /d RF_HOST /fo HostVersion.res ..\src\reLink.rc || exit /b 1
+rc.exe /nologo /i . /d RF_CHECKER /fo CheckerVersion.res ..\src\reLink.rc || exit /b 1
 exit /b 0

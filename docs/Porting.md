@@ -1,13 +1,13 @@
 # Port an existing mod to reLink
 
 Already read an INI or JSON file? From the extracted kit, run
-`.\reFrameworkCheck.exe --guide .\MyMod.ini .\Draft` with your file.
+`.\reLinkCheck.exe --guide .\MyMod.ini .\Draft` with your file.
 Select just the settings to expose, confirm reset defaults, and type
 `write` after review. Test with a copy of the config beside the generated
 manifest. Make sure your mod reads that same file.
 
 In the extracted kit, try `examples\FirstSetting` using the five-minute
-walkthrough in the kit README. Run `.\reFrameworkCheck.exe --explain` with
+walkthrough in the kit README. Run `.\reLinkCheck.exe --explain` with
 your draft folder before staging it. Use `--staged` on the folder containing
 `End` to catch misplaced pages. For an existing loader, generate
 `OptionalASI` or `OptionalDLL` so the settings page leaves startup to it.
@@ -29,7 +29,7 @@ its config, and the exact steps that reproduce that behavior.
 | Existing mod | First step | What to verify |
 | --- | --- | --- |
 | PAK or IoStore replacement | Try the original [archive set](AutomaticArchives.md). Add a metadata sidecar only if needed. | The right asset appears. Disabling and restarting restores the original. |
-| Mod with an INI or JSON reader | [Bind](Declarative.md#short-manifests) one existing key. See [QuickCamera](../examples/QuickCamera/reFramework.json) or [QuickHUD](../examples/QuickHUD/reFramework.json). | The mod reads the changed value. Unrelated keys survive. |
+| Mod with an INI or JSON reader | [Bind](Declarative.md#short-manifests) one existing key. See [QuickCamera](../examples/QuickCamera/reLink.json) or [QuickHUD](../examples/QuickHUD/reLink.json). | The mod reads the changed value. Unrelated keys survive. |
 | DLL with its own loader | Keep that loader in charge. Use [OptionalClient](../examples/OptionalClient/OptionalClient.cpp) to read settings when available. | With reLink absent, the original launch and defaults still work. |
 | DLL that starts on load | Pair the unchanged binary with a [loadLibrary manifest](Management.md#self-initializing-dlls). | Check standalone and managed installs separately. Confirm the mod works, then disable it and restart. |
 | DLL that needs a host | Follow [LiveClient](../examples/LiveClient/LiveClient.cpp) and the [C++ SDK](CppSDK.md). Start with restart-only changes. | There is one initialization. Enable hot loading only after Stop undoes every registration. |
@@ -44,17 +44,17 @@ Adding a manifest alone cannot replace those dependencies.
 
 1. **Generate a draft.** From an extracted author kit run the commands
    below. In a framework checkout run `.\TestBatch.cmd` first and use
-   `.\build\reFrameworkCheck.exe` for the checker. Use a fresh destination.
+   `.\build\reLinkCheck.exe` for the checker. Use a fresh destination.
 
    ```powershell
    .\tools\New-Mod.ps1 -Template Blueprint -Id studio.camera -Name "Camera" -Destination .\CameraDraft
-   .\reFrameworkCheck.exe .\CameraDraft
+   .\reLinkCheck.exe .\CameraDraft
    ```
 
 2. **Edit the manifest.** Replace `BP_RFSettings` with your concrete
    Actor asset name. Keep `management.settingsFunction` true. Start with
    one real setting. For example, keep only `Zoom` from
-   [RFSettings](../examples/RFSettings/reFramework.json) if your camera
+   [RFSettings](../examples/RFSettings/reLink.json) if your camera
    supports an integer from 2 to 10. Match the default to your existing
    behavior. Keep IDs stable. Keep `page` to place Zoom under Camera >
    Framing or omit it to show Zoom at the root. Run the checker again to
@@ -74,7 +74,7 @@ Adding a manifest alone cannot replace those dependencies.
    ```text
    End/Mods/Camera/
      Camera.uplugin
-     reFramework.json
+     reLink.json
      Content/Paks/WindowsNoEditor/
        CameraEnd-WindowsNoEditor.pak
        CameraEnd-WindowsNoEditor.utoc
@@ -82,7 +82,7 @@ Adding a manifest alone cannot replace those dependencies.
    ```
 
 5. **Check the staged package.** Run
-   `.\reFrameworkCheck.exe --package .\End\Mods\Camera` from the kit
+   `.\reLinkCheck.exe --package .\End\Mods\Camera` from the kit
    with the path to your staging folder. The checker validates structure.
    Only the game can verify the cooked function and behavior.
 
@@ -94,7 +94,7 @@ shares some settings and cannot remove installed Unreal plugins. See
 
 - Verify local native packages start on first launch in Default. For manual
   packages, enable the trusted mod in **Options → Mods** and restart if prompted.
-  For an Actor, check `%TEMP%\reFramework-Settings-<pid>.log` for
+  For an Actor, check `%TEMP%\reLink-Settings-<pid>.log` for
   `Blueprint spawned` and `Blueprint settings` with the correct mod ID,
   expected input count, and `accepted=1`.
 - Cancel one edit. Confirm a second edit. Check the visible effect, reset

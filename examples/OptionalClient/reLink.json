@@ -1,7 +1,7 @@
 {
   "id": "example.optional",
   "name": "Optional Client",
-  "description": "An existing startup DLL that reads a setting when reFramework is available.",
+  "description": "An existing startup DLL that reads a setting when reLink is available.",
   "icon": "utility",
   "management": { "type": "native", "adapter": "initializeASI" },
   "settings": [

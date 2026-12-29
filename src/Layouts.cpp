@@ -1,4 +1,5 @@
 #define WIN32_LEAN_AND_MEAN
+#include "Names.h"
 #include <windows.h>
 #include "Libraries.h"
 #include "AutoArchives.h"
@@ -114,7 +115,7 @@ fs::path Library(const fs::path& bin) {
 bool DedicatedPackage(const fs::path& bin, const fs::path& folder) {
     if (!Is(folder, true)) return false;
     auto root = folder.parent_path();
-    if (root == bin / L"reFramework/Mods") return Dedicated(root);
+    if (names::Mods(bin,root)) return Dedicated(root);
     for (const auto& dir : ActiveLibraries(bin)) if (root == dir / L"Mods") return true;
     return false;
 }
@@ -124,7 +125,7 @@ bool DedicatedPackage(const fs::path& bin, const fs::path& folder) {
 std::string EmbeddedManifest(const fs::path& binary) {
     const auto folder = binary.parent_path();
     if (binary.filename() != embeddedClient || !Is(folder,true) || !Is(binary,false)) return {};
-    for (auto name : {L"reFramework.json", L"settings.json"}) {
+    for (auto name : {L"reLink.json", names::oldManifest, L"settings.json"}) {
         if (GetFileAttributesW((folder/name).c_str()) != INVALID_FILE_ATTRIBUTES ||
             GetLastError() != ERROR_FILE_NOT_FOUND) return {};
     }
@@ -133,7 +134,8 @@ std::string EmbeddedManifest(const fs::path& binary) {
         ~Mapping() { if (module) FreeLibrary(module); }
     } file{LoadLibraryExW(binary.c_str(),nullptr,LOAD_LIBRARY_AS_DATAFILE_EXCLUSIVE | LOAD_LIBRARY_AS_IMAGE_RESOURCE)};
     if (!file.module) return {};
-    auto resource = FindResourceW(file.module,L"REFRAMEWORK_MANIFEST",MAKEINTRESOURCEW(10));
+    auto resource = FindResourceW(file.module,L"RELINK_MANIFEST",MAKEINTRESOURCEW(10));
+    if (!resource) resource = FindResourceW(file.module,names::oldResource,MAKEINTRESOURCEW(10));
     if (!resource) return {};
     const auto size = SizeofResource(file.module,resource);
     if (!size || size>65536) return {};
@@ -148,7 +150,7 @@ bool NativeEndPackage(const fs::path& bin, const fs::path& folder) {
     const auto end = End(bin);
     if (end.empty() || folder.parent_path() != end / L"Mods" ||
         !Is(folder.parent_path(), true) || !Is(folder, true) ||
-        (!Is(folder / L"reFramework.json", false) && EmbeddedManifest(folder/embeddedClient).empty())) return false;
+        (!Is(names::Manifest(folder), false) && EmbeddedManifest(folder/embeddedClient).empty())) return false;
     for (const auto& entry : fs::directory_iterator(folder))
         if (!_wcsicmp(entry.path().extension().c_str(), L".uplugin")) return false;
     return true;
@@ -159,7 +161,7 @@ bool NativeEndPackage(const fs::path& bin, const fs::path& folder) {
 fs::path DataFolder(const fs::path& bin, const fs::path& folder, const std::wstring& id, bool create) {
     if (!SafeFolder(bin, folder)) throw std::runtime_error("untrusted package directory");
     const auto library = folder.parent_path().parent_path();
-    if (library == bin / L"reFramework" || library == End(bin)) return folder;
+    if (names::Local(bin,library) || library == End(bin)) return folder;
     if (!DedicatedPackage(bin, folder)) throw std::runtime_error("inactive library");
     if (id.empty() || id.back() == L'.' ||
         id.find_first_not_of(L"abcdefghijklmnopqrstuvwxyz0123456789._-") != id.npos)
@@ -178,19 +180,26 @@ bool SafeFolder(const fs::path& bin, const fs::path& folder) {
     return !end.empty() && root == end / L"Mods" && Is(root, true);
 }
 
+namespace { bool HasPackages(const fs::path& root); }
+
 // Called during registration. Do not parse documents here.
 bool HasSources(const fs::path& bin) {
     const auto end = End(bin);
     if (!end.empty() && (Is(end / L"Mods", true) || Is(end / L"Content/Paks/~mods", true))) return true;
-    const auto root = bin / L"reFramework" / L"Mods";
     // Pre-registration runs under loader lock. Defer pointer parsing and
     // external directory reads until game-thread discovery.
-    if (Is(bin / L"reFramework.library.txt", false)) return true;
-    if (HasProfileData(bin) || Is(bin / L"reFramework/Compatibility",true)) return true;
+    if (Is(bin / L"reLink.library.txt", false) || Is(bin / names::oldLibrary, false)) return true;
+    if (HasProfileData(bin) || Is(bin / L"reLink/Compatibility",true) ||
+        Is(bin / names::oldRoot / L"Compatibility",true)) return true;
+    return HasPackages(bin / L"reLink/Mods") || HasPackages(bin / names::oldRoot / L"Mods");
+}
+
+namespace {
+bool HasPackages(const fs::path& root) {
     if (!Dedicated(root)) return false;
     for (const auto& item : fs::directory_iterator(root)) {
         if (Is(item.path(), true)) {
-            if (Is(item.path() / L"reFramework.json", false) || Is(item.path() / L"settings.json", false) ||
+            if (Is(names::Manifest(item.path()), false) || Is(item.path() / L"settings.json", false) ||
                 Is(item.path() / embeddedClient, false))
                 return true;
             for (const auto& child : fs::directory_iterator(item.path()))
@@ -200,6 +209,7 @@ bool HasSources(const fs::path& bin) {
     }
     return false;
 }
+}
 
 std::vector<Source> Sources(const fs::path& bin) {
     std::vector<Source> found;
@@ -208,7 +218,7 @@ std::vector<Source> Sources(const fs::path& bin) {
         for (fs::directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec)) {
             const auto folder = it->path();
             if (!Is(folder, true)) continue;
-            const auto manifest = folder / L"reFramework.json";
+            const auto manifest = names::Manifest(folder);
             if (Is(manifest, false)) found.push_back({manifest, true});
             else if (!plugins && Is(folder / L"settings.json", false))
                 found.push_back({folder / L"settings.json", true});
@@ -220,12 +230,14 @@ std::vector<Source> Sources(const fs::path& bin) {
             }
         }
     };
-    const auto root = bin / L"reFramework" / L"Mods";
     auto library = [&](const fs::path& mods) {
         scan(mods, false);
         FindArchives(mods, false, found);
     };
-    if (Dedicated(root)) library(root);
+    for (auto name : {L"reLink",names::oldRoot}) {
+        auto mods=bin / name / L"Mods";
+        if (Dedicated(mods)) library(mods);
+    }
     for (const auto& dir : ActiveLibraries(bin)) library(dir / L"Mods");
     const auto end = End(bin);
     if (end.empty()) return found;

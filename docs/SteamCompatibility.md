@@ -47,7 +47,7 @@ visible 1.004 run. The next process accepted input.
 
 ## Menu checks and limits
 
-- **1.004** opened Mods, reFramework Settings, Load Order, and Compatibility.
+- **1.004** opened Mods, reLink Settings, Load Order, and Compatibility.
   Later dismissed the restart prompt and returned to Options. Back restored
   the title menu. The managed retroFITS client used in this run required 1.005.
   The [updated client passed on both versions](Regression.md#native-packages-in-endmods).

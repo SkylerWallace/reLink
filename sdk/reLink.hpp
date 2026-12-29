@@ -1,5 +1,5 @@
 #pragma once
-// Copy this file by itself. The guarded V1 declarations match reFramework.h.
+// Copy this file by itself. The guarded V1 declarations match reLink.h.
 // Windows x64, C++17. Create and destroy clients on the game thread outside DllMain.
 #ifndef RF_SETTINGS_V1_DEFINED
 #define RF_SETTINGS_V1_DEFINED
@@ -120,7 +120,7 @@ inline const RF_API* Connect() {
     auto slash = path.rfind(L'\\');
     if (slash == path.npos) return nullptr;
     path.resize(slash + 1);
-    for (auto file : {L"reFramework.dll", L"D3DCompiler_43.dll"})
+    for (auto file : {L"reLink.dll", L"reFramework.dll", L"D3DCompiler_43.dll"})
         if (auto api = Connect(GetModuleHandleW((path + file).c_str()))) return api;
     return nullptr;
 }

@@ -5,7 +5,7 @@
 #include "Blueprints.h"
 #include "PluginContext.h"
 #include "Settings.h"
-#include "../sdk/reFramework.h"
+#include "../sdk/reLink.h"
 #include "../sdk/Catalog.h"
 #include <map>
 #include <cwchar>

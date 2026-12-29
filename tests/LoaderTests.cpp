@@ -39,12 +39,12 @@ int main(int argc,char** argv) {
         reinterpret_cast<void(*)()>(GetProcAddress(owned,"InitializeASI"))();
     }
     assert(Starts(nested)==(disabled ? 0u : 1u));
-    std::ofstream(bin/"reFramework.portable");
-    auto root=bin/"reFramework/Mods";
+    std::ofstream(bin/"reLink.portable");
+    auto root=bin/"reLink/Mods";
     // Exercise the rule-based startup scan against the actual loader's
     // decision before testing the independent manifest-based clients.
     const auto probe=root/"Probe/ManagedProbe.asi";
-    const auto rule=bin/"reFramework/Compatibility/probe.json";
+    const auto rule=bin/"reLink/Compatibility/probe.json";
     fs::create_directories(probe.parent_path());
     fs::create_directories(rule.parent_path());
     fs::copy_file(nested,probe);
@@ -63,7 +63,7 @@ int main(int argc,char** argv) {
         fs::create_directories(folder);
         if (binary) fs::copy_file(binary,folder/"plugin.asi");
         else std::ofstream(folder/"plugin.asi") << "invalid image";
-        std::ofstream(folder/"reFramework.json") << "{\"id\":\"" << id << "\",\"name\":\"" << id
+        std::ofstream(folder/"reLink.json") << "{\"id\":\"" << id << "\",\"name\":\"" << id
             << "\",\"description\":\"Fixture\",\"management\":{\"type\":\"native\","
                "\"adapter\":\"initializeASI\",\"autoStart\":true}}";
     };

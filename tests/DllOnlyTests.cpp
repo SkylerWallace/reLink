@@ -125,9 +125,9 @@ int main() {
     auto bin = GameBin();
     CheckShaderCompatibility(bin / "Graphics");
     auto paks = bin.parent_path().parent_path() / "Content/Paks";
-    auto root = bin / "reFramework/Mods";
+    auto root = bin / "reLink/Mods";
     fs::create_directories(paks);
-    std::ofstream(bin / "reFramework.portable");
+    std::ofstream(bin / "reLink.portable");
     fs::create_directories(root / "A/Packages");
     fs::create_directories(root / "A/Patches/Fix");
     fs::create_directories(root / "B/Packages");
@@ -139,19 +139,19 @@ int main() {
     header.resize(64);
     header[56] = 7;
     std::ofstream(root / "B/Packages/B.utoc",std::ios::binary) << header;
-    std::ofstream(root / "A/reFramework.json") << R"({
+    std::ofstream(root / "A/reLink.json") << R"({
       "schema":2,"id":"a","name":"A","description":"Test",
       "management":{"type":"archive","patches":[
       {"id":"fix","path":"Patches/Fix","requires":["b"]}]}})";
-    std::ofstream(root / "B/reFramework.json") << R"({
+    std::ofstream(root / "B/reLink.json") << R"({
       "schema":2,"id":"b","name":"B","description":"Test","management":{"type":"archive"}})";
     auto book = ReadLibraries(bin);
     fs::create_directory(ProfilesFolder(book.profiles,true) / "Testing");
     std::wstring error;
     assert(StageProfile(book,L"Testing",error) && ReadProfiles(bin).current == L"Default");
-    fs::create_directory(paks / "~reFramework");
+    fs::create_directory(paks / "~reLink");
     assert(!FinishLibraries(false) && ReadProfiles(bin).current == L"Default");
-    fs::remove(paks / "~reFramework");
+    fs::remove(paks / "~reLink");
     // A rejected parent must stop before its dependent patch.
     DiscoveryReport report;
     auto rejected = ScanPackages(report);
@@ -182,7 +182,7 @@ int main() {
     }
     // A foreign broken index, an empty merge folder, and a bad patch
     // must not prevent either independent base package from starting.
-    fs::create_directories(bin/"reFramework/Merges");
+    fs::create_directories(bin/"reLink/Merges");
     std::ofstream(paks/"unrelated.utoc") << "short";
     const auto fix=root/"A/Patches/Fix/Fix.pak";
     fs::rename(fix,bin/"saved.pak");
@@ -198,11 +198,11 @@ int main() {
     } catch (const wchar_t*) { assert(calls==2); }
     fs::rename(bin/"saved.pak",fix);
     fs::remove(paks/"unrelated.utoc");
-    fs::remove(bin/"reFramework/Merges");
+    fs::remove(bin/"reLink/Merges");
     // Give C the same source filename as B, with a separate destination.
     const auto extra=root/"C";
     fs::create_directories(extra/"Packages");
-    std::ofstream(extra/"reFramework.json") << R"({
+    std::ofstream(extra/"reLink.json") << R"({
       "schema":2,"id":"c","name":"C","description":"Test","management":{"type":"archive"}})";
     for (auto ext : {".pak",".utoc",".ucas"}) {
         const auto name=std::string("B")+ext;
@@ -228,7 +228,7 @@ int main() {
     header[56]=8;
     std::ofstream(extra/"Packages/B.utoc",std::ios::binary) << header;
     checkMounts(false,4); // Distinct IDs can share the filename.
-    const auto rules=bin/"reFramework/Merges";
+    const auto rules=bin/"reLink/Merges";
     fs::create_directories(rules);
     std::ofstream(rules/"pair.txt") << std::string(64,'0') << " b c";
     checkMounts(true,1); // Failed merge blocks B, C, and the dependent patch.
@@ -258,7 +258,7 @@ int main() {
     assert(mods.size()==2 && mods[0].fields[0].active && mods[1].fields[0].active);
     CheckCompatibilityTools(mods);
     assert(Manage(mods,1,0,0,error) && PendingRestart(mods));
-    assert(!fs::exists(paks / "~reFramework") && ReadConfig(root / "B/Packages/B.pak")=="b");
+    assert(!fs::exists(paks / "~reLink") && ReadConfig(root / "B/Packages/B.pak")=="b");
     assert(!RestartAvailable() && ScheduleExit(false) && !ScheduleExit(true));
     assert(!CloseForRestart(true));
     assert(WaitForPreviousGame());

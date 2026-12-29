@@ -1,8 +1,8 @@
 # Choose a native mod icon
 
 Open **Options → Mods** to see the icon beside a mod name. Set the optional
-top-level `icon` string in `reFramework.json` or an archive's
-`Name_P.reFramework.json` sidecar. This minimal sidecar uses the shirt.
+top-level `icon` string in `reLink.json` or an archive's
+`Name_P.reLink.json` sidecar. This minimal sidecar uses the shirt.
 
 ```json
 {
@@ -48,7 +48,7 @@ Use the exact case and spelling from the catalog. The two card cost sprites
 share a name and require the suffix shown above. Only catalog keys are loaded.
 The limit is 64 UTF-16 units for `native:` values and 32 for
 [existing category aliases](Registry.md#icons-and-optional-artwork).
-Run `reFrameworkCheck.exe` with your manifest or sidecar path. The checker
+Run `reLinkCheck.exe` with your manifest or sidecar path. The checker
 reports unknown native keys. If a specified icon is unknown or cannot
 load, the menu falls back to the stock gear on supported rows. Use a legacy alias for
 older builds without native icon support.

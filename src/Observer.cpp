@@ -5,7 +5,7 @@
 #include "Menu.h"
 #include "Controls.h"
 #include "Management.h"
-#ifdef REFRAMEWORK_MCM
+#ifdef RELINK_MCM
 #include "NativeUI.h"
 #include "MenuKeys.h"
 #include "Widgets.h"
@@ -80,7 +80,7 @@ int ItemCount(List& list, uintptr_t context) {
     if (list.owner != context || !matches(list.instance)) {
         list.owner = context;
         list.instance = 0;
-#ifdef REFRAMEWORK_MCM
+#ifdef RELINK_MCM
         // During native construction the second list may not be bound yet.
         // Resolve it locally on its next callback instead of walking every
         // UObject once for each early setup notification.
@@ -143,7 +143,7 @@ void Record(size_t i, uintptr_t context, uintptr_t stack, Callback observer, LON
         left = ItemCount(categories, context);
         right = ItemCount(options, context);
     }
-#ifdef REFRAMEWORK_MCM
+#ifdef RELINK_MCM
     if (valid && (i < coreCount || i >= editorBegin)) {
         decoded = {i, context, event.args == Args::Row ? Read<uintptr_t>(frame.locals) : 0,
                    categories.instance, options.instance, index, left, right,
@@ -175,7 +175,7 @@ void Observe(void* context, void* stack, void* result) {
     } catch (...) {
         Trace("#%ld %s observation failed", id, events[I].name);
     }
-#ifdef REFRAMEWORK_MCM
+#ifdef RELINK_MCM
     if constexpr (I == titleSetup) {
         if (decoded.owner && decoded.index == 0) {
             Trace("Recovery title callback index=0");
@@ -259,7 +259,7 @@ static void OpenTrace() {
     wchar_t path[MAX_PATH]{};
     const auto length = GetTempPathW(MAX_PATH, path);
     if (!length || length + 48 >= MAX_PATH) return;
-    swprintf_s(path + length, MAX_PATH - length, L"reFramework-Settings-%lu.log", GetCurrentProcessId());
+    swprintf_s(path + length, MAX_PATH - length, L"reLink-Settings-%lu.log", GetCurrentProcessId());
     logFile = CreateFileW(path, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
                           CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
 }
@@ -270,8 +270,8 @@ void Start() {
     if (!size || size >= MAX_PATH || !std::wcsrchr(exe, L'\\') ||
         _wcsicmp(std::wcsrchr(exe, L'\\') + 1, L"ff7rebirth_.exe")) return;
     OpenTrace();
-#ifdef REFRAMEWORK_MCM
-    Trace("reFramework native MCM prototype pid=%lu", GetCurrentProcessId());
+#ifdef RELINK_MCM
+    Trace("reLink native MCM prototype pid=%lu", GetCurrentProcessId());
     mcm::startup::Enable();
     ui::VerifyDispatcher();
     mcm::PrepareKeys();
@@ -279,28 +279,28 @@ void Start() {
     HMODULE self{};
     GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
         reinterpret_cast<LPCWSTR>(&Start), &self);
-    if (self && self != GetModuleHandleW(L"reFramework.dll")) {
+    if (self && self != GetModuleHandleW(L"reLink.dll") && self != GetModuleHandleW(L"reFramework.dll")) {
         try { if (!archives::Install()) Trace("Archive adapter inactive"); }
         catch (...) { Trace("Archive adapter unavailable"); }
     }
 #else
-    Trace("reFramework Phase 0 settings observer pid=%lu", GetCurrentProcessId());
+    Trace("reLink Phase 0 settings observer pid=%lu", GetCurrentProcessId());
 #endif
     constexpr auto observers = Observers(std::make_index_sequence<std::size(events)>{});
     // Discover both portions of the same native table before replacing any
     // entries. Resolution checks the original table as a whole.
-#ifdef REFRAMEWORK_MCM
+#ifdef RELINK_MCM
     const bool editors = true; // The built-in settings page also works with zero packages.
 #else
     const bool editors = false;
 #endif
     MenuDiscovery discovery;
-#ifdef REFRAMEWORK_MCM
+#ifdef RELINK_MCM
     discovery.Prepare();
 #endif
     const char* failures[std::size(groups)]{};
     for (size_t n = 0; n < std::size(groups); ++n) {
-#ifndef REFRAMEWORK_MCM
+#ifndef RELINK_MCM
         if (groups[n].begin >= titleSetup) continue;
 #endif
         if (groups[n].begin == editorBegin && !editors) continue;
@@ -308,13 +308,13 @@ void Start() {
     }
     for (size_t n = 0; n < std::size(groups); ++n) {
         const auto& group = groups[n];
-#ifndef REFRAMEWORK_MCM
+#ifndef RELINK_MCM
         if (group.begin >= titleSetup) continue;
 #endif
         if (group.begin == editorBegin && !editors) continue;
         const char* failure = failures[n];
         if (!failure && !Register(group, sites, observers)) failure = "registration changed or busy";
-#ifdef REFRAMEWORK_MCM
+#ifdef RELINK_MCM
         if (group.begin == titleSetup)
             Trace("Recovery title hook registered=%d", !failure);
         if (group.begin == editorBegin) {

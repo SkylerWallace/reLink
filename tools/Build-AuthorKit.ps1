@@ -17,24 +17,24 @@ $entries=[ordered]@{
     'docs/NativeIcons.md'='docs/NativeIcons.md'
     'docs/NativeIcons.json'='docs/NativeIcons.json'
     'docs/IconBrowser.html'='docs/IconBrowser.html'
-    'reFrameworkCheck.exe'='build/reFrameworkCheck.exe'
+    'reLinkCheck.exe'='build/reLinkCheck.exe'
     'tools/New-Mod.ps1'='tools/New-Mod.ps1'
-    'examples/ArchiveMetadata/TravelOutfit_P.reFramework.json'='examples/ArchiveMetadata/TravelOutfit_P.reFramework.json'
+    'examples/ArchiveMetadata/TravelOutfit_P.reLink.json'='examples/ArchiveMetadata/TravelOutfit_P.reLink.json'
 }
 foreach ($name in 'FirstSetting','OptionalDLL','ManagedNative','QuickCamera','QuickHUD','Palette','LiveClient','OptionalClient','RFSettings','SettingControls') {
-    $file="examples/$name/reFramework.json"
+    $file="examples/$name/reLink.json"
     $entries[$file]=$file
 }
 foreach ($name in 'ArchiveObserver','Pulse','SharedLists') {
     $entries["examples/$name/$name.cpp"]="examples/$name/$name.cpp"
-    $entries["examples/$name/reFramework.json"]="examples/$name/reFramework.json"
+    $entries["examples/$name/reLink.json"]="examples/$name/reLink.json"
 }
 foreach ($file in 'examples/FirstSetting/Camera.ini','examples/OptionalDLL/OptionalSettings.h',
          'examples/ManagedNative/ManagedClient.cpp','tools/Test-Distribution.ps1','examples/QuickCamera/Camera.ini','examples/QuickHUD/HUD.json',
          'examples/LiveClient/LiveClient.cpp','examples/OptionalClient/OptionalClient.cpp') {
     $entries[$file]=$file
 }
-foreach ($name in 'reFramework.hpp','reFramework.h','SettingsPage.h','DynamicSettings.hpp','DualMode.h','Plugin.h','Archives.h','ArchiveCore.hpp',
+foreach ($name in 'reLink.hpp','reLink.h','SettingsPage.h','DynamicSettings.hpp','DualMode.h','Plugin.h','Archives.h','ArchiveCore.hpp',
          'BlueprintConfig.h','Catalog.h','NativeUI.h','NativeUI.hpp','SharedLists.h') {
     $entries["sdk/$name"]="sdk/$name"
 }

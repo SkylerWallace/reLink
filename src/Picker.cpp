@@ -203,9 +203,9 @@ int RunDirectoryPicker(const std::wstring& prefix, bool profiles) {
 fs::path PickDirectory(std::wstring& error, bool profiles) {
     error = L"Folder picker unavailable";
     const auto bin = GameBin();
-    const auto host = bin / L"reFrameworkHost.exe";
+    const auto host = bin / L"reLinkHost.exe";
     if (GetFileAttributesW(host.c_str()) & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY)) {
-        error = L"Install reFrameworkHost.exe";
+        error = L"Install reLinkHost.exe";
         return {};
     }
     auto pid = std::to_wstring(GetCurrentProcessId());

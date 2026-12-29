@@ -3,7 +3,7 @@
   "id": "example.aether",
   "name": "Aether HUD",
   "version": "1.0.0",
-  "author": "reFramework",
+  "author": "reLink",
   "icon": "hud",
   "description": "Try a long settings list with twelve groups of HUD controls.",
   "settings": [

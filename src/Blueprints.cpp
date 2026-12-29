@@ -1,5 +1,6 @@
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
+#include "Names.h"
 #include <windows.h>
 #include <bcrypt.h>
 #include <fstream>
@@ -119,7 +120,7 @@ bool Pin(const fs::path& folder,const wchar_t* expected,const Vortex& vortex,std
          bool client=false) {
     if (!BlueprintEntry(folder,L"Actor") || vortex.Uncertain(folder) ||
         (vortex.Owns(folder) && !(client && vortex.VerifiedBlueprintSource(folder))) ||
-        !Absent(folder/L"reFramework.json") || !Absent(folder/L"Binaries")) return false;
+        !Absent(names::Manifest(folder)) || !Absent(folder/L"Binaries")) return false;
     std::wstring material;
     const auto toc=AddBundle(folder,material,64*1024*1024,client ? &vortex : nullptr);
     if (toc.empty() || toc.filename()!=folder.filename().wstring()+L"End-WindowsNoEditor.utoc") return false;
@@ -184,7 +185,7 @@ bool AppendClients(const fs::path& bin,const fs::path& mods,const Vortex& vortex
 std::wstring ClientMaterial(const std::wstring& plugin,const Vortex& ownership) {
     const auto folder=GameBin().parent_path().parent_path()/L"Mods"/plugin;
     std::wstring material;
-    if (!BlueprintEntry(folder,L"Actor") || !Absent(folder/L"reFramework.json") ||
+    if (!BlueprintEntry(folder,L"Actor") || !Absent(names::Manifest(folder)) ||
         AddBundle(folder,material,64*1024*1024,&ownership).empty()) return {};
     return material;
 }
@@ -254,7 +255,7 @@ ReunionPlan InspectReunion(const fs::path& bin) noexcept {
         if (Absent(commands) && Absent(party)) return {};
         // An existing preview profile owns this group even if it is disabled
         // or malformed. Never replace an operator's explicit configuration.
-        if (!Absent(bin/L"reFramework/Mods/PartyCompatibility"))
+        if (!Absent(names::Directory(bin,L"Mods/PartyCompatibility")))
             return {L"Existing profile",L"Manage the group through Party Compatibility."};
         if (Absent(provider)) return {L"Missing provider",L"Install the independent provider in a separate profile."};
         if (Absent(commands)) return {L"Missing commands",L"Party Mod Manager requires Modded Command Menu."};
@@ -363,7 +364,7 @@ std::wstring BlueprintDigest(const Mod& mod) {
             for (auto id : {L"FF7RML",L"FF7RModToolsAPI",L"PartyModMenu"}) {
                 auto plugin=GameBin().parent_path().parent_path()/L"Mods"/id;
                 if (!BlueprintEntry(plugin,mod.manager.actor) ||
-                    fs::exists(plugin/L"reFramework.json") || AddBundle(plugin,inspected).empty()) return {};
+                    fs::exists(names::Manifest(plugin)) || AddBundle(plugin,inspected).empty()) return {};
             }
             auto file=folder/L"contracts.sha256";
             if (!Plain(file) || fs::file_size(file)!=inspected.size()) return {};
@@ -400,12 +401,12 @@ void BlueprintSummary(Mod& mod,const BlueprintData& data) {
 void DescribeBlueprint(Mod& mod,const fs::path& descriptor) {
     try {
         auto bin=GameBin();
-        auto base=bin/L"reFramework/Blueprints";
+        auto base=names::Directory(bin,L"Blueprints");
         auto preview=base/descriptor.stem();
         BlueprintData data;
         bool config=AutomaticPreview(mod,data);
         if (!config) {
-            if (!Plain(bin/L"reFramework",true) || !Plain(base,true) || !Plain(preview,true)) return;
+            if (!Plain(base.parent_path(),true) || !Plain(base,true) || !Plain(preview,true)) return;
             bool meta=ReadData(preview/L"DA_ModMetaData.uasset",data);
             config=ReadData(preview/L"DA_ModConfig.uasset",data);
             if (!meta && !config) return;

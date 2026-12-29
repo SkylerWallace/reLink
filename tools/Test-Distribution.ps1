@@ -3,7 +3,7 @@
 param([Parameter(Mandatory,Position=0)] [string] $Path, [switch] $Explain)
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
-$checker=Join-Path (Split-Path $PSScriptRoot -Parent) 'reFrameworkCheck.exe'
+$checker=Join-Path (Split-Path $PSScriptRoot -Parent) 'reLinkCheck.exe'
 $inputItem=Get-Item -LiteralPath $Path
 if ($inputItem.FullName -notmatch '^[a-z]:\\' -or ($inputItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
     throw 'Use a local staging folder or ZIP without links.'

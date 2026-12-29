@@ -3,7 +3,7 @@
   "id": "example.beacon",
   "name": "Beacon Camera",
   "version": "1.0.0",
-  "author": "reFramework",
+  "author": "reLink",
   "description": "INI example with a live toggle and a restart-only setting.",
   "icon": "camera",
   "capabilities": [

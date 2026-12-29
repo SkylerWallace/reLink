@@ -86,8 +86,8 @@ Changes to deployments still require a valid complete plan.
 ## Register an observer
 
 Build the [example](../examples/ArchiveObserver/ArchiveObserver.cpp) with
-TestBatch.cmd. Place its manifest and reFrameworkPlugin.dll together in
-one Win64/reFramework/Mods/ArchiveObserver directory. Launch with the
+TestBatch.cmd. Place its manifest and reLinkPlugin.dll together in
+one Win64/reLink/Mods/ArchiveObserver directory. Launch with the
 Default profile for [automatic startup](Management.md#native-startup-and-updates).
 The example counts
 requests and mount results in memory. It does not change any archive.
@@ -125,7 +125,7 @@ relying on early interception after a game update.
 ## One owner for each request
 
 The host recognizes plugin archives in End/Mods and loose or managed
-archives in End/Content/Paks/~mods and ~reFramework. It passes through
+archives in End/Content/Paks/~mods and ~reLink. It passes through
 unrelated game paths. Two independently verified native routes share a
 registry. Initialization requires both routes to validate. Only the host
 calls the game loader. Mount points stay intact. The host snapshots
@@ -141,7 +141,7 @@ Handlers run in ascending priority order with case-insensitive ID as the
 tie breaker. The request includes the deployed path, original filename,
 priority, origin, and available IoStore container ID. Managed archives
 normally have generated filenames. Set management.preserveName to true
-to retain the original filename within ~reFramework. This gives up the
+to retain the original filename within ~reLink. This gives up the
 ordering prefix. For a loader that expects a specific ~mods path, keep
 that copy in place and avoid duplicating it in the external library.
 
@@ -169,8 +169,8 @@ base package prevents its dependents and patches from starting. The
 framework keeps the previous recovery checkpoint if startup is incomplete.
 
 Some checks still apply to the whole deployment. These include unverified
-ownership, an old ~reFramework deployment, and ambiguous managed archives.
-An existing reFramework/Merges directory keeps preparation strict.
+ownership, an old ~reLink deployment, and ambiguous managed archives.
+An existing reLink/Merges directory keeps preparation strict.
 Profile changes and load order edits still require a valid plan.
 
 **Create Bug Report** includes a bounded current-session archive summary

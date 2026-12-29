@@ -25,8 +25,8 @@ Set-Content -LiteralPath "$work\source\Combined.cmd" -Value $build -Encoding asc
 if ($LASTEXITCODE) { throw 'retroFITS bridge build failed' }
 $out = Join-Path $work 'Win64'
 $null = New-Item -ItemType Directory -Path $out
-Copy-Item "$work\source\build\D3DCompiler_43.dll","$project\build\reFrameworkHost.exe" $out
-Copy-Item "$project\build\Prototype\D3DCompiler_43.dll" "$out\reFramework.dll"
+Copy-Item "$work\source\build\D3DCompiler_43.dll","$project\build\reLinkHost.exe" $out
+Copy-Item "$project\build\Prototype\D3DCompiler_43.dll" "$out\reLink.dll"
 Copy-Item "$work\source\MeshCompatibility.LICENSE" $out
 Copy-Item "$project\third_party\RebirthUI\LICENSE.txt" "$out\RebirthUI.LICENSE"
 Copy-Item "$project\third_party\rebirth_addr\LICENSE" "$out\rebirth_addr.LICENSE"

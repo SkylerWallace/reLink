@@ -113,7 +113,7 @@ void Run(bool inEnd, bool embedded=false) {
     assert(labels::Words(L"FF7RML", false) == L"FF7RML");
     assert(labels::Words(L"ChapterSelectPlus_P", true) == L"Chapter Select Plus");
     assert(!labels::UsefulTitle(L"Version 1.005") && !labels::UsefulTitle(L"DressCode - 1.005"));
-    assert(!labels::UsefulTitle(L"reLink Settings") && !labels::UsefulTitle(L"reFramework Settings"));
+    assert(!labels::UsefulTitle(L"reLink Settings") && !labels::UsefulTitle(L"reLink Settings"));
     assert(!labels::UsefulTitle(L"Load Order") && !labels::UsefulTitle(L"<button=square>"));
     auto archive = deploy("End/Content/Paks/~mods/GuardianBlade_P.pak",source);
     write(rows + "," + archive);
@@ -264,25 +264,25 @@ void Run(bool inEnd, bool embedded=false) {
     assert(!Vortex(bin).VerifiedBlueprintSource(folder));
     // A paired local loader can start from a verified Vortex deployment
     // and store its Off switch without editing either installed file.
-    const std::string dir=inEnd ? "End/Mods/Dual/" : "End/Binaries/Win64/reFramework/Mods/Dual/";
-    const auto manifest=deploy(dir+"reFramework.json",source);
+    const std::string dir=inEnd ? "End/Mods/Dual/" : "End/Binaries/Win64/reLink/Mods/Dual/";
+    const auto manifest=deploy(dir+"reLink.json",source);
     const auto binary=deploy(dir+"D3DCompiler_43.dll",source);
     const auto loader=game/dir/"D3DCompiler_43.dll";
-    Put(game/dir/"reFramework.json",
+    Put(game/dir/"reLink.json",
         R"({"schema":2,"id":"test.dual","name":"Dual","description":"Fixture","management":{"type":"native","adapter":"dualMode","phase":"preMount","binary":"D3DCompiler_43.dll","autoStart":true}})");
     fs::copy_file("DualClient.dll",loader,fs::copy_options::overwrite_existing);
     if (embedded) {
         assert(EmbeddedManifest(loader).empty()); // An explicit sidecar takes precedence.
-        fs::remove(game/dir/"reFramework.json");
+        fs::remove(game/dir/"reLink.json");
         assert(EmbeddedManifest(loader).empty()); // No implicit activation by filename.
         fs::copy_file("EmbeddedClient.dll",loader,fs::copy_options::overwrite_existing);
         assert(!EmbeddedManifest(loader).empty() && !GetModuleHandleW(loader.c_str()));
         Put(game/dir/"Other.uplugin","{}");
         assert(!NativeEndPackage(bin,loader.parent_path()));
         fs::remove(game/dir/"Other.uplugin");
-        Put(game/dir/"reFramework.json","invalid");
+        Put(game/dir/"reLink.json","invalid");
         assert(EmbeddedManifest(loader).empty());
-        fs::remove(game/dir/"reFramework.json");
+        fs::remove(game/dir/"reLink.json");
     }
     const auto before=Digest(loader);
     auto index=[](const Registry& pages) {
@@ -306,11 +306,11 @@ void Run(bool inEnd, bool embedded=false) {
     auto live=DiscoverMods();
     std::wstring why;
     assert(Manage(live,index(live),0,0,why));
-    assert(!fs::exists(game/dir/"reFramework.state.json") && Digest(loader)==before);
+    assert(!fs::exists(game/dir/"reLink.state.json") && Digest(loader)==before);
     if (embedded) {
         auto saved=DiscoverMods();
         assert(index(saved)>=0 && !saved[index(saved)].fields[0].saved);
-        assert(!fs::exists(game/dir/"reFramework.json"));
+        assert(!fs::exists(game/dir/"reLink.json"));
         std::puts("Embedded manifest discovery, Vortex activation, and profile persistence passed");
     }
     assert(!GetModuleHandleW(L"Custom.dll"));

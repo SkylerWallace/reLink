@@ -29,7 +29,7 @@ load order. Reordering alone cannot satisfy a version mismatch. The report
 is limited to 128 rows, including merge and shared package details.
 
 The scanner reads package IDs from UE4 IoStore v2 and single-partition
-v3 export-bundle entries in End/Mods, ~mods, ~reFramework, local mod folders, and active libraries. It ignores
+v3 export-bundle entries in End/Mods, ~mods, ~reLink, local mod folders, and active libraries. It ignores
 hidden cache directories. The scan covers installed archives before any
 runtime substitutions. An overlap can be intentional. A shared package ID
 does not prove a gameplay conflict or tell you which property changed.
@@ -141,7 +141,7 @@ original DLL or ASI in its own folder without a manifest or rename.
 The existing manifest workflow also remains supported. For an x64 module
 that explicitly documents a no-argument void InitializeASI export, use
 `"management": {"type":"native","adapter":"initializeASI"}` and place
-a copy named plugin.asi next to reFramework.json. Only install trusted
+a copy named plugin.asi next to reLink.json. Only install trusted
 packages. Default starts compatible adapters automatically. It launches
 at gameReady and remains resident until exit. No automatic DLL search,
 arbitrary export selection, hot loading, or proxy emulation. DllMain can
@@ -179,12 +179,12 @@ overlaps and unrelated patches still require review.
 
 ## Offline Data Object merge
 
-Use tools/reFrameworkMerge.exe on Windows with full UTF-8 CSV exports
+Use tools/reLinkMerge.exe on Windows with full UTF-8 CSV exports
 from a known compatible editor. Column one must contain unique stable
 row IDs. The following example combines two independent edits.
 
 ```powershell
-.\tools\reFrameworkMerge.exe vanilla.csv merged.csv baseA.csv modA.csv baseB.csv modB.csv
+.\tools\reLinkMerge.exe vanilla.csv merged.csv baseA.csv modA.csv baseB.csv modB.csv
 ```
 
 Supply the baseline each author actually edited. The tool compares both

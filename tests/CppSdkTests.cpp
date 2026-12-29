@@ -1,8 +1,8 @@
 #define WIN32_LEAN_AND_MEAN
 #include "Management.h"
 #include "Layouts.h"
-#include "../sdk/reFramework.h"
-#include "../sdk/reFramework.hpp"
+#include "../sdk/reLink.h"
+#include "../sdk/reLink.hpp"
 #include <cassert>
 #include <cstdio>
 #include <fstream>
@@ -86,14 +86,14 @@ std::string TraceText() {
 
 void Examples(Registry& mods, const fs::path& prototype) {
     const auto bin = GameBin();
-    auto asi = LoadLibraryW((bin / "reFramework/Mods/OptionalClient/plugin.asi").c_str());
+    auto asi = LoadLibraryW((bin / "reLink/Mods/OptionalClient/plugin.asi").c_str());
     assert(asi);
     auto initialize = reinterpret_cast<void(*)()>(GetProcAddress(asi, "InitializeASI"));
     assert(initialize && !rf::Connect());
     initialize();
     std::string expected = "Optional Client: provider=0 detail=3\n";
     assert(TraceText() == expected);
-    for (auto name : {L"D3DCompiler_43.dll", L"reFramework.dll"}) {
+    for (auto name : {L"D3DCompiler_43.dll", L"reLink.dll"}) {
         auto path = bin / name;
         fs::copy_file(prototype, path);
         assert(!rf::Connect()); // A file on disk alone must never activate a provider.
@@ -127,19 +127,19 @@ int main(int argc, char** argv) {
     assert(argc == 3);
     auto bin = GameBin();
     assert(SetEnvironmentVariableW(L"TMP", bin.c_str()) && SetEnvironmentVariableW(L"TEMP", bin.c_str()));
-    auto root = bin / "reFramework/Mods";
+    auto root = bin / "reLink/Mods";
     for (auto dir : {"LiveClient", "OptionalClient"}) {
         fs::create_directories(root / dir);
-        fs::copy_file(fs::path(argv[1]) / dir / "reFramework.json", root / dir / "reFramework.json");
+        fs::copy_file(fs::path(argv[1]) / dir / "reLink.json", root / dir / "reLink.json");
     }
-    fs::copy_file("SdkSamples/reFrameworkPlugin.dll", root / "LiveClient/reFrameworkPlugin.dll");
+    fs::copy_file("SdkSamples/reLinkPlugin.dll", root / "LiveClient/reLinkPlugin.dll");
     fs::copy_file("SdkSamples/plugin.asi", root / "OptionalClient/plugin.asi");
     fs::create_directories(root / "Colors");
-    std::ofstream(root / "Colors/reFramework.json") <<
+    std::ofstream(root / "Colors/reLink.json") <<
         R"({"id":"example.colors","name":"Z colors","settings":[{"id":"theme","apply":"live",)"
         R"("choices":["Caf\u00e9","Sky"],"default":"Caf\u00e9"}]})";
     // Start the explicit live toggle fixture in the Off state.
-    std::ofstream(root / "LiveClient/reFramework.state.json") <<
+    std::ofstream(root / "LiveClient/reLink.state.json") <<
         R"({"id":"example.live","@enabled":false})";
     auto mods = DiscoverMods();
     assert(mods.size() == 3 && mods[0].id == L"example.live" && mods[1].id == L"example.optional");

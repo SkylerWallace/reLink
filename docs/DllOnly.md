@@ -9,7 +9,8 @@ D3DCompiler_43.dll with the license notices embedded as a Windows resource.
 1. Close Rebirth. Keep the current installation and your profile data backed up.
    Disable an existing framework package in its original manager first. Avoid
    overwriting a managed hard link or a different mod's proxy DLL.
-2. Check End/Content/Paks/~reFramework. If present, move that previous
+2. Check End/Content/Paks for a previous managed deployment. If the
+   Compatibility page reports an old deployment, move the named
    deployment outside the game's Paks directory while the game is closed.
    Keep the original mod sources available. Do not move ~mods. An old deployment
    can still be scanned by Unreal and blocks new direct mounts.
@@ -68,12 +69,12 @@ standalone game first and repeat with the paired retroFITS client.
    and the Back button with a controller.
 2. Enable a PAK, an IoStore trio, a variant, and a dependent patch. Reorder
    them against a loose mod. Check asset precedence, the merge cache, no
-   duplicate mounts, and no new ~reFramework deployment.
+   duplicate mounts, and no new ~reLink deployment.
 3. Change profiles, choose Later, and quit normally. Confirm the game stays
    closed. Reopen it and verify the pending profile and all active choices.
 4. At the title screen, confirm Restart Game Now once. Check that Steam returns
    to one game process, the original arguments survive, and the new profile
-   activates. Compare the two reFramework-Settings-*.log files in the temporary
+   activates. Compare the two reLink-Settings-*.log files in the temporary
    folder. Repeat after losing focus. Cancel another prompt and quit normally.
 5. Test an unavailable library, a rejected archive, Retry Loadout, Restore Last
    Known Good, and reverting to the previous package. Record failures separately

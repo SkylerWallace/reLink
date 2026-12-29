@@ -127,7 +127,7 @@ Bytes Baseline(fs::path root,const std::string& name) {
 
 int Run(int argc, wchar_t** argv) {
     Check(argc>=7 && argc%2 && argc<=19,
-          "Usage: reFrameworkMerge --cooked target-base new-folder primary.utoc author-base mod.utoc [...]");
+          "Usage: reLinkMerge --cooked target-base new-folder primary.utoc author-base mod.utoc [...]");
     std::vector<Source> sources;
     for (int i=4; i<argc; i+=2)
         sources.push_back({argv[i==4 ? 2 : i-1],argv[i]});

@@ -57,7 +57,7 @@ int main(int argc, char** argv) {
     }
     const auto bin = fs::absolute(argv[0]).parent_path();
     const auto end = bin.parent_path().parent_path();
-    const auto root = bin / "reFramework/Mods";
+    const auto root = bin / "reLink/Mods";
     const auto beacon = root / "Beacon";
     const auto compass = end / "Mods/Compass";
     const auto packs = end / "Content/Paks/~mods";
@@ -109,7 +109,7 @@ int main(int argc, char** argv) {
     Write(ini, original);
     client.Stop();
     assert(Commit(reopened, 0, 0) && client.showGuide);
-    const auto manifest = beacon / "reFramework.json";
+    const auto manifest = beacon / "reLink.json";
     const auto valid = Read(manifest);
     auto bad = [&](std::string from, std::string to) {
         auto changed = valid;

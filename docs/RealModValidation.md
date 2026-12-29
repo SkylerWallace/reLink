@@ -34,7 +34,7 @@ the tested framework and retroFITS adapter.
    conversions across 14 of 17 sets. The adapter recognized local
    End/Mods outfits and logged a conversion for Nanaki. Its recipe-based
    loose replacement path looks under `~mods`. A managed archive goes
-   under `~reFramework` and misses that route. Keep originals intact and
+   under `~reLink` and misses that route. Keep originals intact and
    validate compatible cached copies before any deployment.
 3. **A manifest alone cannot relocate every mod.** Chapter Select Plus
    1.0.5 and StoryStepsCore 0.3.5 initialized through UE4SS. The scripts

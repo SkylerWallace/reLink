@@ -11,7 +11,7 @@ no camera effect. The INI is how you verify the integration.
 
 1. With the game closed, copy the [FirstSetting folder](examples/FirstSetting)
    to `End\Mods\FirstSetting` in the test copy. Use a fresh folder. Check that
-   `Camera.ini` and `reFramework.json` sit directly inside it.
+   `Camera.ini` and `reLink.json` sit directly inside it.
 2. Open **Options → Mods → First Setting** at the title screen. Turn
    **Show Guide** off and choose **Save for Next Launch**.
 3. In the installed `Camera.ini`, check that `GuideEnabled=1` changed to
@@ -23,7 +23,7 @@ no camera effect. The INI is how you verify the integration.
 the mapping without installing anything.
 
 ```powershell
-.\reFrameworkCheck.exe --explain --package .\examples\FirstSetting
+.\reLinkCheck.exe --explain --package .\examples\FirstSetting
 ```
 
 Expect `GuideEnabled -> Camera.ini [Camera] GuideEnabled` with sample and
@@ -39,7 +39,7 @@ or replace its path with your own local UTF-8 `.ini` or `.json` file up to
 64 KiB. Use a new or empty destination folder.
 
 ```powershell
-.\reFrameworkCheck.exe --guide .\examples\QuickCamera\Camera.ini .\CameraDraft
+.\reLinkCheck.exe --guide .\examples\QuickCamera\Camera.ini .\CameraDraft
 ```
 
 1. Enter `studio.camera` for the mod ID and `Camera Guide` for the name.
@@ -55,17 +55,17 @@ or replace its path with your own local UTF-8 `.ini` or `.json` file up to
 4. Review the manifest and mappings. Guide should show On now and Off on
    reset. Zoom should show 6 now and 5 on reset. Use `edit 1` to redo the
    first row, `remove 2` to drop the second, or `write` to create only
-   `CameraDraft\reFramework.json`. Enter at review cancels. Use `:skip`
+   `CameraDraft\reLink.json`. Enter at review cancels. Use `:skip`
    while setting up a row or `:quit` at any prompt to cancel the guide.
 5. The original config stays in place. For this exercise, stage a test copy
    beside the manifest and check the same values with the packaged files.
 
 ```powershell
 Copy-Item .\examples\QuickCamera\Camera.ini .\CameraDraft
-.\reFrameworkCheck.exe --explain --package .\CameraDraft
+.\reLinkCheck.exe --explain --package .\CameraDraft
 ```
 
-For JSON, try `.\reFrameworkCheck.exe --guide .\examples\QuickHUD\HUD.json .\HudDraft`.
+For JSON, try `.\reLinkCheck.exe --guide .\examples\QuickHUD\HUD.json .\HudDraft`.
 Choose `accent` by number, pick `dropdown`, accept the ID and label, and
 enter `Green|Blue` for choices. JSON keys are case-sensitive. The guide
 supports root values and values inside one object. It skips arrays, deeper
@@ -83,10 +83,9 @@ on updates. See [binding details](docs/Declarative.md#short-manifests).
 
 ## Choose an integration
 
-reLink was previously called reFramework. Existing mods need no changes.
-Keep using `reFramework.json`, the `REFRAMEWORK_MANIFEST` resource,
-the original SDK header names, and the `RF_` exports. Existing native
-clients can keep their compiled binaries.
+For new projects, use `reLink.json`, the `RELINK_MANIFEST` resource, and
+the `reLink.h` or `reLink.hpp` SDK header. Existing mods can keep their
+original files, IDs, and compiled binaries. The `RF_` exports are unchanged.
 
 | Your mod | Go straight to |
 | --- | --- |
@@ -142,10 +141,10 @@ starter prints the next command. You can also copy examples manually.
 
 ```powershell
 .\tools\New-Mod.ps1 -Template Ini -Id myname.camera -Name "Camera Guide" -Destination .\CameraGuide
-.\reFrameworkCheck.exe --explain .\CameraGuide
+.\reLinkCheck.exe --explain .\CameraGuide
 ```
 
-This creates only **reFramework.json**. The generator refuses to overwrite
+This creates only **reLink.json**. The generator refuses to overwrite
 files. It uses [QuickCamera](examples/QuickCamera) as a starting point.
 For the INI starter, change the file,
 section, defaults, and keys to match your existing configuration. Copy your
@@ -160,7 +159,7 @@ gameplay behavior.
 
 For a checkbox, add `"control": "checkbox"` beside the Boolean default.
 See the [control reference](docs/Declarative.md#setting-controls) and
-[working example](examples/SettingControls/reFramework.json) for switches,
+[working example](examples/SettingControls/reLink.json) for switches,
 radio choices, numbers, editable text, filtering, groups, and artwork.
 
 ## Who starts your DLL?
@@ -176,7 +175,7 @@ radio choices, numbers, editable text, filtering, groups, and artwork.
   `InitializeASI`. For a DLL, include `OptionalSettings.h` and call
   `ReadDetail(configuredDetail)` after initialization on the game thread.
   Include `sdk` in your compiler's include paths. Keep calls outside `DllMain`.
-- Keep the original binary with its loader. Put only `reFramework.json`
+- Keep the original binary with its loader. Put only `reLink.json`
   in `End\Mods\Detail`. Neither starter declares management. Keep one
   entry point. The older `examples\OptionalClient` manifest **does** ask
   reLink to start an ASI and serves a different purpose.
@@ -192,8 +191,8 @@ in the kit folder, build the restart-only starter.
 
 ```powershell
 .\tools\New-Mod.ps1 -Template ManagedNative -Id studio.hints -Name "Hints" -Destination .\Hints
-cl /std:c++17 /EHsc /LD /Isdk .\Hints\ManagedClient.cpp /link /OUT:Hints\reFrameworkPlugin.dll
-.\reFrameworkCheck.exe --package .\Hints
+cl /std:c++17 /EHsc /LD /Isdk .\Hints\ManagedClient.cpp /link /OUT:Hints\reLinkPlugin.dll
+.\reLinkCheck.exe --package .\Hints
 ```
 
 Stage only the manifest and DLL in `End\Mods\Hints`. In the Default
@@ -204,13 +203,13 @@ restart to see `Hints on`. Replace this trace with your initialization.
 
 - For a loose archive, run
   `.\tools\New-Mod.ps1 -Pak MyOutfit_P.pak -Name "My Outfit" -Destination .\Outfits`.
-  Place MyOutfit_P.reFramework.json beside MyOutfit_P.pak, keeping the
+  Place MyOutfit_P.reLink.json beside MyOutfit_P.pak, keeping the
   complete matching stem. Supply the sidecar path directly to the checker.
 - For managed archives see [Palette](examples/Palette) for two variants.
   A single archive uses Packages directly. Keep companions together.
 - For Native, the generated LiveClient.cpp uses the same ID as the
   manifest. From an x64 Visual Studio developer shell in the kit root,
-  build with `cl /std:c++17 /EHsc /LD /Isdk .\MyMod\LiveClient.cpp /link /OUT:MyMod\reFrameworkPlugin.dll`.
+  build with `cl /std:c++17 /EHsc /LD /Isdk .\MyMod\LiveClient.cpp /link /OUT:MyMod\reLinkPlugin.dll`.
   Replace the example behavior. Keep hot activation only if Stop reverses
   all registered behavior. Existing DLLs can use [OptionalClient](examples/OptionalClient).
 - For Blueprint, replace BP_RFSettings with your concrete Actor asset name.
@@ -221,12 +220,12 @@ restart to see `Hints on`. Replace this trace with your initialization.
 ## Validate the distribution
 
 ```powershell
-.\reFrameworkCheck.exe --package .\CameraGuide
-.\reFrameworkCheck.exe --package .\Outfits\MyOutfit_P.reFramework.json
+.\reLinkCheck.exe --package .\CameraGuide
+.\reLinkCheck.exe --package .\Outfits\MyOutfit_P.reLink.json
 ```
 
 Supply one or more mod directories or explicit manifest paths. Directory
-mode selects reFramework.json first, then legacy settings.json. Checking
+mode selects reLink.json first, then legacy settings.json. Checking
 several together detects duplicate IDs. Exit codes are 0 for success,
 1 for invalid input, and 2 for missing arguments. The tool continues after
 a bad file. In diagnostics, settings[0] refers to the first control.
@@ -256,7 +255,7 @@ For example, copy `examples\FirstSetting` to `Stage\End\Mods\FirstSetting`.
 Check the folder before compressing its contents, then check the ZIP.
 
 ```powershell
-.\reFrameworkCheck.exe --staged .\Stage
+.\reLinkCheck.exe --staged .\Stage
 .\tools\Test-Distribution.ps1 .\FirstSetting.zip
 ```
 
@@ -272,7 +271,7 @@ than 1 GiB of expanded files, check the staged folder directly. Use up to
 ## Test and ship
 
 1. Use an isolated game profile. Install configurable and managed packages
-   under `End\Binaries\Win64\reFramework\Mods\MyMod`. Native DLLs with
+   under `End\Binaries\Win64\reLink\Mods\MyMod`. Native DLLs with
    a native manifest can also use `End\Mods\MyMod`. Give each Blueprint
    plugin its own folder under `End\Mods`. Place automatic archives in
    `End\Content\Paks\~mods`. See [external libraries](docs/ExternalLibrary.md)

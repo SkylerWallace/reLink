@@ -123,7 +123,7 @@ std::string CrashSummary(const std::string& pid, const fs::path& marker, std::st
         if (latest && !latest->empty()) {
             std::error_code ec;
             const auto temp=fs::temp_directory_path(ec);
-            const auto log=temp/("reFramework-Settings-"+*latest+".log");
+            const auto log=temp/("reLink-Settings-"+*latest+".log");
             if (ec || !fs::is_regular_file(log,ec)) latest->clear();
             else if (const auto stamp=fs::last_write_time(log,ec);
                      ec || std::chrono::abs(stamp-when)>std::chrono::minutes(5))
@@ -141,7 +141,7 @@ std::wstring DiagnosticText(const std::wstring& details, std::string& pid, bool&
         if (pos == details.npos) return details;
         fs::path path(details.substr(pos + 7, details.size() - pos - 9));
         const auto name = path.filename().u8string();
-        const std::string prefix = "reFramework-Settings-";
+        const std::string prefix = "reLink-Settings-";
         if (name.compare(0, prefix.size(), prefix) || name.size() <= prefix.size() + 4 ||
             name.find_first_not_of("0123456789", prefix.size()) != name.size() - 4 ||
             path.extension() != L".log" || !path.is_absolute() || path.lexically_normal() != path)
@@ -297,7 +297,7 @@ Snapshot CaptureSupportReport(const Registry& mods,double fps) noexcept {
 #ifdef RF_DLL_ONLY
         for (const auto* file:{L"ff7rebirth_.exe",L"D3DCompiler_43.dll"}) {
 #else
-        for (const auto* file:{L"ff7rebirth_.exe",L"D3DCompiler_43.dll",L"reFrameworkHost.exe"}) {
+        for (const auto* file:{L"ff7rebirth_.exe",L"D3DCompiler_43.dll",L"reLinkHost.exe"}) {
 #endif
             const auto path=GameBin()/file;
             std::error_code ec;
@@ -357,14 +357,14 @@ Snapshot CaptureSupportReport(const Registry& mods,double fps) noexcept {
             wchar_t temp[MAX_PATH]{};
             auto length=GetTempPathW(MAX_PATH,temp);
             if (!length || length>=MAX_PATH || pid.empty()) return;
-            const auto path=fs::path(temp)/("reFramework-Settings-"+pid+".log");
+            const auto path=fs::path(temp)/("reLink-Settings-"+pid+".log");
             out << "\r\n" << label << " (selected events)\r\n";
             try { ReportEvents(out,path); }
             catch (...) { out << "Unavailable\r\n"; }
         };
         trace(crashed,"Crash session");
         trace(std::to_string(GetCurrentProcessId()),"Current session");
-        auto file=folder/(L"reFramework-report-"+std::to_wstring(GetCurrentProcessId())+L"-"+
+        auto file=folder/(L"reLink-report-"+std::to_wstring(GetCurrentProcessId())+L"-"+
                           std::to_wstring(GetTickCount64())+L".txt");
         return {file,GameBin().parent_path().parent_path().parent_path(),out.str(),inventory.str()};
     } catch (...) { return {}; }
@@ -432,7 +432,7 @@ std::wstring SaveReport() noexcept {
             "Startup was interrupted before the title menu was ready.\r\n"
             "The last recorded step may be unrelated to the failure.\r\n\r\n";
         report += crash.empty() ? "No matching Rebirth crash report found.\r\n" : crash;
-        if (hasLog) report += "Startup log: reFramework-Settings-" + pid + ".log\r\n";
+        if (hasLog) report += "Startup log: reLink-Settings-" + pid + ".log\r\n";
         else report += "Startup log: unavailable\r\n";
         report += CanRestore() ? "Checkpoint available\r\n\r\n" : "No checkpoint\r\n\r\n";
         std::wistringstream lines(details);

@@ -107,6 +107,19 @@ starts. Repeat with fresh trees using `disabled` and either
 Check `reFramework/Data/Reports` for version, relative paths, module state,
 and Windows errors. Keep UAL out of the player and author packages.
 
+LoaderTests creates a second identical ASI after startup. When the folder
+is enabled, both files must show as duplicates and only the original may
+be loaded. When excluded, neither should be flagged as a duplicate.
+Both inventory rows must include the same SHA-256 in either case.
+
+For the live check, use a disposable Steam 1.005 copy with portable data,
+UAL as dsound.dll, and a traced sample in plugins/Sample/Counter.asi.
+Place an identical ManagedCopy.asi in an isolated reFramework/Mods folder
+with a matching initializeASI rule in reFramework/Compatibility. On this
+build, Options > Mods > Compatibility showed the loader as loaded, the
+external ASI as a duplicate, and the adapter as blocked. Verify one sample
+initialization and return to the eight Options categories without changes.
+
 ### Safe Mode without title list setup
 
 On a disposable Steam 1.005 profile, interrupt startup and skip the stock

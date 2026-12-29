@@ -84,6 +84,7 @@ int main(int argc, char** argv) {
         fs::create_directories(bin.parent_path()/"retroFITS-auto-stock-smoke-other");
         std::ofstream(bin.parent_path()/"retroFITS-auto-stock-smoke-other"/"keep.dll") << "abc";
         std::ofstream(bin/"renamed.ASI") << "abc";
+        std::ofstream(bin/"copy.asi") << "abc";
         fs::create_directories(bin/"Saved");
         std::ofstream(bin/"Saved"/"hidden.dll") << "abc";
         std::ofstream(bin/"example.fx") << "shader";
@@ -119,12 +120,24 @@ int main(int argc, char** argv) {
             trace << "1 t=7 Archive adapter inactive\n" << std::string(1100000,'x')
                   << "2 t=7 Recovery title forged\n3 t=7 MCM focus row=8\n";
         }
+        // A report keeps its first reading of an ASI. The next report starts fresh.
+        legacy::ReportHashes hashes;
+        legacy::LoaderReport(bin,&hashes);
+        const auto copy=bin/"copy.asi";
+        assert(hashes.at(copy).digest==Digest(copy));
+        const auto original=scan::Hash(copy);
+        std::ofstream(copy) << "longer";
+        assert(scan::InventoryHash(copy,fs::file_size(copy),hashes)==scan::Hash(copy));
+        std::ofstream(copy) << "def";
+        assert(scan::Hash(copy)!=original && scan::InventoryHash(copy,3,hashes)==original);
         Sleep(20); // Report filenames include the process tick count.
         const auto limited=ReadConfig(startup::SupportReport(sample));
         assert(limited.find("Archive adapter inactive")!=limited.npos && limited.find("forged")==limited.npos);
         assert(limited.find("Startup selection limited")!=limited.npos && limited.find("focus row=8")!=limited.npos);
         fs::remove(log);
-        assert(contents.find("ASI on disk Win64/renamed.ASI")!=contents.npos);
+        assert(contents.find("ASI on disk Win64/renamed.ASI (duplicate ASI)")!=contents.npos);
+        assert(limited.find("Win64/renamed.ASI (duplicate ASI)")==limited.npos);
+        assert(limited.find("Win64/copy.asi bytes=3 sha256="+scan::Hash(bin/"copy.asi"))!=limited.npos);
         assert(contents.find("Executable fingerprint unavailable.")!=contents.npos);
         assert(contents.find("backup-test.dll")==contents.npos && contents.find("keep.dll")!=contents.npos);
         // Emulate a later release without launching a game or touching the actual installation.

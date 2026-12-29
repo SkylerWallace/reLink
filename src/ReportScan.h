@@ -1,5 +1,6 @@
 #pragma once
 #include "Management.h"
+#include "LegacyDiscovery.h"
 #include <algorithm>
 #include <cwctype>
 #include <sstream>
@@ -30,13 +31,18 @@ inline const char* Identify(const std::string& hash) {
     for (auto& entry:known) if (hash==entry.hash) return entry.label;
     return "";
 }
-inline std::string Hash(const fs::path& path) {
-    const auto digest=Digest(path);
+inline std::string Hex(const std::wstring& digest) {
     // Digest produces lowercase ASCII hex digits.
     std::string hex;
     hex.reserve(digest.size());
     for (auto digit:digest) hex.push_back(static_cast<char>(digit));
     return hex;
+}
+inline std::string Hash(const fs::path& path) { return Hex(Digest(path)); }
+inline std::string InventoryHash(const fs::path& path, uintmax_t size, const legacy::ReportHashes& hashes) {
+    const auto it=hashes.find(path);
+    if (it!=hashes.end() && it->second.size==size) return Hex(it->second.digest);
+    return Hash(path);
 }
 inline bool Ignore(const std::wstring& dir) {
     return dir.empty() || dir.front()==L'.' || In(dir,{L"saved",L"save",L"saves",L"savegame",L"savegames",
@@ -50,7 +56,7 @@ inline bool Candidate(const std::wstring& name,const std::wstring& ext) {
         L".cso",L".dxil",L".fx",L".fxh",L".usf",L".ush"}) ||
         (In(ext,{L".json",L".bin"}) && name.find(L"shaderinjector/modifiedshaders/")!=name.npos);
 }
-inline std::string Inventory(const fs::path& root) {
+inline std::string Inventory(const fs::path& root, const legacy::ReportHashes& hashes = {}) {
     // Never follow a linked directory, including the path to the game executable.
     std::vector<fs::path> pending{root}, files;
     size_t skipped=0, visited=0;
@@ -100,9 +106,10 @@ inline std::string Inventory(const fs::path& root) {
         const auto stock=Lookup(name,legacy);
         auto path=relative.generic_u8string();
         if (path.size()>1024 || path.find_first_of("\r\n\t:")!=path.npos) { ++skipped; continue; }
-        const auto hash=name==exe ? buildHash : Hash(p);
         const auto size=fs::file_size(p,ec);
-        if (hash.empty() || ec) { ++unreadable; continue; }
+        if (ec) { ++unreadable; continue; }
+        const auto hash=name==exe ? buildHash : InventoryHash(p,size,hashes);
+        if (hash.empty()) { ++unreadable; continue; }
         // On a new release, a known path alone cannot identify the file. Suppress
         // exact matches from either inventory and make no claims about the rest.
         if (Matches(stock,size,hash) || (!matched && Matches(Lookup(name,true),size,hash))) continue;

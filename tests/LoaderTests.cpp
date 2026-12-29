@@ -62,8 +62,16 @@ int main(int argc,char** argv) {
         if (!mods[i].fields.front().saved) assert(Manage(mods,static_cast<int>(i),0,1,error));
     }
     BootMods();
+    // Stage a second copy after UAL startup to exercise both inventory sections
+    // without asking an external loader to start the sample a second time.
+    const auto alias=bin/"plugins/Fix/Second.asi";
+    fs::copy_file(nested,alias);
     auto current=DiscoverMods(true);
     assert(current.size()==5);
+    unsigned duplicates{};
+    for (const auto& row:CurrentDiscovery().legacyFiles.value())
+        if (row.status==L"Duplicate ASI") ++duplicates;
+    assert(duplicates==(disabled ? 0u : 2u));
     for (const auto& m:current) {
         if (m.id==L"copy" && disabled) { assert(m.fields.front().active); continue; }
         const auto expected=m.id==L"copy" ? L"Identical external ASI" :
@@ -76,6 +84,13 @@ int main(int argc,char** argv) {
     if (real) assert(output.find("dinput8.dll version=")!=output.npos);
     assert(output.find(disabled ? "ASI on disk Win64/plugins/Fix/Renamed.asi" :
                                   "ASI loaded Win64/plugins/Fix/Renamed.asi")!=output.npos);
+    assert((output.find("Win64/plugins/Fix/Second.asi (duplicate ASI)")!=output.npos)==!disabled);
+    const auto digest=Digest(nested);
+    assert(digest.size()==64);
+    const auto stamp=" bytes="+std::to_string(fs::file_size(nested))+" sha256="+fs::path(digest).u8string();
+    assert(output.find("Win64/plugins/Fix/Renamed.asi"+stamp)!=output.npos);
+    assert(output.find("Win64/plugins/Fix/Second.asi"+stamp)!=output.npos);
+    assert(!GetModuleHandleW(alias.c_str()));
     assert(output.find(bin.u8string())==output.npos && output.find("Windows 126")!=output.npos);
     AddCompatibilityPage(current,bin);
     bool loader=false;

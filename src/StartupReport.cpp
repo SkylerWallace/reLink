@@ -346,8 +346,9 @@ std::wstring Finish(const Snapshot& data) noexcept {
     try {
         if (fs::exists(data.file)) return {};
         std::string bytes=data.summary;
-        bytes+=legacy::LoaderReport(data.root/"End/Binaries/Win64");
-        try { bytes+=scan::Inventory(data.root); }
+        legacy::ReportHashes hashes;
+        bytes+=legacy::LoaderReport(data.root/"End/Binaries/Win64",&hashes);
+        try { bytes+=scan::Inventory(data.root,hashes); }
         catch (...) { bytes+="\r\nInstallation scan unavailable\r\n"; }
         bytes+=data.profile;
         if (WriteFullReport(data.file,bytes)) return data.file.wstring();

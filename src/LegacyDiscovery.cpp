@@ -536,7 +536,7 @@ void CheckExternalAsis(const fs::path& bin, std::vector<AsiClient>& clients) noe
 
 // Only report relative paths from the bounded external scan. Never include
 // arbitrary loaded modules, profile paths, configuration values, or log text.
-std::string LoaderReport(const fs::path& bin) noexcept {
+std::string LoaderReport(const fs::path& bin, ReportHashes* hashes) noexcept {
     try {
         const std::vector<Rule> rules;
         Scanner scan{rules};
@@ -546,6 +546,7 @@ std::string LoaderReport(const fs::path& bin) noexcept {
         out << "\r\nExternal loaders and plugins (current session, loading does not confirm initialization)\r\n";
         size_t count{};
         for (auto& f:scan.files) {
+            if (hashes && !f.digest.empty()) hashes->emplace(f.path,ReportHash{f.size,std::move(f.digest)});
             if (f.label.size()>256 || f.label.find_first_of(L":\r\n\t@")!=String::npos) continue;
             out << (f.ual ? "Ultimate ASI Loader" : Asi(f.path) ? "ASI" : "Proxy")
                 << (f.loaded ? " loaded " : " on disk ") << fs::path(Safe(f.label)).generic_u8string();

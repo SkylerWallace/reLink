@@ -1,5 +1,6 @@
 #pragma once
 #include "Layouts.h"
+#include <map>
 #include <string>
 #include <vector>
 
@@ -32,7 +33,13 @@ struct AsiClient {
     bool duplicate{}, uncertain{};
 };
 void CheckExternalAsis(const fs::path& bin, std::vector<AsiClient>& clients) noexcept;
-std::string LoaderReport(const fs::path& bin) noexcept;
+// For the two sections of one support report only. Never used for activation.
+struct ReportHash {
+    uintmax_t size;
+    std::wstring digest;
+};
+using ReportHashes = std::map<fs::path, ReportHash>;
+std::string LoaderReport(const fs::path& bin, ReportHashes* hashes = nullptr) noexcept;
 
 // Only a pinned client may defer dependency proof until its cooked graph is checked.
 bool StandardClient(const fs::path& descriptor, bool* needsGraph = nullptr);

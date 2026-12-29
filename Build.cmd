@@ -209,6 +209,8 @@ cl %FLAGS% %UIFLAGS% /LD ..\examples\Equipment\Equipment.cpp /link /OUT:Equipmen
 call :compileProxy "Prototype" || exit /b 1
 "%INTEGRATION%\IntegrationTests.exe" ..\examples Prototype\D3DCompiler_43.dll || exit /b 1
 rem Compile examples using only the standalone public header. Traced builds are for tests.
+cl %FLAGS% ..\tests\DynamicSettingsTests.cpp /Fe:DynamicSettingsTests.exe || exit /b 1
+DynamicSettingsTests.exe || exit /b 1
 if not exist SdkSamples mkdir SdkSamples
 copy /y ..\sdk\reFramework.hpp SdkSamples\reFramework.hpp >nul || exit /b 1
 cl %FLAGS% /ISdkSamples /LD ..\examples\OptionalClient\OptionalClient.cpp /link /OUT:SdkSamples\OptionalClient.asi || exit /b 1

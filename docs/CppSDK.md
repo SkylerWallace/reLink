@@ -284,6 +284,46 @@ V1 page if V2 registration fails.
   and must not throw. Root Reset All still applies to V1 preferences only.
   Generated rows stay out of the V1 read and subscription interfaces.
 
+### C++17 helper for generated settings
+
+[DynamicSettings.hpp](../sdk/DynamicSettings.hpp) wraps the existing V2 ABI.
+Include it alongside SettingsPage.h. Supply an ordinary registered base page
+with at least one preference, then register the returned descriptor once.
+
+```cpp
+#include "DynamicSettings.hpp"
+
+static float scale = 1.f;
+static bool BuildControls(const std::wstring& path, rf::DynamicRows& rows) {
+    if (path.empty()) return rows.Link(L"view", L"View", L"Adjust the view.");
+    if (path != L"view") return false;
+    return rows.Number(L"scale", L"Scale", L"Adjust the scale.",
+        rf::NumberChoices(scale, 1.f, .05, .5f, 2.f), scale, 1.f,
+        [](float value) { scale = value; return true; });
+}
+// Given a process-lifetime RF_SettingsPage named basePage
+static const auto page = rf::DynamicPage<BuildControls>::Make(basePage, L"More settings");
+// Pass &page.base to the host registration function.
+```
+
+Use a distinct builder per page. Loop over your model and call Link, Toggle,
+Choice, or Number with stable V2 IDs. Setters report success and run on the
+menu thread. Capture durable keys by value and reject stale edits. Build
+from a snapshot if another thread owns your data. The helper retains the
+last successfully described page's setters. A single reset uses the initial
+value. Subtree reset and restart tracking require the lower-level API.
+
+NumberChoices accepts int, float, or double. Specify a positive step and
+optional inclusive bounds. Open or large ranges use a moving window of up
+to 254 ticks each way. The exact current and default values are included.
+Skip empty results for invalid or unusable ranges. A custom ordered vector
+of 2–512 values also works. Emit separate rows for vector components.
+
+The helper treats edits as live updates to the supplied model. For expensive
+work, edit a draft, label it clearly, and put Apply and Discard actions on
+the base page. The provider owns its draft, validation, persistence, and
+handoff to any worker. Reopen the branch to refresh external changes.
+
 ### Native row icons and mixed live settings
 
 Wrap the V2 page in `RF_StyledSettingsPage`, set `base.base.size` to

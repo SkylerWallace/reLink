@@ -8,6 +8,7 @@
 #include "BlueprintConfig.h"
 #include "BlueprintFixture.h"
 #include "Layouts.h"
+#include "SettingRows.h"
 #include "../sdk/BlueprintConfig.h"
 #include "../sdk/reLink.h"
 #include <cassert>
@@ -31,11 +32,14 @@ struct Actor {
     bool reject{}, ignore{}, failRead{}, partial{}, refuseRollback{};
     int writes{};
     uint64_t token{};
+    unsigned hidden{};
+    bool dependent{};
     static int Read(void* context, RF_BPValue* out, uint32_t count) {
         auto& self=*static_cast<Actor*>(context);
         assert(count==self.state.size());
         if (self.failRead) return 0;
         std::copy(self.state.begin(),self.state.end(),out);
+        for (uint32_t i=0;i<count;++i) if (self.hidden & (1u<<i)) out[i]={};
         return 1;
     }
     static int Apply(void* context, const RF_BPValue* in, uint32_t count) {
@@ -45,7 +49,11 @@ struct Actor {
         ++self.writes;
         if (self.reject) return 0;
         if (self.ignore) return 1;
-        std::copy_n(in,self.partial ? 1u : count,self.state.begin());
+        for (uint32_t i=0;i<(self.partial ? 1u : count);++i) {
+            if (self.hidden & (1u<<i)) assert(!in[i].type);
+            else self.state[i]=in[i];
+        }
+        if (self.dependent) self.hidden=self.state[0].number ? 0 : 2;
         const bool complete=!self.partial;
         self.partial=false;
         if (!complete && self.refuseRollback) self.reject=true;
@@ -341,6 +349,45 @@ void Automatic() {
         fs::rename(previous,ucas);
     }
     fs::resize_file(ucas,asset.size());
+    {
+        const auto layout=bin/L"reLink/Layouts/Auto.json";
+        fs::create_directories(layout.parent_path());
+        std::ofstream(layout)<<R"({"schema":1,"plugin":"Auto","tabs":[{"id":"a","label":"A","settings":["Switch"]},{"id":"b","label":"B","settings":["Message"]}]})";
+        Actor client{{{RF_BP_BOOL,1},{RF_BP_BOOL,1}}};
+        RF_BPField fields[]={{L"Switch",RF_BP_BOOL},{L"Message",RF_BP_BOOL}};
+        auto input=client.Provider(L"Auto",fields);
+        auto dynamic=defaults;
+        dynamic.dynamicOptions=true;
+        client.hidden=2;
+        assert(!RegisterClientConfig(&input,defaults)); // No opt-in, no missing keys.
+        client.hidden=0;
+        client.token=RegisterClientConfig(&input,dynamic);
+        auto visible=Page(L"Auto");
+        assert(client.token && visible.tabs.size()==2 && Commit(visible,1,0));
+        client.dependent=true;
+        assert(Commit(visible,0,0) && client.hidden==2);
+        assert(!Commit(visible,1,1)); // Stale snapshot.
+        RefreshClientOptions(visible);
+        SettingRows rows;
+        rows.Build(visible);
+        assert(visible.live && !visible.readOnly && visible.tabs.empty() &&
+               rows.items==std::vector<int>{0} && !Commit(visible,1,1));
+        client.dependent=false;
+        assert(RestoreAllDefaults(visible) && client.state[0].number && !client.state[1].number);
+        assert(api->unregisterProvider(client.token));
+        client.token=RegisterClientConfig(&input,dynamic);
+        assert(client.token && !Page(L"Auto").fields[1].saved);
+        client.hidden=3;
+        visible=Page(L"Auto");
+        assert(visible.readOnly && !RestoreAllDefaults(visible));
+        client.hidden=0;
+        RefreshClientOptions(visible);
+        assert(!visible.readOnly && visible.tabs.size()==2 && !visible.fields[1].saved);
+        client.failRead=true;
+        assert(Page(L"Auto").readOnly && !Commit(visible,0,0));
+        assert(api->unregisterProvider(client.token));
+        assert(fs::remove(layout) && fs::remove(ValuesFile(bin,L"Auto",false,true)));
+    }
     actor.token=RegisterClientConfig(&apiInput,defaults);
     auto running=FieldMods();
     bool connected=false;

@@ -574,7 +574,7 @@ bool ScriptEvent(Obj actor,blueprint::Event event,bool validateOnly,bool* answer
     return true;
 }
 
-bool LegacyBoolean(Obj loader,Obj config,uint64_t key,bool write,bool& value) {
+bool LegacyBoolean(Obj loader,Obj config,uint64_t key,bool write,bool& value,bool* found) {
     constexpr auto type="BP_FF7RModLoader_C";
     const auto fn=ue::live_find_function(type,write ? "RF_SetBool" : "RF_GetBool");
     const auto dispatch=Dispatcher();
@@ -594,7 +594,8 @@ bool LegacyBoolean(Obj loader,Obj config,uint64_t key,bool write,bool& value) {
     struct Args { Obj config; uint64_t key; uint8_t value,found; } args{config,key,uint8_t(value),0};
     using ProcessEvent=void (*)(Obj,Obj,void*);
     reinterpret_cast<ProcessEvent>(dispatch)(loader,fn,&args);
-    if (!write && !args.found) return false;
+    if (!write && found) *found=args.found!=0;
+    if (!write && !args.found) return found!=nullptr;
     value=args.value!=0;
     return true;
 }

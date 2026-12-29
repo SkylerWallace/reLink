@@ -159,6 +159,13 @@ void ListenForMouse(Obj owner, bool arrows, bool slider) {
 bool ScrollWheel(int delta,bool shift=false) {
     return SliderWheel(wheelOwner,mouseInput.Wheel(delta,120,shift));
 }
+static bool varyingOptions{},startupTest{};
+void RefreshClientOptions(Mod& mod) {
+    if (!varyingOptions) return;
+    mod.fields[1].unavailable=!mod.fields[0].saved;
+    if (mod.fields[1].unavailable) mod.tabs.clear();
+    else mod.tabs={{L"first",L"First",L"",{2,0}},{L"second",L"Second",L"",{1}}};
+}
 bool RestoreAllDefaults(Mod& mod,const std::wstring& scope) noexcept {
     for (auto& field : mod.fields) if (field.Within(scope)) field.saved = field.initial;
     ++restores;
@@ -269,6 +276,7 @@ Registry DiscoverMods(bool) noexcept {
     if (tabTest) mod.provider=&tabProvider.base.base.base;
     if (layoutTest) {
         mod.thumbnail=42;
+        mod.fields[0].presentation=Presentation::Checkbox;
         mod.tabs={{L"first",L"First",L"",{2,0}},{L"second",L"Second",L"",{1}}};
     }
     if (fieldFixture) {
@@ -291,6 +299,7 @@ Registry DiscoverMods(bool) noexcept {
 bool Commit(Mod& mod, int index, int value) noexcept {
     assert(mod.Contains(index) && mod.fields[index].Contains(value));
     mod.fields[index].saved = value;
+    if (varyingOptions) return true;
     committedValue = value;
     ++commits;
     return true;
@@ -857,6 +866,12 @@ int main() {
         assert(settings::ui::splitIndex==0);
         assert(EditorKey(menu,"E",false) && optionCount==1 && settings::ui::splitIndex==1);
         assert(EditorKey(menu,"Q",false) && optionFocus==1 && settings::ui::splitIndex==0);
+        varyingOptions=true;
+        Before(Category(PressOption,1));
+        assert(optionCount==2 && panelY==96 && optionFocus==0 && settings::ui::splitIndex==0);
+        Before(Category(PressOption,0));
+        assert(optionCount==2 && panelY==172 && optionFocus==1 && settings::ui::splitIndex==0);
+        varyingOptions=false;
         assert(PageKey(menu,true,false) && !settings::ui::splitVisible);
         missingStrip=true;
         Before(Category(PressCategory,0));

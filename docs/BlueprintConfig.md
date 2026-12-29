@@ -210,6 +210,11 @@ all settings together and turn off Split Preview, use
 - List each exact, case-sensitive setting ID once across all tabs. Array
   order controls display order. The provider retains its original field
   order, labels, defaults, and storage. reLink never infers tabs from names.
+- Include optional settings in the mapping even when their add-on is
+  absent. For a reviewed RML client with automatically discovered Boolean
+  settings, reLink checks the live keys when opening the page and after
+  edits and resets. It hides unavailable rows and empty tabs. One remaining
+  tab becomes a list. If no keys are available, the page shows a message.
 - If the document is invalid or settings no longer match, reLink logs
   the problem and ignores the entire override. If the tab strip cannot
   be drawn, the full settings list remains available.

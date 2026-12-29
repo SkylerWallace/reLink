@@ -238,7 +238,7 @@ Fields Decode(const Provider& p) {
 Values ValuesFor(const Provider& p, const Fields& fields) {
     Values result;
     for (size_t i=0;i<fields.size();++i)
-        result.push_back(p.choices[i].at(fields[i].saved));
+        result.push_back(fields[i].unavailable ? RF_BPValue{} : p.choices[i].at(fields[i].saved));
     return result;
 }
 
@@ -247,7 +247,16 @@ Fields ReadLive(const Provider& p) {
     Values values(fields.size());
     Check(p.module && Owner(p.read)==p.module && Owner(p.apply)==p.module);
     Check(p.read(p.context,values.data(),static_cast<uint32_t>(values.size()))==1 && p.module);
+    // Keep the physical slots stable. A temporarily missing option keeps its
+    // stored override (or authored default) until the actor exposes it again.
+    if (p.automatic.dynamicOptions && !p.persisted.empty() &&
+        std::any_of(values.begin(),values.end(),[](const RF_BPValue& v){return !v.type;}))
+        fields=Decode(p);
     for (size_t i=0;i<values.size();++i) {
+        if (!values[i].type && p.automatic.dynamicOptions && p.choices[i].front().type==RF_BP_BOOL) {
+            fields[i].unavailable=true;
+            continue;
+        }
         Check(values[i].type==p.choices[i].front().type);
         fields[i].saved=fields[i].active=Index(fields[i],Format(values[i]));
     }
@@ -259,17 +268,28 @@ bool Matches(const Fields& a, const Fields& b) {
     for (size_t i=0;i<a.size();++i) {
         const auto& x=a[i];
         const auto& y=b[i];
-        if (x.id!=y.id || x.type!=y.type || x.apply!=y.apply || x.choices!=y.choices ||
+        if (x.unavailable!=y.unavailable || x.id!=y.id || x.type!=y.type || x.apply!=y.apply || x.choices!=y.choices ||
             x.initial!=y.initial || x.saved!=y.saved || x.active!=y.active) return false;
     }
     return true;
 }
 
-bool Deliver(const Provider& p, const Values& values, const Fields& expected) noexcept {
+bool Deliver(const Provider& p, const Values& values, const Fields& expected,
+             const Fields* before=nullptr) noexcept {
     try {
         if (!p.module || Owner(p.apply)!=p.module) return false;
         auto result=p.apply(p.context,values.data(),static_cast<uint32_t>(values.size()));
-        return result==1 && Matches(expected,ReadLive(p));
+        if (result!=1) return false;
+        auto actual=ReadLive(p);
+        // A switch may change whether a different key is present. Still
+        // require exact readback for every value the user changed.
+        if (before && p.automatic.dynamicOptions) {
+            for (size_t i=0;i<actual.size();++i) {
+                if (actual[i].unavailable!=expected[i].unavailable &&
+                    (*before)[i].saved==expected[i].saved) actual[i]=expected[i];
+            }
+        }
+        return Matches(expected,actual);
     } catch (...) { return false; }
 }
 
@@ -304,7 +324,7 @@ bool Change(Provider& p, const Fields& before, const Fields& after, bool persist
     const auto previous=ValuesFor(p,before);
     const auto desired=ValuesFor(p,after);
     auto bytes=Encode(p,after);
-    if (Deliver(p,desired,after) && (!persist || Persist(p,bytes))) return true;
+    if (Deliver(p,desired,after,&before) && (!persist || Persist(p,bytes))) return true;
     try { if (Matches(before,ReadLive(p))) return false; } catch (...) {}
     if (!Deliver(p,previous,before)) {
         p.module=nullptr;
@@ -348,7 +368,11 @@ uint64_t Register(const RF_BPProvider* api,const ClientDefaults* defaults) noexc
         auto& stored=entry->second;
         try {
             auto live=ReadLive(stored);
-            if (!stored.persisted.empty()) Check(Change(stored,live,Decode(stored),false));
+            if (!stored.persisted.empty()) {
+                auto saved=Decode(stored);
+                for (size_t i=0;i<live.size();++i) saved[i].unavailable=live[i].unavailable;
+                Check(Change(stored,live,saved,false));
+            }
             return stored.token;
         } catch (...) {
             state.owners.erase(entry);
@@ -389,12 +413,12 @@ bool Save(Mod& mod, int row, int index, bool reset,const std::wstring& scope={})
             if (tab==mod.tabs.end()) return false;
             for (int i:tab->fields) {
                 auto& f=next.fields.at(i);
-                f.active=f.saved=f.initial;
+                if (!f.unavailable) f.active=f.saved=f.initial;
             }
         } else if (reset) {
-            for (auto& f : next.fields) f.active=f.saved=f.initial;
+            for (auto& f : next.fields) if (!f.unavailable) f.active=f.saved=f.initial;
         } else {
-            if (!mod.Contains(row) || !mod.fields[row].Contains(index)) return false;
+            if (!mod.Contains(row) || mod.fields[row].unavailable || !mod.fields[row].Contains(index)) return false;
             auto& f=next.fields[row];
             f.active=f.saved=index;
         }
@@ -443,8 +467,37 @@ void BindPage(Mod& mod,const Provider& p) {
     next.readOnly=false;
     next.live=true;
     ApplyBlueprintLayout(next,p.plugin);
+    if (p.automatic.dynamicOptions) {
+        const auto available=std::count_if(next.fields.begin(),next.fields.end(),
+            [](const Field& f){return !f.unavailable;});
+        Trace("Blueprint active settings plugin=%ls available=%zu total=%zu",
+              p.plugin.c_str(),size_t(available),next.fields.size());
+        if (!available) {
+            next.readOnly=true;
+            next.fields={{L"",L"Settings",L"This mod currently has no available settings.",
+                          Control::Dropdown,{L"None available"}}};
+        }
+    }
     mod=std::move(next);
 }
+}
+
+// Options may have discovered the mod before its actor finished configuring
+// its keys. Recheck the same registration on entry and after an edit.
+void RefreshClientOptions(Mod& mod) {
+    if (!mod.live || !IsBlueprintConfig(mod)) return;
+    auto it=State().owners.find(mod.id);
+    if (it==State().owners.end() || !it->second.automatic.dynamicOptions) return;
+    try {
+        Transaction transaction;
+        const auto& p=it->second;
+        Check(mod.manifest==std::to_wstring(p.token) && mod.folder==p.folder && mod.dataFolder==p.preview);
+        BindPage(mod,p);
+    } catch (...) {
+        mod.readOnly=true;
+        mod.tabs.clear();
+        Trace("Blueprint active settings unavailable id=%ls",mod.id.c_str());
+    }
 }
 
 // Registration verified the source and schema. Read the current actor on

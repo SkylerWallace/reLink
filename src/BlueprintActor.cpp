@@ -177,6 +177,7 @@ struct ClientSettings {
     Obj loader{},config{};
     std::string loaderName,configName;
     std::vector<uint64_t> keys;
+    bool dynamicOptions{};
 
     bool Valid(uint32_t count) const {
         return count==keys.size() && (original ? count==reunion::count :
@@ -193,9 +194,10 @@ struct ClientSettings {
             return 1;
         }
         for (size_t i=0;i<count;++i) {
-            bool value=false;
-            if (!LegacyBoolean(self.loader,self.config,self.keys[i],false,value)) return 0;
-            values[i]={RF_BP_BOOL,int(value)};
+            bool value=false,found=true;
+            if (!LegacyBoolean(self.loader,self.config,self.keys[i],false,value,
+                               self.dynamicOptions ? &found : nullptr)) return 0;
+            values[i]=found ? RF_BPValue{RF_BP_BOOL,int(value)} : RF_BPValue{};
         }
         return 1;
     }
@@ -203,13 +205,15 @@ struct ClientSettings {
         const auto& self=*static_cast<ClientSettings*>(p);
         if (!self.Valid(count)) return 0;
         for (size_t i=0;i<count;++i)
-            if (values[i].type!=RF_BP_BOOL || unsigned(values[i].number)>1) return 0;
+            if (!(self.dynamicOptions && !values[i].type) &&
+                (values[i].type!=RF_BP_BOOL || unsigned(values[i].number)>1)) return 0;
         if (self.original) {
             uint8_t flags[reunion::count]{};
             for (size_t i=0;i<count;++i) flags[i]=uint8_t(values[i].number);
             return OriginalOptions(self.config,self.keys,flags,true);
         }
         for (size_t i=0;i<count;++i) {
+            if (self.dynamicOptions && !values[i].type) continue;
             bool value=values[i].number!=0;
             if (!LegacyBoolean(self.loader,self.config,self.keys[i],true,value)) return 0;
         }
@@ -227,6 +231,7 @@ struct ClientSettings {
         // Preserve existing file order and the shortcut key at index zero.
         // Additional reviewed clients use their own typed Boolean keys.
         std::vector<const wchar_t*> labels(known);
+        defaults.dynamicOptions=dynamicOptions=labels.empty() && !defaults.config.empty();
         if (labels.empty()) {
             for (const auto& option : defaults.data.options) {
                 if (option.kind==mcm::BlueprintKind::Boolean) labels.push_back(option.id.c_str());

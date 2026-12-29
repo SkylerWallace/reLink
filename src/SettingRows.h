@@ -42,6 +42,7 @@ struct SettingRows {
         for (int i=0;mod.Contains(i);++i) {
             if (tree && unsigned(i)==tree->base.preferences) AddLink(tree->treeLabel);
             const auto& f=mod.fields[i];
+            if (f.unavailable) continue;
             if (i==enabled || (mod.Managed() && size_t(i)==mod.manager.first+1)) continue;
             if (f.parent>=0 && (f.parent>=i || !eligible[f.parent] ||
                 mod.fields[f.parent].saved!=f.required)) continue;

@@ -53,6 +53,7 @@ struct Field {
     std::vector<std::wstring> choiceIcons;
     std::wstring labelIcon;
     bool dividerBefore{};
+    bool unavailable{}; // A registered RML key absent from the live configuration.
     // Free text keeps only default, saved, effective, and at most one draft.
     int Stage(const std::wstring& value) {
         if (presentation != Presentation::Text || value.size()>24 ||

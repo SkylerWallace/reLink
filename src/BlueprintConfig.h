@@ -17,6 +17,9 @@ struct ClientDefaults {
     std::vector<uint8_t> config;
     std::wstring material;
     std::shared_ptr<ClientArchives> archives;
+    // Private Boolean adapter only. A zero type marks an absent key on
+    // read and skips that slot on apply. The public provider ABI stays strict.
+    bool dynamicOptions{};
 };
 struct Vortex;
 std::wstring ClientMaterial(const std::wstring& plugin,const Vortex& ownership,
@@ -31,6 +34,7 @@ bool OpenBlueprintConfig(Mod& mod, const std::filesystem::path& preview,
 bool IsBlueprintConfig(const Mod& mod) noexcept;
 void BlueprintSummary(Mod& mod,const BlueprintData& data);
 void RefreshFieldBlueprint(Mod& mod);
+void RefreshClientOptions(Mod& mod);
 bool CommitBlueprintConfig(Mod& mod, int row, int index) noexcept;
 void ApplyBlueprintLayout(Mod& mod,const std::wstring& plugin) noexcept;
 bool ResetBlueprintConfig(Mod& mod,const std::wstring& scope={}) noexcept;

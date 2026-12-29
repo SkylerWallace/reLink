@@ -1364,13 +1364,17 @@ void ApplyBlueprintLayout(Mod& mod,const std::wstring& plugin) noexcept {
                 for (const auto& key:AsArray(spec.at("settings"))) {
                     const auto found=remaining.find(JsonText(key));
                     if (found==remaining.end()) throw std::runtime_error("unknown or repeated setting");
-                    tab.fields.push_back(found->second);
+                    if (!mod.fields[found->second].unavailable) tab.fields.push_back(found->second);
                     remaining.erase(found);
                 }
-                if (tab.fields.empty()) throw std::runtime_error("empty tab");
+                if (spec.at("settings").empty()) throw std::runtime_error("empty tab");
                 tabs.push_back(std::move(tab));
             }
             if (!remaining.empty()) throw std::runtime_error("unmapped settings");
+            // Validate the complete authored schema before projecting live rows.
+            tabs.erase(std::remove_if(tabs.begin(),tabs.end(),
+                [](const LayoutTab& t){return t.fields.empty();}),tabs.end());
+            if (tabs.size()<2) tabs.clear();
         }
         mod.tabs=std::move(tabs);
         mod.layout=layout;

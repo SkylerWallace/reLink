@@ -98,7 +98,7 @@ bool ScriptEvent(Obj actor,blueprint::Event event,bool validateOnly,bool* answer
                  Obj before=0,Obj after=0);
 Obj LegacyThumbnail(Obj meta);
 bool OriginalOptions(Obj config,const std::vector<uint64_t>& keys, uint8_t* values,bool write);
-bool LegacyBoolean(Obj loader,Obj config,uint64_t key,bool write,bool& value);
+bool LegacyBoolean(Obj loader,Obj config,uint64_t key,bool write,bool& value,bool* found=nullptr);
 bool ConnectCommandLookup(blueprint::CommandLookup& lookup,Obj instance);
 bool VerifyCommandLookup(Obj actor,Obj extension);
 void DisconnectCommandLookup(blueprint::CommandLookup& lookup);

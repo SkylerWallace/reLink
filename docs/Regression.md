@@ -1898,6 +1898,17 @@ Both use `ModActor_C`. Verify both package paths, all six event signatures
 per client, successful activation, and the 13 and six registered settings.
 Switch between both clients in Options, check the thumbnail and tab focus,
 change a setting, reopen it, restore it, and return to stock Options.
+With the base Virgin Killer package alone, verify the six declared keys
+against the actor's live map after startup. Expect one nail switch each for
+Tifa and Aerith when the actor removes the four Reverse options. Do not
+require an optional outfit for the remaining settings to be editable.
+
+Run BlueprintConfigTests and MenuTests with changing key availability.
+Check the saved value of a hidden key through an edit, reset, and
+provider registration. Reject an edit from a stale view. Hide empty tabs, restore
+them when their keys return, and keep focus on the same visible field.
+Check a page with no available keys and a failing provider separately.
+
 #### RML layout overrides
 
 Run BlueprintConfigTests and MenuTests. In an isolated Steam 1.005 title

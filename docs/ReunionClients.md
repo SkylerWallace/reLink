@@ -140,3 +140,17 @@ and stops live clients in reverse order using Shutdown. On a detected
 world change the host verifies the approved files and ownership again
 before rebuilding. Generic save migration and arbitrary RML interfaces
 remain unsupported.
+
+### Optional settings
+
+An additional client can remove Boolean entries from its configuration
+after activation. The independent provider reports which declared keys are
+present. reLink keeps their original positions in the saved profile and
+skips unavailable keys during writes and resets. When a key returns, the
+menu displays the actor's current value. A change in availability between
+display and confirmation prevents a stale write and refreshes the page.
+Reopen the page to pick up changes made outside the editor.
+
+This applies to the generic Boolean adapter. Fixed command and party
+bindings and external SDK callbacks retain their existing contracts.
+An invalid actor, failed call, or invalid profile still prevents editing.

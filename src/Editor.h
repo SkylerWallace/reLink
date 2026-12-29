@@ -58,6 +58,7 @@ private:
     size_t tabDepth{};
     std::vector<std::wstring> tabFocus;
     int VisibleRows() const;
+    void LayoutTabs(const Mod& mod,const std::wstring& active={});
     struct Parent {
         SettingRows rows;
         pages::TreePage tree;

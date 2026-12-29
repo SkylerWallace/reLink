@@ -1,4 +1,5 @@
 #include "Editor.h"
+#include "BlueprintConfig.h"
 #include "SettingsLayout.h"
 #include "NativeIcons.h"
 #include "LiveSettings.h"
@@ -147,9 +148,10 @@ bool Editor::Navigate(int key) {
 
 bool Editor::Change(int row,int value,bool all,bool restore) {
     if (!tree.api) {
-        auto& target=joined.provider ? mods[mods[selected].menuPage] : Current();
+        auto& target=joined.provider ? mods[mods[selected].menuPage] : mods[selected];
         const auto& scope=rows.tab>=0 ? target.tabs[rows.tab].id : rows.scope;
         const bool saved=all ? RestoreAllDefaults(target,scope) : Commit(target,row,value);
+        RefreshClientOptions(target);
         if (saved && joined.provider) UpdateJoinedView();
         return saved;
     }
@@ -309,6 +311,29 @@ bool Editor::ChangeManagement(int row,int value,std::wstring& error) {
     return saved;
 }
 
+void Editor::LayoutTabs(const Mod& mod,const std::wstring& active) {
+    if (inset && !mod.readOnly && !mod.tabs.empty()) {
+        int index=0;
+        for (const auto& tab:mod.tabs) {
+            if (tab.id==active) index=int(tabLinks.view.fields.size());
+            Field link;
+            link.id=tab.id;
+            link.label=tab.label;
+            link.labelIcon=tab.icon;
+            tabLinks.view.fields.push_back(std::move(link));
+        }
+        if (tabs.Show(menu,tabLinks.view,index,controller,fieldMode) &&
+            (!split.panel || ui::Move(split.panel,0,tabs.Height()+16.f))) {
+            inset+=tabs.Height()+16.f;
+            rows.tab=index;
+            tabFocus.resize(mod.tabs.size());
+        } else {
+            tabs.Clear();
+            tabLinks={};
+        }
+    }
+}
+
 bool Editor::Open(int count, int index) {
     if (visible || count <= 0 || index < 0 || index >= static_cast<int>(mods.size()) ||
         list != ui::Find(listPanel, "SettingList")) return false;
@@ -316,6 +341,7 @@ bool Editor::Open(int count, int index) {
     tree={};
     rows={};
     selected = index;
+    RefreshClientOptions(mods[selected]);
     UpdateJoinedView();
     focused = 0;
     const auto& mod = Current();
@@ -326,24 +352,7 @@ bool Editor::Open(int count, int index) {
     if (WantsSplit(mod,rows.scope)) split.Open(menu,mod,rows.scope);
     inset = ui::ShowHeader(menu, mod, header, lightBackground,!!split.panel) ? 96.f : 0.f;
     if (!inset) split.Clear(menu);
-    if (inset && !mod.readOnly && !mod.tabs.empty()) {
-        for (const auto& tab:mod.tabs) {
-            Field link;
-            link.id=tab.id;
-            link.label=tab.label;
-            link.labelIcon=tab.icon;
-            tabLinks.view.fields.push_back(std::move(link));
-        }
-        if (tabs.Show(menu,tabLinks.view,0,controller,fieldMode) &&
-            (!split.panel || ui::Move(split.panel,0,tabs.Height()+16.f))) {
-            inset+=tabs.Height()+16.f;
-            rows.tab=0;
-            tabFocus.resize(mod.tabs.size());
-        } else {
-            tabs.Clear();
-            tabLinks={};
-        }
-    }
+    LayoutTabs(mod);
     Trace("MCM page id=%ls header=%d banner=%d", mod.id.c_str(), inset > 0, header[2] != 0);
     rows.folded.clear();
     rows.Build(mod);
@@ -392,11 +401,27 @@ bool Editor::Close() {
 
 bool Editor::Relayout(int key) {
     auto previous=rows.items;
+    const auto& mod=Current();
+    // An edit can remove the last available option on a tab or bring it
+    // back. Rebuild the strip only when its membership changes.
+    if (!tree.api && inset && (rows.tab>=0 || !mod.tabs.empty()) &&
+        !std::equal(mod.tabs.begin(),mod.tabs.end(),tabLinks.view.fields.begin(),tabLinks.view.fields.end(),
+            [](const LayoutTab& tab,const Field& link){return tab.id==link.id;})) {
+        const auto active=rows.tab>=0 ? tabLinks.view.fields[rows.tab].id : std::wstring{};
+        tabs.Clear();
+        tabLinks={};
+        tabFocus.clear();
+        rows.tab=-1;
+        inset=96.f;
+        LayoutTabs(mod,active);
+        if ((split.panel && rows.tab<0 && !ui::Move(split.panel,0,0)) ||
+            !ui::Panel(titlePanel,true,inset) || !ui::Panel(listPanel,true,inset)) return false;
+        previous.clear();
+    }
     rows.Build(Current());
     if (!rows.Count()) return false;
     int index=rows.Position(key);
     focused=rows.items[index];
-    const auto& mod=Current();
     if (mod.Contains(focused) && mod.fields[focused].presentation==Presentation::Radio) {
         radioChoice=mod.fields[focused].saved;
         index+=radioChoice;

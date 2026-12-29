@@ -1,5 +1,11 @@
 # Port an existing mod to reLink
 
+Already read an INI or JSON file? From the extracted kit, run
+`.\reFrameworkCheck.exe --guide .\MyMod.ini .\Draft` with your file.
+Select just the settings to expose, confirm reset defaults, and type
+`write` after review. Test with a copy of the config beside the generated
+manifest. Make sure your mod reads that same file.
+
 In the extracted kit, try `examples\FirstSetting` using the five-minute
 walkthrough in the kit README. Run `.\reFrameworkCheck.exe --explain` with
 your draft folder before staging it. Use `--staged` on the folder containing

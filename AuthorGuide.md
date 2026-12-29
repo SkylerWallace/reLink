@@ -1,5 +1,8 @@
 # Add reLink support to a Rebirth mod
 
+**Already have an INI or JSON file?** [Generate a manifest from your config](#generate-a-manifest-from-your-config)
+with the kit's interactive guide. You can try it without the game.
+
 ## Your first setting in five minutes
 
 Try one real file edit before choosing a template. You need a test copy of
@@ -29,6 +32,55 @@ default both On. To try your own INI, work on a copy. Match the manifest's
 `id` to your key or specify `key` separately. Give the mod a unique, stable
 ID. Recheck the mapping and verify the mod actually reads the changed file.
 
+## Generate a manifest from your config
+
+Open PowerShell in the extracted Author Kit. Try this with the included INI
+or replace its path with your own local UTF-8 `.ini` or `.json` file up to
+64 KiB. Use a new or empty destination folder.
+
+```powershell
+.\reFrameworkCheck.exe --guide .\examples\QuickCamera\Camera.ini .\CameraDraft
+```
+
+1. Enter `studio.camera` for the mod ID and `Camera Guide` for the name.
+   Pick a unique ID for your own project and keep it across releases.
+2. Enter `1,2` to expose **Guide** and **zoom** in that order. Only select
+   public settings. The guide displays selected values and suggests them
+   as reset defaults. Check every default before sharing the manifest.
+3. For **Guide**, press Enter for the toggle, ID, and label. Type `off` for
+   the reset default and press Enter for restart. For **zoom**, accept
+   the slider, ID, and label. Enter `0 10 1` for minimum, maximum, and step,
+   then `5` for reset and Enter for restart. Choose live only if the mod
+   handles changes while running.
+4. Review the manifest and mappings. Guide should show On now and Off on
+   reset. Zoom should show 6 now and 5 on reset. Use `edit 1` to redo the
+   first row, `remove 2` to drop the second, or `write` to create only
+   `CameraDraft\reFramework.json`. Enter at review cancels. Use `:skip`
+   while setting up a row or `:quit` at any prompt to cancel the guide.
+5. The original config stays in place. For this exercise, stage a test copy
+   beside the manifest and check the same values with the packaged files.
+
+```powershell
+Copy-Item .\examples\QuickCamera\Camera.ini .\CameraDraft
+.\reFrameworkCheck.exe --explain --package .\CameraDraft
+```
+
+For JSON, try `.\reFrameworkCheck.exe --guide .\examples\QuickHUD\HUD.json .\HudDraft`.
+Choose `accent` by number, pick `dropdown`, accept the ID and label, and
+enter `Green|Blue` for choices. JSON keys are case-sensitive. The guide
+supports root values and values inside one object. It skips arrays, deeper
+objects, and nulls. INI keys need a section. A `1` can be a toggle or a
+number. Use `text` for an editable string. Fix duplicate keys before importing.
+
+You can also start the same guide with
+`.\tools\New-Mod.ps1 -FromConfig .\MyMod.ini -Id studio.mod -Name "My Mod" -Destination .\Draft`.
+Omitting the folder on the direct `--guide` command uses `.\reLinkDraft`.
+
+Stage your folder under `End\Mods\<mod>`. Your mod must read the file beside
+the manifest. Check a save in **Options → Mods** and verify your mod reacts
+after restart. Avoid shipping personal values or overwriting player configs
+on updates. See [binding details](docs/Declarative.md#short-manifests).
+
 ## Choose an integration
 
 reLink was previously called reFramework. Existing mods need no changes.
@@ -42,7 +94,7 @@ clients can keep their compiled binaries.
 | Reunion plugin | [Check loader and client support](docs/ReunionClients.md) |
 | DLL | [Manage a self-initializing DLL](docs/Management.md#self-initializing-dlls) · [Keep your existing loader](docs/CppSDK.md#add-optional-support-to-an-existing-dll) · [Use reLink as the host](docs/CppSDK.md#build-a-managed-plugin) |
 | PAK or IoStore | [Automatic discovery and optional metadata](docs/AutomaticArchives.md) |
-| INI or JSON settings | [Bind existing keys](docs/Declarative.md#short-manifests) |
+| INI or JSON settings | [Generate a manifest](#generate-a-manifest-from-your-config) · [Bind existing keys](docs/Declarative.md#short-manifests) |
 
 For a first port, follow the [porting walkthrough](docs/Porting.md).
 It includes a Blueprint example, a test checklist, and a prompt for an
@@ -73,7 +125,7 @@ See the [icon guide](docs/NativeIcons.md) for manifest and sidecar examples.
 | --- | --- | --- |
 | Replaces assets with a conventional PAK or IoStore set | Nothing for automatic detection. Optionally give it a display name with a [sidecar](docs/AutomaticArchives.md#optional-archive-metadata). | `-Pak MyOutfit_P.pak` |
 | Needs a stable ID, dependencies, or variants | Use a [managed archive](docs/Management.md) with one archive set under Packages. | Archive |
-| Reads its own INI or JSON | Map the keys in a sibling [manifest](docs/Declarative.md#short-manifests). Keep the mod's existing reader. | Ini or Json |
+| Reads its own INI or JSON | Map the keys in a sibling [manifest](docs/Declarative.md#short-manifests). Keep the mod's existing reader. | `--guide` or Ini or Json |
 | Needs a settings page and will read values through an SDK | Declare settings. Connect them to your mod's behavior. | Settings |
 | Keeps its current ASI or DLL loader | Add [optional SDK reads](docs/CppSDK.md#add-optional-support-to-an-existing-dll) with standalone fallbacks. | OptionalASI or OptionalDLL |
 | Needs reLink to start a C++ plugin | Use the [restart-only example](examples/ManagedNative/ManagedClient.cpp) first. | ManagedNative |

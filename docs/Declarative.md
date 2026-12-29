@@ -47,6 +47,13 @@ through the SDK, this is enough to create a native page and store a value.
 { "id": "example.quickCamera", "settings": [{ "id": "showGuide", "default": true }] }
 ```
 
+To generate a first draft in the extracted Author Kit, run
+`.\reFrameworkCheck.exe --guide .\MyMod.json .\Draft` with your INI or JSON
+path. Select keys and confirm controls, ranges, and reset values. The guide
+checks the bindings against your file before writing a new manifest.
+Only the manifest goes in the draft folder. See the Author Kit README for
+a guided exercise.
+
 If your mod already reads an INI, put the manifest beside that file in a
 supported mod folder. Declare the filename and common section once.
 

@@ -1070,6 +1070,12 @@ This run tested discovery only. It did not start the library components.
 
 ## Batch 4.4.4 author workflow
 
+- Generate INI and JSON manifests from an extracted kit with `--guide`.
+  Check selected values, types, defaults, edits, and omitted keys. Retry
+  invalid ranges. Cancel at review and reject duplicate keys, malformed
+  input, unsupported structures, and occupied destinations. Preserve
+  original bytes. Stage copies and verify `--explain --package`.
+
 - Run TestBatch.cmd. AuthorCheck.ps1 extracts a fresh kit to a path with
   spaces, checks all example manifests, generates all ten starters, and
   rejects invalid settings, duplicate IDs, unsafe paths, missing archive

@@ -221,5 +221,67 @@ Expect-Result @('--staged',$stage) 0 'RF_ApplySettings'
 $stage=New-Stage 'Managed' $local
 Copy-Item "$work\Archive" "$stage\$local" -Recurse
 Expect-Result @('--staged',$stage)
+function Get-FixtureBytes([string] $File) {
+    return [Convert]::ToBase64String([IO.File]::ReadAllBytes($File))
+}
+function Invoke-GuideTrial([string] $File,[string] $Destination,[string[]] $Answers,
+                           [int] $Code=0,[string] $Contains='Created') {
+    $ErrorActionPreference='Continue'
+    $original=(Get-FixtureBytes $File)
+    $actual=($Answers | & $checker --guide $File $Destination trial.guide 'First Guide' 2>&1 | Out-String -Width 4096)
+    if ($LASTEXITCODE -ne $Code -or !$actual.Contains($Contains)) {
+        throw "Unexpected guide result $LASTEXITCODE for $File. Expected $Code $Contains. $actual"
+    }
+    if ((Get-FixtureBytes $File) -cne $original) { throw 'Source changed' }
+    if ($Code -and (Test-Path -LiteralPath $Destination) -and $Contains -ne 'new or empty') {
+        throw 'Failed guide created a folder'
+    }
+    return $actual
+}
+Expect-Result @('--help') 0 '--guide'
+$ini="$kit\examples\QuickCamera\Camera.ini"
+$json="$kit\examples\QuickHUD\HUD.json"
+$camera="$work\Camera draft"
+$hud="$work\HUD draft"
+$log=Invoke-GuideTrial $ini $camera @('1,2,3','','','Show Guide','off','','number','','',
+    '1 4 1','0 10 1','11','5','','dropdown','','','Standard|Wide','Standard','','write')
+if ($log.Contains('unchanged') -or !$log.Contains('step grid') -or !$log.Contains('allowed step') -or
+    @(Get-ChildItem -LiteralPath $camera -Force).Count -ne 1) { throw "Unexpected INI guide output $log" }
+$draft=Get-Content -LiteralPath "$camera\reFramework.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+if ($draft.settings.Count -ne 3 -or $draft.settings[0].default -ne $false -or
+    $draft.settings[1].default -ne 5 -or $draft.settings[2].default -ne 'Standard') { throw 'INI defaults' }
+$existing=(Get-FixtureBytes "$camera\reFramework.json")
+$null=Invoke-GuideTrial $ini $camera @('write') 1 'new or empty'
+if ((Get-FixtureBytes "$camera\reFramework.json") -cne $existing) { throw 'Overwrote existing manifest' }
+Copy-Item -LiteralPath $ini -Destination $camera
+Expect-Result @('--explain','--package',$camera) 0 'Guide | sample=On | default=Off'
+$null=Invoke-GuideTrial $json $hud @('1,2,3','dropdown','','','Green|Blue','Blue','','','','','on','',
+    'slider','','','1 10 1','3','','write')
+$draft=Get-Content -LiteralPath "$hud\reFramework.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+if ($draft.settings.Count -ne 3 -or $draft.settings[1].section -cne 'display' -or
+    $draft.settings[1].default -isnot [bool] -or $draft.settings[2].default -is [string]) { throw 'JSON types' }
+Copy-Item -LiteralPath $json -Destination $hud
+Expect-Result @('--explain','--package',$hud) 0 'hints'
+$null=Invoke-GuideTrial $ini "$work\Edited" @('1,4','','','','off','','','','','','',
+    'remove 2','edit 1','toggle','enabled','Show Guide','on','live','write')
+$draft=Get-Content -LiteralPath "$work\Edited\reFramework.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+if ($draft.settings.Count -ne 1 -or $draft.settings[0].key -cne 'Guide' -or
+    $draft.settings[0].apply -ne 'live' -or !$draft.settings[0].default) { throw 'Guide edits' }
+Write-Fixture "$work\Mixed.json" '{"a":{"Mode":"1"},"b":{"Mode":"2"},"c":[3],"d":null}'
+$log=Invoke-GuideTrial "$work\Mixed.json" "$work\Mixed" @('all','','','','','','','','','','','write')
+$draft=Get-Content -LiteralPath "$work\Mixed\reFramework.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+if (!$log.Contains('Skipped') -or $draft.settings.Count -ne 2 -or $draft.settings[0].default -isnot [string] -or
+    $draft.settings[1].key -cne 'Mode' -or $draft.settings[0].id -eq $draft.settings[1].id) { throw 'Section IDs' }
+$failed="$work\Cancelled"
+$null=Invoke-GuideTrial $ini $failed @('1','','','','','','') 1 'Cancelled'
+$null=Invoke-GuideTrial $json $failed @('all',':skip',':quit') 1 'Cancelled'
+Write-Fixture "$work\Repeated.ini" "[Test]`nRate=4`nrate=3"
+$null=Invoke-GuideTrial "$work\Repeated.ini" $failed @('x') 1 'Duplicate INI key'
+Write-Fixture "$work\Bad.json" '{"a":1,"a":2}'
+$null=Invoke-GuideTrial "$work\Bad.json" $failed @('x') 1 'Duplicate JSON key'
+Write-Fixture "$work\Bad.json" '{"oops":'
+$null=Invoke-GuideTrial "$work\Bad.json" $failed @('x') 1 'Invalid JSON'
+Write-Fixture "$work\Bad.json" '{"a":[1],"b":{"c":{"d":2}},"e":null}'
+$null=Invoke-GuideTrial "$work\Bad.json" $failed @('x') 1 'No supported settings'
 if (Test-Path "$env:LOCALAPPDATA\reFramework") { throw 'Player settings accessed' }
-Write-Output 'Author kit, ten starters, binding diagnostics, staged layouts, and ZIP checks passed'
+Write-Output 'Author kit, ten starters, guided manifests, binding diagnostics, staged layouts, and ZIP checks passed'

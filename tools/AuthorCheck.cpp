@@ -1,4 +1,4 @@
-// Read-only Windows author preflight. Never discover installed mods, load a
+// Only --guide can create a manifest. Never discover installed mods, load a
 // plugin DLL, mount an archive, or consult the player's profile.
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
@@ -9,6 +9,12 @@
 #include <map>
 #include <algorithm>
 #include "Management.h"
+#include "Libraries.h"
+#include "ManifestDefaults.h"
+#include <charconv>
+#include <cmath>
+#include <sstream>
+#include <iomanip>
 #include <iostream>
 #include <set>
 #include <string_view>
@@ -167,9 +173,12 @@ struct Check {
 };
 
 #include "AuthorStage.h"
+#include "ConfigGuide.h"
 }
 
 int wmain(int argc,wchar_t** argv) {
+    if (argc>1 && std::wstring_view(argv[1])==L"--guide")
+        return guide::Run(argc,argv);
     Check check;
     bool staged=false;
     int first=1;
@@ -184,6 +193,8 @@ int wmain(int argc,wchar_t** argv) {
     if (first>=argc || help || (staged && argc-first!=1)) {
         std::cout<<"Usage: reFrameworkCheck [--explain] [--package] <file or mod directory> [...]\n"
                  <<"       reFrameworkCheck [--explain] --staged <distribution folder containing End>\n"
+                 <<"       reFrameworkCheck --guide <file.ini or file.json> [new folder [mod.id \"Display Name\"]]\n"
+                 <<"--guide previews settings and writes a new manifest only after confirmation.\n"
                  <<"--explain shows mapped sample values, defaults, and save policies.\n"
                  <<"--package checks required files. --staged also checks layout and ownership.\n";
         return help ? 0 : 2;

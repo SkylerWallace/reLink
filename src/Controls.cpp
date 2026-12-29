@@ -656,10 +656,8 @@ void ArchiveMetadata(Mod& mod) {
     } catch (...) { Trace("MCM ignored archive metadata id=%ls", mod.id.c_str()); }
 }
 
-Mod LoadFrom(const Path& manifest, Document& document, AuthorReview* offline=nullptr) {
-    const bool embedded = manifest.filename() == embeddedClient;
-    auto data = embedded ? ParseJson(EmbeddedManifest(manifest)) : Read(manifest);
-    if (embedded) {
+Mod ParseManifest(const Path& manifest, Document& document, AuthorReview* offline, Json data) {
+    if (manifest.filename() == embeddedClient) {
         // Only a self-describing dual-mode loader can use this path. It cannot
         // redirect activation to a sibling binary or bind local settings files.
         const auto& setup = AsObject(data.at("management"));
@@ -729,6 +727,11 @@ Mod LoadFrom(const Path& manifest, Document& document, AuthorReview* offline=nul
     if (managed) ManagementFields(next, data, offline);
     if (next.fields.size() > maxSettings) throw std::runtime_error("too many rows");
     return next;
+}
+
+Mod LoadFrom(const Path& manifest, Document& document, AuthorReview* offline=nullptr) {
+    return ParseManifest(manifest,document,offline,manifest.filename()==embeddedClient ?
+                         ParseJson(EmbeddedManifest(manifest)) : Read(manifest));
 }
 
 // No manifest and no state fallback in the source folder. Only the
@@ -929,6 +932,16 @@ static std::vector<unsigned char> BannerBytes(const Path& folder,const std::wstr
     if ((w==512 && h==160) || (w==1024 && h==320) || (w==h && w>=64 && w<=512))
         return {bytes.begin(),bytes.end()};
     return {};
+}
+
+Mod AuthorReview::InspectDraft(const Path& config, const std::string& draft) {
+    bindings.clear();
+    section="manifest";
+    auto data=ParseJson(draft);
+    if (JsonText(data.at("config").at("file"))!=config.filename().wstring() || data.contains("management"))
+        throw std::runtime_error("Expected settings bound to the selected configuration.");
+    Document document;
+    return ParseManifest(config.parent_path()/"reFramework.json",document,this,std::move(data));
 }
 
 Mod AuthorReview::Inspect(const Path& path, bool metadata) {

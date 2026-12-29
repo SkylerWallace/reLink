@@ -6,8 +6,12 @@ param(
     [string] $Template,
 
     [Parameter(Mandatory,ParameterSetName='Manifest')]
+    [Parameter(Mandatory,ParameterSetName='Guided')]
     [ValidatePattern('^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,63}$')]
     [string] $Id,
+
+    [Parameter(Mandatory,ParameterSetName='Guided')]
+    [string] $FromConfig,
 
     [Parameter(Mandatory,ParameterSetName='Sidecar')]
     [string] $Pak,
@@ -24,6 +28,15 @@ for ($parent=[IO.DirectoryInfo]::new($dir); $null -ne $parent; $parent=$parent.P
     if ($parent.Exists -and ($parent.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
         throw "Choose a destination without links. Found $parent"
     }
+}
+if ($PSCmdlet.ParameterSetName -eq 'Guided') {
+    $root=Split-Path $PSScriptRoot -Parent
+    $checker=Join-Path $root 'reFrameworkCheck.exe'
+    if (!(Test-Path -LiteralPath $checker -PathType Leaf)) { $checker=Join-Path $root 'build\reFrameworkCheck.exe' }
+    $config=$ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($FromConfig)
+    & $checker --guide $config $dir $Id $Name
+    if ($LASTEXITCODE) { throw "Manifest guide stopped (exit $LASTEXITCODE)." }
+    return
 }
 $utf8=[Text.UTF8Encoding]::new($false)
 $files=[ordered]@{}

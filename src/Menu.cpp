@@ -482,9 +482,15 @@ bool OpenDefaults(uintptr_t menu) {
     return handled;
 }
 
+void KeyboardMouseInput(uintptr_t menu) {
+    if (screen.menu==menu && screen.view.open && !screen.updating && !screen.prompt && !screen.utility)
+        editor.SetController(false);
+}
+
 bool SliderWheel(uintptr_t menu, int steps) {
     if (screen.menu != menu || !screen.view.open || !editor.visible || !editor.edit.Active() ||
         !Current() || !ui::IsA(editor.gauge, "EndVirtualScrollBox")) return false;
+    editor.SetController(false);
     const bool handled = editor.Adjust(steps);
     if (editor.failed && !editor.busy) LeaveSettings();
     return handled;
@@ -503,6 +509,9 @@ bool EditorKey(uintptr_t menu, const char* name, bool repeat) {
     if (screen.menu != menu || !screen.view.open || screen.updating || screen.prompt ||
         screen.utility || ui::InDialog(menu)) return false;
     ui::WidgetBatch draw;
+    // Field actions can use synthetic gamepad names for keyboard shortcuts.
+    // Their actual source is available before translation in FieldKey.
+    if (!editor.fieldMode) editor.SetController(!std::strncmp(name,"Gamepad_",8));
     if (tools.page == MenuTools::Order && !tools.draft.Moving() &&
         (!std::strcmp(name,"G") || !std::strcmp(name,"Gamepad_FaceButton_Left"))) {
         if (!repeat) QuickToggle();
@@ -825,11 +834,12 @@ void CloseFieldOptions(Obj menu) {
     if (prepared.owner==menu) prepared={};
 }
 
-bool FieldKey(Obj menu,live::Key key) {
+bool FieldKey(Obj menu,live::Key key,bool controller) {
     using live::Key;
     if (!menu || screen.menu!=menu || !screen.view.open || !Current()) return false;
     if (screen.updating || editor.busy || tools.busy) return true;
     ui::WidgetBatch draw;
+    editor.SetController(controller);
     if (key==Key::Back) {
         if (!editor.visible && !tools.page) return false;
         PageKey(menu,true,false);

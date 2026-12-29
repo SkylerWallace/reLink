@@ -49,7 +49,7 @@ std::wstring activeName;
 constexpr Obj choices = 10, gauge = 11;
 int committedValue = -1;
 bool denseSlider{};
-int gaugeRefreshes{},gaugeChildren{};
+int gaugeRefreshes{},gaugeChildren{},footerWrites{};
 int optionCount, choiceCount, optionFocus, choiceFocus, commits, gaugeCount;
 Obj wheelOwner{}, mouseOwner{};
 int restores{}, restarts{};
@@ -284,7 +284,7 @@ bool SearchBar::Show(Obj owner,float,float,const wchar_t* hint,const std::wstrin
 }
 void SearchBar::Clear() { panel=0; matches=eligible=-1; searchText.clear(); }
 DresscodeState InspectDresscode(Obj) { return DresscodeState::NoReunion; }
-void Footer::Show(Obj, const wchar_t* keys) { guide = label = keys; }
+void Footer::Show(Obj, const wchar_t* keys) { ++footerWrites; guide = label = keys; }
 void Footer::Clear() { guide.clear(); label.clear(); }
 void Notice(Obj, Obj& widget, const wchar_t* label, bool light) {
     if (label) assert(light == (origin == mcm::Origin::System));
@@ -680,10 +680,19 @@ int main() {
     assert(Before(Category(PressOption, 1)) == Action::Consume);
     assert(gaugeCount == 2 && wheelOwner == menu);
     assert(guide.find(L"<button=horz>") == 0 && guide.find(navigation) != std::wstring::npos);
+    assert(guide.find(L"Shift + Mouse Wheel")!=guide.npos && guide.find(L"<button=vert>")==guide.npos);
     assert(!SliderWheel(menu + 1, 1));
     assert(SliderWheel(menu, 0) && SliderWheel(menu, -1));
     assert(EditorKey(menu, "Gamepad_DPad_Right", false));
+    assert(guide.find(L"<button=vert>")!=guide.npos && guide.find(L"Shift")==guide.npos);
+    const int controllerWrites=footerWrites;
     assert(EditorKey(menu, "Gamepad_DPad_Left", true));
+    KeyboardMouseInput(menu+1);
+    assert(footerWrites==controllerWrites);
+    KeyboardMouseInput(menu);
+    assert(footerWrites==controllerWrites+1 && guide.find(L"Shift + Mouse Wheel")!=guide.npos);
+    KeyboardMouseInput(menu);
+    assert(footerWrites==controllerWrites+1);
     assert(EditorKey(menu, "Gamepad_FaceButton_Bottom", true) && commits == 1);
     assert(SliderWheel(menu, 1));
     assert(Before(Category(SelectOption, 2)) == Action::Consume && optionFocus == 1);
@@ -952,14 +961,17 @@ int main() {
     assert(!EditorKey(menu,"Up",false));
     assert(Before(Category(PressOption, 1)) == Action::Consume && gaugeCount==10);
     assert(guide.find(L"Jump 10")!=std::wstring::npos);
+    assert(guide.find(L"Shift + Mouse Wheel")!=guide.npos);
     const int refreshes=gaugeRefreshes, cells=gaugeChildren, beforeSlider=commits;
     assert(EditorKey(menu,"Right",false) && row==L"255");
     assert(EditorKey(menu,"Up",false) && row==L"265");
     assert(EditorKey(menu,"Gamepad_DPad_Down",false) && row==L"255");
     assert(gaugeChildren==cells && gaugeRefreshes==refreshes);
     assert(EditorKey(menu,"Gamepad_LeftStick_Down",false) && row==L"245");
+    assert(guide.find(L"<button=vert>")!=guide.npos && guide.find(navigation)!=guide.npos);
     assert(gaugeChildren==cells+1 && gaugeRefreshes==refreshes);
     assert(ScrollWheel(120) && row==L"246");
+    assert(guide.find(L"Shift + Mouse Wheel")!=guide.npos);
     assert(ScrollWheel(240,true) && row==L"266");
     assert(ScrollWheel(-120,true) && row==L"256");
     assert(ScrollWheel(-120) && row==L"255");
@@ -1440,14 +1452,18 @@ int main() {
     assert(FieldKey(menu,Key::Back) && commits==previousCommits);
     assert(FieldKey(menu,Key::Confirm) && FieldKey(menu,Key::Up));
     assert(FieldKey(menu,Key::Confirm) && commits==previousCommits+1 && committedValue==0);
-    assert(FieldKey(menu,Key::Down) && FieldKey(menu,Key::Confirm));
+    assert(FieldKey(menu,Key::Down,true) && FieldKey(menu,Key::Confirm,true));
     assert(wheelOwner==menu && mouseInput.slider && !mouseInput.arrows);
+    assert(guide.find(L"<button=vert>")!=guide.npos && guide.find(L"Shift")==guide.npos);
     assert(ScrollWheel(120,true) && row==L"264");
+    assert(guide.find(L"Shift + Mouse Wheel")!=guide.npos);
     assert(ScrollWheel(-120) && row==L"263");
     assert(ScrollWheel(-120,true) && row==L"253");
     assert(ScrollWheel(120) && row==L"254");
-    assert(FieldKey(menu,Key::Up) && row==L"264");
+    assert(FieldKey(menu,Key::Up,true) && row==L"264");
+    assert(guide.find(L"<button=vert>")!=guide.npos);
     assert(FieldKey(menu,Key::Left) && row==L"263");
+    assert(guide.find(L"Shift + Mouse Wheel")!=guide.npos);
     assert(FieldKey(menu,Key::Down) && row==L"253");
     assert(FieldKey(menu,Key::Back) && commits==previousCommits+1);
     assert(!wheelOwner && !ScrollWheel(120,true));

@@ -75,6 +75,7 @@ bool OrderOffset(uintptr_t menu, float& offset);
 bool JumpOrder(uintptr_t menu, bool right);
 bool OrderDrag(uintptr_t menu, int from, int to, bool release);
 bool OpenDefaults(uintptr_t menu);
+void KeyboardMouseInput(uintptr_t menu);
 bool SliderWheel(uintptr_t menu, int steps);
 bool EditorKey(uintptr_t menu, const char* name, bool repeat);
 bool PageKey(uintptr_t menu, bool back, bool repeat);

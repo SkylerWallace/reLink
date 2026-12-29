@@ -161,6 +161,21 @@ bool Editor::Prepare(Obj owner, Obj options) {
     return fieldMode || !mods.empty();
 }
 
+void Editor::SliderHints() {
+    shortcut.Actions(menu,controller ?
+        L"<button=horz>\u00a0Adjust    <button=vert>\u00a0Jump 10" :
+        L"<button=horz>\u00a0Adjust    Shift + Mouse Wheel\u00a0Jump 10");
+}
+
+void Editor::SetController(bool active) {
+    if (controller==active) return;
+    controller=active;
+    // Only the slider has device-specific wording. Leave its preview,
+    // focus, and the other native button macros alone.
+    if (visible && !busy && edit.Active() && mode==Mode::Value && ActiveField().type==Control::Slider)
+        SliderHints();
+}
+
 void Editor::Hints(bool open) {
     const bool page = open && visible && !edit.Active();
     const bool reset = page && CanReset(false);
@@ -180,9 +195,10 @@ void Editor::Hints(bool open) {
             shortcut.Actions(menu, ActiveField().choices.size()>popupRows ?
                 L"<button=vert>\u00a0Choose    <button=horz>\u00a0Jump    <button=R3>\u00a0Steam Keyboard" :
                 L"<button=vert>\u00a0Choose    <button=R3>\u00a0Steam Keyboard");
+        else if (edit.Active() && mode==Mode::Value && ActiveField().type==Control::Slider)
+            SliderHints();
         else if (edit.Active() && (mode == Mode::Value || longChoices))
-            shortcut.Actions(menu, ActiveField().type == Control::Slider ?
-                L"<button=horz>\u00a0Adjust    <button=vert>\u00a0Jump 10" : longChoices && ActiveField().choices.size()>popupRows ?
+            shortcut.Actions(menu, longChoices && ActiveField().choices.size()>popupRows ?
                 L"<button=vert>\u00a0Choose    <button=horz>\u00a0Jump" : L"<button=vert>\u00a0Choose");
         else shortcut.Actions(menu, keys, info ? nullptr : L"Confirm");
     }

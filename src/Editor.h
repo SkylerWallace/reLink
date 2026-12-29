@@ -20,6 +20,7 @@ struct Editor {
     bool lightBackground{},fieldMode{};
     bool FieldKey(int move,int side,bool enter);
     void Hints(bool open);
+    void SetController(bool active);
     float inset{};
     ui::ScrollRegion scroll;
     Edit edit;
@@ -43,6 +44,8 @@ struct Editor {
 
 private:
     enum class Mode { Value, ConfirmAll, ConfirmValue, Restart, Directory, Input };
+    bool controller{};
+    void SliderHints();
     SettingRows rows;
     pages::TreePage tree;
     struct Parent {

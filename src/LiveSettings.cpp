@@ -223,9 +223,9 @@ struct FieldSession {
         Trace("Live settings opened native create=%.2fms browser=%.2fms",
               Ms(ready-start).count(),Ms(Clock::now()-ready).count());
     }
-    void Press(Key key) {
+    void Press(Key key,bool controller) {
         if (!showing || key==Key::None) return;
-        if (!Available() || key==Key::Close || !mcm::FieldKey(options,key)) Close();
+        if (!Available() || key==Key::Close || !mcm::FieldKey(options,key,controller)) Close();
     }
     void Tick() {
         const auto now=GetTickCount64();
@@ -259,7 +259,7 @@ struct FieldSession {
         const bool arrow=key>=Key::Up && key<=Key::Right;
         if (neutral && (key!=previous || (arrow && now>=repeat))) {
             repeat=now+(key==previous ? 100 : 350);
-            Press(key);
+            Press(key,true);
         }
         previous=key;
     }
@@ -375,7 +375,7 @@ LRESULT CALLBACK FieldKeys(HWND hwnd,UINT msg,WPARAM key,LPARAM data,UINT_PTR id
         } else return DefSubclassProc(hwnd,msg,key,data);
         if (!hud.busy && input!=Key::None) {
             hud.busy=true;
-            try { hud.Press(input); } catch (...) { hud.Close(); }
+            try { hud.Press(input,false); } catch (...) { hud.Close(); }
             hud.busy=false;
         }
         return 0;

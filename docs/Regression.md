@@ -1918,6 +1918,10 @@ Keep older title-only results separate from checks of the current DLL.
    In title and field menus, check that a wheel notch moves one step,
    Shift + wheel moves ten, and releasing Shift restores single steps.
    Check both directions, both limits, and normal scrolling in dropdowns.
+   Open a slider with each device. Switch devices without closing it.
+   Check that Jump 10 shows Shift + Mouse Wheel for keyboard and mouse,
+   and the vertical direction glyph for a controller. Verify that Confirm
+   and Back stay visible and the preview stays put when moving the mouse.
    On a slider with hundreds of values, hold Left or Right, then use Up
    and Down for ten-step jumps. Check the number, pointer, and gauge fill
    on keyboard, D-pad, and left stick in title and field menus. Cancel,

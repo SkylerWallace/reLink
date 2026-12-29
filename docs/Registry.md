@@ -101,8 +101,11 @@ Version, author, icon, and banner are optional.
 | Mouse | Wheel | Wheel for one step, Shift + wheel for ten | Left-click | Right-click |
 | Controller | D-pad or left stick up/down | Left/right for one step, up/down for ten on either control | Confirm | Back |
 
-On an open slider, Up or wheel up increases the value and Down or wheel down decreases it. Jumps
-stop at either end. Confirm saves the preview and Back cancels it.
+On an open slider, Up or wheel up increases the value and Down or wheel
+down decreases it. The Jump 10 hint shows Shift + Mouse Wheel for keyboard
+and mouse, or the Up/Down glyph for a controller. It follows the last input
+while the slider stays open. Jumps stop at either end. Confirm saves the
+preview and Back cancels it.
 
 The mouse acts on the highlighted item. Use the wheel to select it first.
 Mouse input follows the game's focus model and does not support dragging

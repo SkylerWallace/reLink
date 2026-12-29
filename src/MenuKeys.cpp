@@ -38,6 +38,7 @@ struct Mouse {
     OrderPress press{};
     bool dragging{},searchPress{};
     int last{}, startY{};
+    POINT cursor{};
 };
 thread_local Mouse mouse;
 
@@ -242,6 +243,15 @@ LRESULT CALLBACK OnMouse(int code, WPARAM action, LPARAM data) {
     const auto message = reinterpret_cast<MSG*>(data);
     if (code == HC_ACTION && action == PM_REMOVE && mouse.menu && message->hwnd == mouse.window &&
         GetForegroundWindow() == mouse.window) {
+        // Native navigation can consume a key or click before OnKey.
+        // Ignore repeated cursor notifications at the same location.
+        const auto msg=message->message;
+        const bool moved=msg==WM_MOUSEMOVE &&
+            (mouse.cursor.x!=message->pt.x || mouse.cursor.y!=message->pt.y);
+        if (moved) mouse.cursor=message->pt;
+        if (!keyboard.active && (moved || msg==WM_KEYDOWN || msg==WM_LBUTTONDOWN ||
+            msg==WM_RBUTTONDOWN || msg==WM_MBUTTONDOWN || msg==WM_MOUSEWHEEL))
+            KeyboardMouseInput(mouse.menu);
         if (TypeInTool(*message)) message->message=WM_NULL;
         else if (keyboard.active && message->message==WM_KEYDOWN && message->wParam!=VK_PACKET)
             message->message=WM_NULL;
@@ -331,6 +341,7 @@ void ListenForMouse(uintptr_t menu, bool arrows, bool slider) {
     const auto thread = GetCurrentThreadId();
     if (window && GetWindowThreadProcessId(window, nullptr) == thread) {
         mouse = {window, SetWindowsHookExW(WH_GETMESSAGE, OnMouse, nullptr, thread), menu, {arrows,slider}};
+        GetCursorPos(&mouse.cursor);
     }
     if (!mouse.hook) Trace("MCM mouse shortcuts unavailable on this window thread");
 }

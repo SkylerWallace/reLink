@@ -9,6 +9,7 @@ namespace {
 bool battle{};
 int opens{},closes{},readDepth{},widgetDepth{},checks{};
 Key last{};
+bool fromController{};
 XINPUT_GAMEPAD player{};
 bool request{},held{};
 bool Request() { return request; }
@@ -34,7 +35,7 @@ PauseBinding FindPauseAction() { return {}; }
 namespace startup { bool Safe() noexcept { return false; } }
 bool OpenFieldOptions(uintptr_t) { ++opens; return true; }
 void CloseFieldOptions(uintptr_t) { ++closes; }
-bool FieldKey(uintptr_t,Key key) { last=key; return key!=Key::Back; }
+bool FieldKey(uintptr_t,Key key,bool controller) { last=key; fromController=controller; return key!=Key::Back; }
 }
 namespace ui {
 WidgetBatch::WidgetBatch() { ++widgetDepth; }
@@ -131,7 +132,9 @@ void BackgroundController() {
            !blocked.sThumbRX && !blocked.sThumbRY && !blocked.bLeftTrigger && !blocked.bRightTrigger);
     assert(poll(XINPUT_GAMEPAD_A,1).wButtons==XINPUT_GAMEPAD_A);
     hud.Tick();
-    assert(last==Key::Down && hud.showing);
+    assert(last==Key::Down && hud.showing && fromController);
+    hud.Press(Keyboard(VK_LEFT),false);
+    assert(last==Key::Left && !fromController);
     last=Key::None;
     hud.repeat=0;
     hud.Tick();

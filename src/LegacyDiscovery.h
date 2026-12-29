@@ -25,6 +25,14 @@ struct Finding {
     std::wstring label, status, detail;
 };
 
+// Match only external ASIs against enabled managed clients of the same size.
+struct AsiClient {
+    uintmax_t size;
+    std::wstring digest;
+    bool duplicate{}, uncertain{};
+};
+void CheckExternalAsis(const fs::path& bin, std::vector<AsiClient>& clients) noexcept;
+
 // Only a pinned client may defer dependency proof until its cooked graph is checked.
 bool StandardClient(const fs::path& descriptor, bool* needsGraph = nullptr);
 std::vector<Rule> Database(const fs::path& bin, std::vector<Finding>& warnings);

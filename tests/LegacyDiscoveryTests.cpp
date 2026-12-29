@@ -80,6 +80,12 @@ void Run() {
     assert(Has(external,L"OtherLoader.asi",L"Unlisted"));
     assert(Has(external,L"D3D11.dll",L"Unlisted"));
     assert(external.size()==2 && !GetModuleHandleW((bin/"scripts/OtherLoader.asi").c_str()));
+    Put(bin/"update/Fix/Alias.asi","external");
+    const auto repeated=Inspect(bin);
+    assert(Has(repeated,L"Alias.asi",L"Duplicate ASI") && Has(repeated,L"OtherLoader.asi",L"Duplicate ASI"));
+    assert(LoaderReport(bin).find("ASI on disk Win64/update/Fix/Alias.asi (duplicate ASI)")!=std::string::npos);
+    assert(!GetModuleHandleW((bin/"update/Fix/Alias.asi").c_str()));
+    fs::remove(bin/"update/Fix/Alias.asi");
     Put(bin/"plugins/d3d11.dll","another owner");
     assert(Has(Inspect(bin),L"D3D11.dll",L"Proxy name clash"));
     fs::remove(bin/"scripts/OtherLoader.asi");

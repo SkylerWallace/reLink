@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <map>
 #include <optional>
+#include <sstream>
 
 namespace settings::mcm::legacy {
 namespace {
@@ -38,6 +39,62 @@ struct Candidate {
     Location location;
     const Rule* rule{};
     String status;
+    String digest;
+    uintmax_t size{};
+    String version;
+    bool loaded{}, ual{}, duplicate{}, ignored{}, repeated{};
+};
+
+bool Asi(const fs::path& path) { return Same(path.extension().wstring(),L".asi"); }
+
+String ModuleVersion(HMODULE module) {
+    // The root VS_VERSIONINFO value follows its fixed UTF-16 key on a DWORD
+    // boundary. Read the mapped resource, without importing a version proxy.
+    struct Root {
+        WORD length,valueLength,type;
+        wchar_t key[16];
+        VS_FIXEDFILEINFO info;
+    };
+    auto resource=FindResourceW(module,MAKEINTRESOURCEW(VS_VERSION_INFO),MAKEINTRESOURCEW(16));
+    if (!resource || SizeofResource(module,resource)<sizeof(Root)) return {};
+    auto data=LockResource(LoadResource(module,resource));
+    if (!data) return {};
+    Root root{};
+    memcpy(&root,data,sizeof root);
+    const auto& v=root.info;
+    if (root.length<sizeof root || root.valueLength<sizeof v ||
+        memcmp(root.key,L"VS_VERSION_INFO",sizeof root.key) || v.dwSignature!=VS_FFI_SIGNATURE) return {};
+    return std::to_wstring(HIWORD(v.dwFileVersionMS))+L"."+std::to_wstring(LOWORD(v.dwFileVersionMS))+
+        L"."+std::to_wstring(HIWORD(v.dwFileVersionLS))+L"."+std::to_wstring(LOWORD(v.dwFileVersionLS));
+}
+
+// Reference only an already loaded module by exact path. Never invoke the marker.
+bool UltimateLoader(const fs::path& path, String& version) {
+    HMODULE module{};
+    if (!GetModuleHandleExW(0,path.c_str(),&module)) return false;
+    const bool marker = GetProcAddress(module,"IsUltimateASILoader") != nullptr;
+    struct Release { HMODULE module; ~Release() { FreeLibrary(module); } } release{module};
+    if (marker) version=ModuleVersion(module);
+    return marker;
+}
+
+struct LoaderOptions {
+    bool plugins{true}, children{true}, root{true};
+    void Read(const fs::path& proxy) {
+        auto bin=proxy.parent_path();
+        auto ini=proxy;
+        ini.replace_extension(L".ini");
+        for (auto& path : {ini, bin/"global.ini", bin/"scripts/global.ini",
+                           bin/"plugins/global.ini", bin/"update/global.ini"}) {
+            if (!Plain(path.parent_path(),true) || !Plain(path,false)) continue;
+            auto enabled=[&](const wchar_t* key, bool fallback) {
+                return GetPrivateProfileIntW(L"GlobalSets",key,fallback,path.c_str())!=0;
+            };
+            plugins=enabled(L"LoadPlugins",plugins);
+            children=enabled(L"LoadRecursively",children);
+            root=!enabled(L"LoadFromScriptsOnly",!root);
+        }
+    }
 };
 
 // Inspect only documented locations. No runtime module loading, recursive
@@ -50,6 +107,7 @@ struct Scanner {
     bool incomplete{};
     const Vortex* inventory{};
     std::vector<Candidate> extras;
+    LoaderOptions options;
 
     // Supplemental findings never enter the rule, collision, or adapter sets.
     void Component(const fs::path& path, const String& label, Location location, const String& kind) {
@@ -72,9 +130,9 @@ struct Scanner {
             const auto& path = it->path();
             const auto name = path.filename().wstring();
             if (name.front() == L'.') continue;
-            if (children && Plain(path,true)) {
-                if (fs::exists(path/L"reFramework.json",ec) ||
-                    (location == Location::Libraries && fs::exists(path/L"settings.json",ec))) continue;
+            if (children && it->is_directory(ec) && Plain(path,true)) {
+                if (location != Location::Loader && (fs::exists(path/L"reFramework.json",ec) ||
+                    (location == Location::Libraries && fs::exists(path/L"settings.json",ec)))) continue;
                 const auto child = prefix + name + L"/";
                 Directory(path,child,location,false);
                 if (inventory && location == Location::UE4SS && inventory->Owns(path) && Plain(path/L"Scripts",true))
@@ -83,13 +141,17 @@ struct Scanner {
                     Directory(path/L"dlls",child+L"dlls/",location,false);
                 continue;
             }
-            if (!Plain(path,false)) continue;
             const auto ext = path.extension().wstring();
             const bool native = Same(ext,L".dll") || Same(ext,L".asi");
+            if ((location==Location::Bin || location==Location::Loader) && !native) continue;
+            if (!Plain(path,false)) continue;
+            bool ual=false;
+            String version;
             if (location == Location::Bin) {
                 // The host or the paired bootstrap owns these names in Win64.
                 if (Same(name,L"reFramework.dll") || Same(name,L"D3DCompiler_43.dll")) continue;
-                if (!Same(ext,L".asi") && !IsProxy(name) && !Named(name)) {
+                ual=Same(ext,L".dll") && UltimateLoader(path,version);
+                if (!ual && !Same(ext,L".asi") && !IsProxy(name) && !Named(name)) {
                     if (native) Component(path,prefix+name,location,L"DLL");
                     continue;
                 }
@@ -112,8 +174,73 @@ struct Scanner {
             } else if (!native && !Same(ext,L".uplugin") &&
                        !(Same(ext,L".utoc") && Named(name))) continue;
             files.push_back({path,prefix+name,location});
+            auto& item=files.back();
+            item.ual=ual;
+            item.version=std::move(version);
+            if (Asi(path)) {
+                std::error_code sizeError;
+                item.size=it->file_size(sizeError);
+                if (sizeError) incomplete=true;
+            }
+            if (location==Location::Loader || location==Location::Bin)
+                item.loaded=ual || GetModuleHandleW(path.c_str())!=nullptr;
         }
         if (ec) incomplete = true;
+    }
+
+    void External(const fs::path& bin) {
+        Directory(bin,L"Win64/",Location::Bin,false);
+        for (const auto& f: files) if (f.ual) options.Read(f.path);
+        for (const auto* folder : {L"scripts",L"plugins",L"asi",L"update"})
+            Directory(bin/folder,String(L"Win64/")+folder+L"/",Location::Loader,!Same(folder,L"asi"));
+        for (auto& f: files) {
+            if (f.loaded || !Asi(f.path)) continue;
+            const auto parent=f.path.parent_path();
+            if (Same(parent.filename().wstring(),L"asi") && parent.parent_path()==bin) continue;
+            f.ignored=!options.plugins || (parent==bin ? !options.root :
+                parent.parent_path()!=bin && !options.children);
+        }
+    }
+
+    bool Fingerprint(Candidate& file, uintmax_t size) {
+        if (!file.digest.empty()) return true;
+        if (!size || size>bytes || size>32*1024*1024) return false;
+        bytes-=size;
+        file.digest=Digest(file.path);
+        return !file.digest.empty();
+    }
+
+    // Only hash candidates of a matching size. An unverifiable candidate
+    // leaves the affected adapter blocked for this scan.
+    void Compare(std::vector<AsiClient>& clients) {
+        if (clients.empty()) return;
+        for (auto& f: files) {
+            if ((f.location!=Location::Bin && f.location!=Location::Loader) ||
+                !Asi(f.path) || f.ignored) continue;
+            const auto size=f.size;
+            for (auto& client: clients) {
+                if (client.size!=size) continue;
+                if (!Fingerprint(f,size)) client.uncertain=true;
+                else if (Same(f.digest,client.digest)) client.duplicate=f.duplicate=true;
+            }
+        }
+        if (incomplete) for (auto& client: clients) client.uncertain=true;
+    }
+
+    // External loaders can start two renamed copies independently. Only
+    // compare ambiguous size groups on request, never during adapter startup.
+    void RepeatedPlugins() {
+        std::map<uintmax_t,std::vector<Candidate*>> bySize;
+        for (auto& f:files) if ((f.location==Location::Bin || f.location==Location::Loader) &&
+            !f.ignored && f.size && Asi(f.path)) bySize[f.size].push_back(&f);
+        for (auto& [size,group]:bySize) if (group.size()>1) {
+            std::map<String,Candidate*> seen;
+            for (auto f:group) {
+                if (!Fingerprint(*f,size)) { incomplete=true; continue; }
+                auto [it,first]=seen.emplace(f->digest,f);
+                if (!first) it->second->repeated=f->repeated=true;
+            }
+        }
     }
 
     void Match(Candidate& file) {
@@ -122,13 +249,8 @@ struct Scanner {
         if (!Named(name)) return;
         std::error_code ec;
         const auto size = fs::file_size(file.path,ec);
-        if (ec || !size || size > bytes || size > 32 * 1024 * 1024) {
-            file.status = L"Not checked";
-            return;
-        }
-        bytes -= size;
-        const auto hash = Digest(file.path);
-        if (hash.empty()) { file.status = L"Not checked"; return; }
+        if (ec || !Fingerprint(file,size)) { file.status = L"Not checked"; return; }
+        const auto& hash=file.digest;
         for (const auto& rule : rules) {
             if (!Same(name,rule.file) || !Same(hash,rule.sha256)) continue;
             if (file.rule) {
@@ -170,10 +292,10 @@ bool Isolated(const fs::path& bin, const fs::path& binary, const Vortex& vortex)
 }
 
 bool Eligible(const Candidate& file, const Scanner& scan, const fs::path& bin, const Vortex& vortex) {
-    if (scan.incomplete || file.location != Location::Libraries || !Isolated(bin,file.path,vortex))
+    if (scan.incomplete || file.duplicate || file.location != Location::Libraries || !Isolated(bin,file.path,vortex))
         return false;
     for (const auto& other : scan.files) {
-        if (&other == &file) continue;
+        if (&other == &file || other.ignored) continue;
         if (other.rule && Same(other.rule->sha256,file.rule->sha256)) return false;
         if (other.location != Location::Libraries &&
             Same(other.path.filename().wstring(),file.path.filename().wstring())) return false;
@@ -219,7 +341,7 @@ void Report(const Scanner& scan, std::vector<Finding>& result, const fs::path& b
         }
     };
     std::map<String,size_t> installed, copies;
-    for (const auto& file : scan.files) if (file.rule) {
+    for (const auto& file : scan.files) if (file.rule && !file.ignored) {
         ++copies[file.rule->id];
         if (file.location != Location::Libraries) ++installed[file.rule->id];
     }
@@ -264,6 +386,21 @@ void Report(const Scanner& scan, std::vector<Finding>& result, const fs::path& b
         }
         if (file.location == Location::Loader)
             detail = L"External loader folder. Keep one copy enabled. " + detail;
+        if (file.ual) {
+            name=L"Ultimate ASI Loader";
+            status=L"Loaded";
+            detail=(file.version.empty() ? String{} : L"Version "+file.version+L". ") +
+                L"Loader marker found. Check ASI entries separately.";
+        } else if (Asi(file.path) && (file.location==Location::Bin || file.location==Location::Loader)) {
+            if (file.duplicate || file.repeated) status=L"Duplicate ASI";
+            else if (file.loaded && status==L"Unlisted") status=L"Loaded";
+            detail=(file.loaded ? L"Loaded in this process. Initialization unconfirmed. " :
+                file.ignored ? L"On disk. Excluded by loader settings. " : L"On disk. Activation unconfirmed. ") + detail;
+            if (file.repeated) detail=String(file.loaded ? L"Loaded. " : L"On disk. ") +
+                L"Identical external ASI in another location. Check both loader paths.";
+            if (file.duplicate) detail=String(file.loaded ? L"Loaded. " : L"On disk. ") +
+                L"Identical managed copy. Keep one installation.";
+        }
         if (IsProxy(file.path.filename().wstring())) {
             const bool collision = std::any_of(scan.files.begin(),scan.files.end(),[&](const Candidate& other) {
                 return &file != &other && Same(file.path.filename().wstring(),other.path.filename().wstring());
@@ -271,12 +408,12 @@ void Report(const Scanner& scan, std::vector<Finding>& result, const fs::path& b
             if (collision) {
                 status = L"Proxy name clash";
                 detail = L"Same proxy filename in multiple locations. Do not overwrite a loader. " + detail;
-            } else if (file.location == Location::Bin) {
+            } else if (file.location == Location::Bin && !file.ual) {
                 detail = (GetModuleHandleW(file.path.c_str()) ?
                     L"Loaded in this process. " : L"On disk. Activation unconfirmed. ") + detail;
             }
         }
-        if (file.rule && file.rule->initializeAsi && status == L"File match") {
+        if (!file.ignored && file.rule && file.rule->initializeAsi && status == L"File match") {
             bool ready{};
             try {
                 ready = Eligible(file,scan,bin,vortex);
@@ -343,9 +480,7 @@ std::vector<Finding> Collect(const fs::path& bin, std::vector<Adapter>* adapters
         Scanner scan{rules};
         if (!adapters) scan.inventory = receipts;
         const auto end = bin.parent_path().parent_path();
-        scan.Directory(bin,L"Win64/",Location::Bin,false);
-        for (const auto* folder : {L"scripts", L"plugins", L"asi"})
-            scan.Directory(bin/folder, String(L"Win64/")+folder+L"/", Location::Loader,false);
+        scan.External(bin);
         if (Plain(bin/L"ue4ss",true)) {
             scan.Directory(bin/L"ue4ss",L"ue4ss/",Location::UE4SS,false);
             scan.Directory(bin/L"ue4ss/Mods",L"ue4ss/Mods/",Location::UE4SS,true);
@@ -362,6 +497,16 @@ std::vector<Finding> Collect(const fs::path& bin, std::vector<Adapter>* adapters
         }
         std::sort(scan.files.begin(),scan.files.end(),[](const auto& a,const auto& b){ return a.label < b.label; });
         for (auto& file : scan.files) scan.Match(file);
+        std::vector<AsiClient> clients;
+        std::vector<Candidate*> candidates;
+        for (auto& file: scan.files) if (file.location==Location::Libraries && file.rule && file.rule->initializeAsi) {
+            candidates.push_back(&file);
+            clients.push_back({fs::file_size(file.path),file.digest});
+        }
+        scan.Compare(clients);
+        for (size_t i=0;i<clients.size();++i)
+            candidates[i]->duplicate=clients[i].duplicate || clients[i].uncertain;
+        if (!adapters) scan.RepeatedPlugins();
         if (scan.incomplete) result.push_back({L"Legacy inventory",L"Incomplete",L"Folder inaccessible or scan limit reached."});
         std::sort(scan.extras.begin(),scan.extras.end(),[](const auto& a,const auto& b){ return a.label < b.label; });
         Report(scan,result,bin,adapters,*receipts);
@@ -372,6 +517,18 @@ std::vector<Finding> Collect(const fs::path& bin, std::vector<Adapter>* adapters
     }
     return result;
 }
+}
+
+void CheckExternalAsis(const fs::path& bin, std::vector<AsiClient>& clients) noexcept {
+    if (clients.empty()) return;
+    try {
+        const std::vector<Rule> rules;
+        Scanner scan{rules};
+        scan.External(bin);
+        scan.Compare(clients);
+    } catch (...) {
+        for (auto& c: clients) c.uncertain=true;
+    }
 }
 
 std::vector<Finding> Inspect(const fs::path& bin, const Vortex* receipts) noexcept {

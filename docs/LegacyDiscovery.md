@@ -18,17 +18,31 @@ module alone cannot confirm its plugins started. **Proxy name clash**
 means the scanner found the same proxy filename in multiple locations.
 Check the paths before making changes. A library copy may be inactive.
 
-The scanner also checks the top level of `Win64/scripts`, `Win64/plugins`,
-and `Win64/asi` for ASIs, recognized proxies, and DLLs named by definitions.
-An external copy can block an automatic adapter. Keep one loader responsible
-for each mod. Discovery never starts files in these folders.
+### Ultimate ASI Loader and other ASIs
 
-If the same DLL path is already loaded outside its managed entry, reLink
-skips initialization and leaves that module alone. Disable the duplicate
-entry or turn off the other loader's copy and restart. Separate packages
-can still use the same filename in different directories. The check cannot
-identify every renamed copy or prevent a different loader from starting
-a plugin later.
+reLink runs independently. When a loaded DLL beside the executable exports
+`IsUltimateASILoader`, Compatibility shows **Ultimate ASI Loader**, the proxy
+path, and its file version when available. Recognition does not verify the
+publisher. **Loaded** means Windows mapped that file. Check the plugin's own
+log or behavior to confirm initialization.
+
+reLink checks Win64, the top level of `asi`, and the first two levels of
+`scripts`, `plugins`, and `update` for ASIs. It checks recognized proxies and
+DLLs named by compatibility definitions in these folders as well. For a
+loaded UAL, reLink consults `LoadPlugins`, `LoadRecursively`, and
+`LoadFromScriptsOnly` in the proxy INI and standard global INIs. An already
+loaded file takes precedence over these settings. Custom update roots,
+extra plugin paths, junctions, and deeper folders are outside this scan.
+
+**Duplicate ASI** indicates identical contents in multiple locations.
+reLink compares size before SHA-256 and runs these checks during discovery
+and startup. It blocks a matching managed ASI even if an external copy was
+renamed. Keep one installation, restart, and check Compatibility again.
+reLink cannot stop another loader from starting a plugin. Two separate
+managed packages may still use the same filename. The inventory is bounded
+to 4,096 entries, 512 candidates, and 64 MiB of hashing per scan, with a
+32 MiB limit per candidate. An incomplete ownership check can block a
+managed ASI. Discovery never starts external plugins.
 
 ## Compiler chainloading
 

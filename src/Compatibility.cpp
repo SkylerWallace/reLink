@@ -143,7 +143,7 @@ void AddCompatibilityPage(Registry& mods, const fs::path& bin) noexcept {
             ++totalRows;
             if (value == L"Failed" || value == L"Blocked" || value == L"Skipped" ||
                 value == L"Warning" || value == L"Incomplete" || value == L"Host unavailable" ||
-                value == L"Proxy name clash" || value == L"Adapter blocked" || value == L"Multiple copies") ++issues;
+                value == L"Duplicate ASI" || value == L"Proxy name clash" || value == L"Adapter blocked" || value == L"Multiple copies") ++issues;
             if (page.fields.size() == maxSettings) return;
             if (help.size() > 240) help = help.substr(0,237) + L"...";
             page.fields.push_back({L"", label, help, Control::Dropdown, {value}});

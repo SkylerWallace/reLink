@@ -2,6 +2,7 @@
 #include <windows.h>
 #include <bcrypt.h>
 #include "Management.h"
+#include "LegacyDiscovery.h"
 #include "ReportRuntime.h"
 #include "RegisteredPages.h"
 #include "../sdk/DualMode.h"
@@ -111,6 +112,33 @@ std::wstring LoadFailure(DWORD code) {
     case ERROR_SXS_CANT_GEN_ACTCTX: reason=L"Side-by-side configuration error. Check runtime requirements"; break;
     }
     return L"Inactive. " + std::wstring(reason) + L" (Windows " + std::to_wstring(code) + L")";
+}
+
+// Only compare against external locations. Independent managed clients may
+// legitimately have identical names or bytes. Rule-based adapters already
+// repeat their external check in SaveManagement immediately before loading.
+std::map<size_t,std::wstring> AsiConflicts(const Registry& mods,const Plan& plan) {
+    std::vector<legacy::AsiClient> clients;
+    std::vector<size_t> indices;
+    for (auto i:plan.order) {
+        const auto& m=mods[i];
+        if (!m.manager.initializeAsi || !m.manager.adapterFile.empty() ||
+            !m.fields[m.manager.first].saved) continue;
+        std::error_code ec;
+        const auto size=fs::file_size(NativeBinary(m),ec);
+        if (ec) continue; // Switch reports missing or changed files.
+        clients.push_back({size,m.manager.digest});
+        indices.push_back(i);
+    }
+    std::map<size_t,std::wstring> issues;
+    if (!clients.empty()) legacy::CheckExternalAsis(GameBin(),clients);
+    for (size_t n=0;n<clients.size();++n) {
+        if (clients[n].duplicate)
+            issues[indices[n]]=L"Inactive. Identical external ASI found. Keep one copy and restart";
+        else if (clients[n].uncertain)
+            issues[indices[n]]=L"Inactive. Could not verify external ASI ownership. Check scan limits and file access";
+    }
+    return issues;
 }
 
 // Game-thread only. Keep modules resident even after RF_Stop. No library
@@ -486,7 +514,11 @@ void StartPhase(uint32_t phase) noexcept {
             Trace("MCM library switch needs reFrameworkHost.exe");
 #endif
         const auto plan = Resolve(mods);
-        if (phase == RF_GAME_READY) Trace("MCM startup planned=%zu", plan.order.size());
+        std::map<size_t,std::wstring> conflicts;
+        if (phase == RF_GAME_READY) {
+            Trace("MCM startup planned=%zu", plan.order.size());
+            conflicts=AsiConflicts(mods,plan);
+        }
         for (auto i : plan.order) {
             auto& m = mods[i];
             if (!m.manager.StartupPlugin() || m.manager.phase != phase) continue;
@@ -496,6 +528,7 @@ void StartPhase(uint32_t phase) noexcept {
             auto& issue = m.manager.startupIssue;
             issue = Effective(mods).errors[i];
             if (!issue.empty()) issue = L"Inactive at startup. " + issue;
+            else if (auto conflict=conflicts.find(i); conflict!=conflicts.end()) issue=conflict->second;
             if (!issue.empty() || !Switch(m, true, &issue)) {
                 if (issue.empty()) issue = L"Inactive. Startup failed. Check the mod version and requirements or disable it";
                 startup::Failed();

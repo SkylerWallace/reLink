@@ -1,3 +1,5 @@
+// Run in a fresh disposable End/Binaries/Win64 tree. Optional real UAL
+// runs use its dinput8 proxy and an ASI staged before process startup.
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include "Management.h"
@@ -6,13 +8,37 @@
 #include <cassert>
 #include <cstdio>
 #include <fstream>
+#pragma comment(lib,"dinput8.lib")
+#pragma comment(linker,"/include:__imp_DirectInput8Create")
 
 namespace settings { void Trace(const char*, ...) {} }
 using namespace settings::mcm;
 
-int main() {
+static unsigned Starts(const fs::path& path) {
+    const auto module=GetModuleHandleW(path.c_str());
+    if (!module) return 0;
+    auto count=reinterpret_cast<unsigned(*)()>(GetProcAddress(module,"StartCount"));
+    assert(count);
+    return count();
+}
+
+int main(int argc,char** argv) {
     SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOOPENFILEERRORBOX);
     const auto bin=GameBin();
+    const bool real=argc==2;
+    const bool disabled=real && std::string(argv[1])=="disabled";
+    const auto nested=bin/"plugins/Fix/Renamed.asi";
+    const auto proxy=bin/(real ? "dinput8.dll" : "testproxy.dll");
+    if (!real) {
+        fs::create_directories(nested.parent_path());
+        fs::copy_file("LegacyExample.asi",nested);
+        fs::copy_file("Marker.dll",proxy);
+        assert(LoadLibraryW(proxy.c_str()));
+        const auto owned=LoadLibraryW(nested.c_str());
+        assert(owned);
+        reinterpret_cast<void(*)()>(GetProcAddress(owned,"InitializeASI"))();
+    }
+    assert(Starts(nested)==(disabled ? 0u : 1u));
     std::ofstream(bin/"reFramework.portable");
     auto root=bin/"reFramework/Mods";
     auto install=[&](const char* id,const char* binary) {
@@ -24,24 +50,36 @@ int main() {
             << "\",\"description\":\"Fixture\",\"management\":{\"type\":\"native\","
                "\"adapter\":\"initializeASI\",\"autoStart\":true}}";
     };
+    install("copy","LegacyExample.asi");
     install("missing","Missing.dll");
     install("rejected","Reject.dll");
     install("invalid",nullptr);
     install("noexport","Marker.dll");
     auto mods=DiscoverMods();
-    assert(mods.size()==4);
+    assert(mods.size()==5);
     for (size_t i=0;i<mods.size();++i) {
         std::wstring error;
         if (!mods[i].fields.front().saved) assert(Manage(mods,static_cast<int>(i),0,1,error));
     }
     BootMods();
     auto current=DiscoverMods(true);
-    assert(current.size()==4);
+    assert(current.size()==5);
     for (const auto& m:current) {
-        const auto expected=m.id==L"missing" ? L"Windows 126" : m.id==L"invalid" ? L"Windows 193" :
+        if (m.id==L"copy" && disabled) { assert(m.fields.front().active); continue; }
+        const auto expected=m.id==L"copy" ? L"Identical external ASI" :
+            m.id==L"missing" ? L"Windows 126" : m.id==L"invalid" ? L"Windows 193" :
             m.id==L"rejected" ? L"Windows 1114" : L"Missing InitializeASI";
         assert(m.FailedStartup() && m.manager.startupIssue.find(expected)!=std::wstring::npos);
     }
     const auto output=ReadConfig(startup::SupportReport(current));
     assert(output.find(bin.u8string())==output.npos && output.find("Windows 126")!=output.npos);
+    AddCompatibilityPage(current,bin);
+    bool loader=false;
+    for (const auto& field:current.front().fields)
+        if (field.label==L"Ultimate ASI Loader" && field.choices.front()==L"Loaded") loader=true;
+    assert(loader);
+    assert(Starts(nested)==(disabled ? 0u : 1u));
+    assert(Starts(root/"copy/plugin.asi")==(disabled ? 1u : 0u));
+    std::printf("Loader diagnostics passed. External starts=%u managed starts=%u\n",
+        Starts(nested),Starts(root/"copy/plugin.asi"));
 }

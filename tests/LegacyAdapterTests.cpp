@@ -5,6 +5,7 @@
 #include "Libraries.h"
 #include "Management.h"
 #include "Profiles.h"
+#include <algorithm>
 #include <cassert>
 #include <cstdio>
 #include <fstream>
@@ -70,6 +71,18 @@ void Run() {
         assert(DiscoverMods().empty() && !GetModuleHandleW(external.c_str()));
         fs::remove(external);
         assert(DiscoverMods().size()==1);
+    }
+    for (const auto* folder : {"plugins/Fix","scripts/Fix","update","update/Fix"}) {
+        const auto other=bin/folder/"Renamed.asi";
+        fs::create_directories(other.parent_path());
+        fs::copy_file(client,other);
+        assert(DiscoverMods().empty() && !GetModuleHandleW(other.c_str()));
+        const auto rows=legacy::Inspect(bin);
+        assert(std::any_of(rows.begin(),rows.end(),[](const auto& f){ return f.status==L"Duplicate ASI"; }));
+        // Same size is only a filter. Different bytes must leave the adapter eligible.
+        Write(other,std::string(fs::file_size(client),'x'));
+        assert(DiscoverMods().size()==1);
+        fs::remove(other);
     }
     Write(rules/"duplicate.json",def);
     assert(DiscoverMods().empty());

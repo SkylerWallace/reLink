@@ -500,6 +500,16 @@ int main() {
         SettingRows rows;
         rows.Build(joined);
         assert((rows.items==std::vector<int>{3,SettingRows::divider,0,1,2}));
+        RF_SettingsPageV2 tree{};
+        tree.base.version=RF_SETTINGS_PAGE_V2;
+        tree.base.preferences=1;
+        tree.treeLabel=L"Settings";
+        joined.provider=&tree.base;
+        rows.Build(joined);
+        assert((rows.items==std::vector<int>{3,SettingRows::divider,0,SettingRows::linkBase,1,2}));
+        tree.base.preferences=3;
+        rows.Build(joined);
+        assert((rows.items==std::vector<int>{3,SettingRows::divider,0,1,2,SettingRows::linkBase}));
         rows.Build(pack);
         assert((rows.items==std::vector<int>{0}));
         menuList.field=true;

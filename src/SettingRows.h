@@ -28,9 +28,14 @@ struct SettingRows {
         links.clear();
         const int enabled=mod.Managed() && scope.empty() ? int(mod.manager.first) : -1;
         if (enabled>=0) items.push_back(enabled);
+        // A V2 page exposes preferences first, then commands. Keep the
+        // navigation link ahead of the commands without renumbering either.
+        const auto tree=mod.provider && mod.provider->version==RF_SETTINGS_PAGE_V2
+            ? reinterpret_cast<const RF_SettingsPageV2*>(mod.provider) : nullptr;
         std::wstring last;
         std::vector<bool> eligible(mod.fields.size());
         for (int i=0;mod.Contains(i);++i) {
+            if (tree && unsigned(i)==tree->base.preferences) AddLink(tree->treeLabel);
             const auto& f=mod.fields[i];
             if (i==enabled || (mod.Managed() && size_t(i)==mod.manager.first+1)) continue;
             if (f.parent>=0 && (f.parent>=i || !eligible[f.parent] ||
@@ -52,8 +57,7 @@ struct SettingRows {
                 items.insert(items.end(),count,i);
             }
         }
-        if (mod.provider && mod.provider->version==RF_SETTINGS_PAGE_V2)
-            AddLink(reinterpret_cast<const RF_SettingsPageV2*>(mod.provider)->treeLabel);
+        if (tree && mod.fields.size()<=tree->base.preferences) AddLink(tree->treeLabel);
         if (enabled>=0 && items.size()>1) items.insert(items.begin()+1,divider);
     }
     int Count() const { return int(items.size()); }

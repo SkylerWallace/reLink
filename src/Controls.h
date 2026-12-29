@@ -201,6 +201,7 @@ struct Mod {
     bool internal{}; // Verified runtime services stay out of player-facing lists.
     bool isolated{}, isolationLock{};
     std::function<int(Mod&, std::vector<Mod>&, int)> inspect;
+    std::vector<std::wstring> informationPath; // Built-in inspector views replace their rows in place.
     std::vector<std::wstring> findings;
     std::vector<LayoutTab> tabs;
     ClientStartup client;

@@ -261,6 +261,13 @@ struct Tools {
                 confirm==L"persists" ? L"Problem still happens" : L"Problem went away",
                 L"Confirm and restart later",L"Changes apply at the next launch. Return to Isolation Mode after testing.",L"apply"));
         } else Conflicts(rows,mods);
+        switch (view) {
+            case View::Overview: page.informationPath.clear(); break;
+            case View::Groups: page.informationPath={L"Conflict Inspector"}; break;
+            case View::Detail: page.informationPath={L"Conflict Inspector",L"Details"}; break;
+            case View::Isolation: page.informationPath={L"Isolation Mode"}; break;
+            case View::Confirm: page.informationPath={L"Isolation Mode",L"Confirm"}; break;
+        }
         page.fields.swap(rows);
         return -1;
     }

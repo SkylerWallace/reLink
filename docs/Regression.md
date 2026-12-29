@@ -1933,6 +1933,9 @@ returns directly to the selected mod. Confirm that stock Options recovers.
 
 - In Search & Filter, verify that Clear uses the same raised command as Create.
   Activate it once, check the full list, and reopen the filter dropdown.
+- Check Information > Conflict Inspector, its detail page, Isolation Mode,
+  and the return path. Long paths should collapse the oldest ancestors
+  first, preserving the current page in both native and mod headers.
 #### Browser wrapping
 
 - With several screens of mods, press Up on the first row and Down on

@@ -48,24 +48,36 @@ std::wstring Editor::Caption() const {
     return inset ? L"Settings" : Current().DisplayName();
 }
 
+bool Editor::WriteHeading(bool banner) const {
+    const auto& mod=Current();
+    if (!Nested() && !banner) {
+        if (!mod.inspect && !(inset && mod.readOnly)) return ui::SetText(title,Caption().c_str());
+        std::vector<std::wstring> path{L"Information"};
+        path.insert(path.end(),mod.informationPath.begin(),mod.informationPath.end());
+        return ui::SetPath(title,path);
+    }
+    const auto& root=joined.provider ? joined : mods[selected];
+    if (!Nested()) return ui::SetPath(header[0],{ui::HeaderTitle(root)},true);
+    std::vector<std::wstring> path{banner || !inset ? root.DisplayName() : L"Settings"};
+    for (size_t i=0;i<parents.size();++i) {
+        path.push_back(parents[i].label);
+        if (tabs.panel && i+1==tabDepth) path.push_back(tabLinks.view.fields[tabs.active].label);
+    }
+    return ui::SetPath(banner ? header[0] : title,path,banner);
+}
+
 bool Editor::ShowPage(int key) {
     busy=true;
     split.Clear(menu);
     artwork.clear();
     if (inset && !tabs.panel && WantsSplit(Current(),rows.scope)) split.Open(menu,Current(),rows.scope);
     if (inset && header[2]) ui::Visibility(header[2],split.panel ? 2 : 3);
-    std::wstring trail;
-    for (const auto& parent:parents) {
-        if (!trail.empty()) trail+=L"  >  ";
-        trail+=parent.label;
-        if (tabs.panel && &parent==&parents[tabDepth-1]) trail+=L"  >  "+tabLinks.view.fields[tabs.active].label;
-    }
     if (tree.api) Current().name=Caption();
     rows.items.clear(); // Always restore the old viewport, even for equal counts.
     if (inset) inset=96.f+(tabs.panel ? tabs.Height()+16.f : 0.f);
     const bool ok=ui::Panel(titlePanel,true,inset) && ui::Panel(listPanel,true,inset) &&
-        (!inset || ui::SetText(header[1],Nested() ? trail.c_str() : Current().description.c_str())) &&
-        ui::SetText(title,Caption().c_str()) && Relayout(key);
+        (!inset || WriteHeading(true)) &&
+        WriteHeading() && Relayout(key);
     busy=false;
     Trace("MCM nested depth=%zu rows=%d focus=%d ok=%d",parents.size(),rows.Count(),focused,ok);
     Hints(true);
@@ -85,7 +97,7 @@ bool Editor::SelectTab(int index) {
             int target=mod.tabs[index].fields.front();
             for (int i:mod.tabs[index].fields)
                 if (mod.fields[i].id==tabFocus[index]) target=i;
-            if (!ui::SetText(title,Caption().c_str()) || !Relayout(target)) failed=true;
+            if (!WriteHeading() || !Relayout(target)) failed=true;
             Trace("MCM layout tab=%d row=%d",index,focused);
         }
         busy=false;
@@ -405,7 +417,7 @@ bool Editor::Open(int count, int index) {
     radioChoice=0;
     focused=rows.items.front();
     const bool ok = scroll.Fit(list, rows.Count(), VisibleRows(), ui::ScrollSide::Right) &&
-                    ui::SetText(title, inset && mod.readOnly ? L"Information" : Caption().c_str()) &&
+                    WriteHeading() &&
                     ui::Panel(titlePanel, true, inset) && ui::Panel(listPanel, true, inset) &&
                     ui::Count(list, rows.Count()) && ui::Refresh(list) && ui::Select(list, 0);
     busy = false;
@@ -693,7 +705,7 @@ bool Editor::Defaults(bool all) {
         const bool ok = Change(focused, requested,false,true);
         Trace("MCM restore id=%ls row=%d all=0 ok=%d", mod.id.c_str(), focused, ok);
         if (!Relayout(focused) ||
-            !ui::SetText(title, ok ? Caption().c_str() : L"Could not reset")) failed = true;
+            !(ok ? WriteHeading() : ui::SetText(title,L"Could not reset"))) failed = true;
         busy = false;
         Hints(true);
     }
@@ -817,7 +829,7 @@ bool Editor::DirectoryEdit(int row, int choice, bool confirm, bool save) {
         scroll.Fit(list, rows.Count(), visibleSettings, ui::ScrollSide::Right) && ui::Count(list, rows.Count()));
     focused = focus;
     const bool ok = layout && ui::Refresh(list) && ui::Select(list, focus) &&
-        ui::SetText(title, error.empty() ? (inset ? L"Settings" : mod.DisplayName().c_str()) : error.c_str());
+        (error.empty() ? WriteHeading() : ui::SetText(title,error.c_str()));
     busy = false;
     Hints(true);
     return ok && !failed;
@@ -1034,7 +1046,7 @@ bool Editor::Finish(bool save) {
             if (mod.fields[i].id==fieldId) nextFocus=i;
     }
     const bool ok = ui::Panel(panel, false) && Relayout(nextFocus) &&
-                    ui::SetText(title, !error.empty() ? error.c_str() : save && !saved ? L"Could not save settings" : Caption().c_str());
+                    (!error.empty() ? ui::SetText(title,error.c_str()) : save && !saved ? ui::SetText(title,L"Could not save settings") : WriteHeading());
     busy = false;
     Hints(true);
     return ok && !failed;
@@ -1175,7 +1187,8 @@ void Editor::Option(const Event& native) {
             Trace("MCM compatibility action=%ls target=%d",row.c_str(),target);
             if (target<0) {
                 busy=true;
-                failed=!Relayout(mod.Contains(e.index) && mod.fields[e.index].id==row ? e.index : 0);
+                failed=!WriteHeading() ||
+                       !Relayout(mod.Contains(e.index) && mod.fields[e.index].id==row ? e.index : 0);
                 busy=false;
                 Hints(true);
             } else failed=!Close() || !Open(count,target);

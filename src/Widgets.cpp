@@ -1750,6 +1750,14 @@ static bool HeaderText(Obj text,const std::wstring& line,float width,bool* short
     return SetText(text,(line.substr(0,low)+L"...").c_str());
 }
 
+std::wstring HeaderTitle(const mcm::Mod& mod) {
+    auto line=mcm::labels::Expanded(mod);
+    if (line.empty()) line=mod.DisplayName();
+    if (!mod.version.empty()) line+=L"    v"+mod.version;
+    if (!mod.author.empty()) line+=L"    by "+mod.author;
+    return line;
+}
+
 bool ShowHeader(Obj menu, const mcm::Mod& mod, Obj (&widgets)[3], bool light,bool split) {
     WidgetBatch draw;
     const auto canvas = Find(menu, "All_Options_Top");
@@ -1763,10 +1771,7 @@ bool ShowHeader(Obj menu, const mcm::Mod& mod, Obj (&widgets)[3], bool light,boo
         Trace("MCM banner skipped");
         Detach(widgets[2]);
     }
-    auto line = mcm::labels::Expanded(mod);
-    if (line.empty()) line=mod.DisplayName();
-    if (!mod.version.empty()) line += L"    v" + mod.version;
-    if (!mod.author.empty()) line += L"    by " + mod.author;
+    const auto line=HeaderTitle(mod);
     const bool reserveImage=!split && (widgets[2] || std::any_of(mod.fields.begin(),mod.fields.end(),
         [](const auto& f){return !f.preview.empty();}));
     const float width=reserveImage ? 995.f : 1270.f;
@@ -2551,6 +2556,27 @@ static bool FitLabel(Obj text,const std::wstring& label,float width,bool& shorte
 // The category title sizes to its contents. Limit it to the space between
 // the icon and the right edge of the blue rail on the 1920-unit canvas.
 constexpr float categoryWidth=280.f;
+bool SetPath(Obj text,const std::vector<std::wstring>& parts,bool banner) {
+    if (parts.empty()) return false;
+    const auto slot=Property(text,"Slot");
+    RowBounds box{};
+    float width=banner ? 995.f : 400.f;
+    if (IsA(slot,canvasSlot) && Invoke(slot,canvasSlot,"GetLayout",&box,sizeof box) &&
+        box.left==box.right && box.width>80 && box.width<=1920)
+        width=(std::min)(box.width-4,banner ? 1270.f : 405.f);
+    uint8_t no=0,yes=1;
+    if (!Invoke(text,"EndTextBlock","SetAutoShrinkText",&no,1)) return SetText(text,parts.back().c_str());
+    const auto line=CompactPath(parts,[&](const std::wstring& candidate) {
+        float size[2]{};
+        return SetText(text,candidate.c_str()) && Invoke(text,"Widget","ForceLayoutPrepass",nullptr,0) &&
+               Invoke(text,"Widget","GetDesiredSize",size,sizeof size) && size[0]<=width;
+    });
+    bool shortened{};
+    const bool ok=HeaderText(text,line,width,&shortened);
+    Invoke(text,"EndTextBlock","SetAutoShrinkText",&yes,1);
+    return ok;
+}
+
 bool CategoryLabel(Obj text,const std::wstring& label,bool& shortened) {
     return FitLabel(text,label,categoryWidth,shortened);
 }

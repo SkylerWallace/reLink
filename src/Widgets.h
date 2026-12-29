@@ -244,6 +244,21 @@ bool Count(Obj scroller, int value);
 bool Refresh(Obj scroller);
 bool Select(Obj scroller, int index);
 bool EditorReady();
+std::wstring HeaderTitle(const mcm::Mod& mod);
+// Keep the nearest complete ancestors. Treat authored labels as opaque,
+// including labels that happen to contain the separator.
+template<class Fits>
+std::wstring CompactPath(const std::vector<std::wstring>& parts,Fits fits) {
+    if (parts.empty()) return {};
+    for (size_t first=0;first<parts.size();++first) {
+        std::wstring line=first ? L"... > " : L"";
+        line+=parts[first];
+        for (size_t i=first+1;i<parts.size();++i) line+=L" > "+parts[i];
+        if (fits(line)) return line;
+    }
+    return parts.back(); // The text widget can ellipsize the leaf itself.
+}
+bool SetPath(Obj text,const std::vector<std::wstring>& parts,bool banner=false);
 bool ShowHeader(Obj menu, const mcm::Mod& mod, Obj (&widgets)[3], bool light,bool split);
 bool LabelIcon(Obj cell,const wchar_t* path,bool divider=false);
 bool ChoiceIcon(Obj cell,const wchar_t* path);

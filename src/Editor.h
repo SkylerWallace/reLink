@@ -82,6 +82,7 @@ private:
     bool ShowPage(int key);
     bool Change(int row,int value,bool all,bool restore);
     std::wstring Caption() const;
+    bool WriteHeading(bool banner=false) const;
     bool restoring{};
     ValuePopup input;
     float searchTop{};

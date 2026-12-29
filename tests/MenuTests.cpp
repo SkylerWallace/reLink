@@ -410,8 +410,14 @@ bool ReadText(Obj widget, wchar_t* value, int capacity) {
     assert(widget == heading);
     return !wcscpy_s(value, capacity, caption.c_str());
 }
-std::wstring tracked;
+std::wstring tracked,trail,sectionTitle;
+bool SetPath(Obj text,const std::vector<std::wstring>& parts,bool banner) {
+    auto path=CompactPath(parts,[](const auto&){return true;});
+    if (!banner) sectionTitle=path;
+    return SetText(text,path.c_str());
+}
 bool shortenLabel{};
+std::wstring HeaderTitle(const mcm::Mod& mod) { return mod.DisplayName(); }
 bool CategoryLabel(Obj text,const std::wstring& label,bool& shortened) {
     shortened=shortenLabel;
     return SetText(text,shortened ? L"Short..." : label.c_str());
@@ -422,6 +428,7 @@ bool SettingLabel(Obj widgetCell,const std::wstring& label,bool,bool& shortened)
 void TrackTitle(Obj, const std::wstring& full) { tracked=full; }
 void RecycleTitle(Obj) { tracked.clear(); }
 bool SetText(Obj widget, const wchar_t* value) {
+    if (widget==99) trail=value;
     if (widget == titleBox) rowLabel = value;
     if (widget == valueBox) valueText = value;
     (widget == heading ? caption : row) = value;
@@ -862,8 +869,18 @@ int main() {
     assert(optionCount==2 && optionFocus==0);
     Before(Category(SetupOption,0));
     assert(settings::ui::lastColumn==ActionKind::Page && valueText==L"1 setting");
+    assert(settings::ui::trail==L"Sample Mod > Gear");
     Before(Category(PressOption,1));
     assert(optionCount==1);
+    assert(settings::ui::trail==L"Sample Mod > Gear > Colors");
+    assert(settings::ui::sectionTitle==L"Settings > Gear > Colors");
+    const std::vector<std::wstring> path{L"Information",L"Conflict Inspector",L"Details"};
+    auto fit=[&](size_t width) {
+        return settings::ui::CompactPath(path,[&](const auto& line){return line.size()<=width;});
+    };
+    assert(fit(60)==L"Information > Conflict Inspector > Details");
+    assert(fit(34)==L"... > Conflict Inspector > Details");
+    assert(fit(13)==L"... > Details" && fit(7)==L"Details");
     Before(Category(PressOption,0));
     assert(PageKey(menu,true,false) && optionCount==1); // Cancel the draft first.
     assert(PageKey(menu,true,false) && optionCount==2 && optionFocus==1);

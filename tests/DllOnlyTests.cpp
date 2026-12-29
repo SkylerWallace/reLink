@@ -78,8 +78,10 @@ static void CheckCompatibilityTools(const Registry& installed) {
         return -1;
     };
     press(L"groups");
+    assert(menu.informationPath==std::vector<std::wstring>({L"Conflict Inspector"}));
     assert(menu.fields.size()==2 && menu.fields[1].choices[0]==L"Possible conflict");
     press(L"group:0");
+    assert(menu.informationPath==std::vector<std::wstring>({L"Conflict Inspector",L"Details"}));
     assert(menu.fields.size()==6 && menu.fields[2].id==L"open:b");
     assert(press(L"open:a")==1 && press(L"open:b")==2);
     assert(menu.findings.size()==4 && menu.findings[1].find(L"packages=2")!=std::wstring::npos);
@@ -87,12 +89,16 @@ static void CheckCompatibilityTools(const Registry& installed) {
     assert(!report.empty() && ReadConfig(report).find("Possible conflict packages=2")!=std::string::npos);
     press(L"groups");
     press(L"home");
+    assert(menu.informationPath.empty());
     press(L"isolate");
+    assert(menu.informationPath==std::vector<std::wstring>({L"Isolation Mode"}));
     press(L"pin:a");
     assert(menu.fields[1].id.empty());
     press(L"pin:a");
     press(L"start");
+    assert(menu.informationPath==std::vector<std::wstring>({L"Isolation Mode",L"Confirm"}));
     press(L"isolate"); // Cancel.
+    assert(menu.informationPath==std::vector<std::wstring>({L"Isolation Mode"}));
     assert(!session.Locked());
     press(L"start");
     press(L"apply");

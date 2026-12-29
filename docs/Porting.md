@@ -2,8 +2,8 @@
 
 In the extracted kit, try `examples\FirstSetting` using the five-minute
 walkthrough in the kit README. Run `.\reFrameworkCheck.exe --explain` with
-your draft folder before staging it.
-For an existing loader, generate
+your draft folder before staging it. Use `--staged` on the folder containing
+`End` to catch misplaced pages. For an existing loader, generate
 `OptionalASI` or `OptionalDLL` so the settings page leaves startup to it.
 
 | Your mod | Go straight to |

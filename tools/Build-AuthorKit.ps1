@@ -30,7 +30,7 @@ foreach ($name in 'ArchiveObserver','Pulse','SharedLists') {
     $entries["examples/$name/reFramework.json"]="examples/$name/reFramework.json"
 }
 foreach ($file in 'examples/FirstSetting/Camera.ini','examples/OptionalDLL/OptionalSettings.h',
-         'examples/ManagedNative/ManagedClient.cpp','examples/QuickCamera/Camera.ini','examples/QuickHUD/HUD.json',
+         'examples/ManagedNative/ManagedClient.cpp','tools/Test-Distribution.ps1','examples/QuickCamera/Camera.ini','examples/QuickHUD/HUD.json',
          'examples/LiveClient/LiveClient.cpp','examples/OptionalClient/OptionalClient.cpp') {
     $entries[$file]=$file
 }

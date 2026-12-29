@@ -166,28 +166,33 @@ struct Check {
     }
 };
 
+#include "AuthorStage.h"
 }
 
 int wmain(int argc,wchar_t** argv) {
     Check check;
+    bool staged=false;
     int first=1;
     for (;first<argc;++first) {
         const std::wstring_view flag=argv[first];
         if (flag==L"--explain") check.explain=true;
         else if (flag==L"--package") check.package=true;
+        else if (flag==L"--staged") staged=check.package=true;
         else break;
     }
     const bool help=first<argc && std::wstring_view(argv[first])==L"--help";
-    if (first>=argc || help) {
+    if (first>=argc || help || (staged && argc-first!=1)) {
         std::cout<<"Usage: reFrameworkCheck [--explain] [--package] <file or mod directory> [...]\n"
+                 <<"       reFrameworkCheck [--explain] --staged <distribution folder containing End>\n"
                  <<"--explain shows mapped sample values, defaults, and save policies.\n"
-                 <<"--package checks required files.\n";
+                 <<"--package checks required files. --staged also checks layout and ownership.\n";
         return help ? 0 : 2;
     }
     int failures=0;
     for (int i=first;i<argc;++i) {
         try {
-            check.Inspect(argv[i]);
+            if (staged) CheckStage(check,argv[i]);
+            else check.Inspect(argv[i]);
         } catch (const std::exception& e) {
             std::cerr<<utf::Bytes(argv[i])<<" ["<<check.review.section<<"] "<<e.what()<<"\n";
             ++failures;

@@ -197,6 +197,26 @@ and run the checker again. INI names ignore case. JSON keys match exactly.
 `settings.json` is reserved for legacy manifests. Use another sibling
 filename such as `config.json` only if your mod also reads that file.
 
+### Check the player layout
+
+Use a staging folder containing `End`, without the game or the kit.
+For example, copy `examples\FirstSetting` to `Stage\End\Mods\FirstSetting`.
+Check the folder before compressing its contents, then check the ZIP.
+
+```powershell
+.\reFrameworkCheck.exe --staged .\Stage
+.\tools\Test-Distribution.ps1 .\FirstSetting.zip
+```
+
+Use `--explain` with the checker or `-Explain` with the script. These checks cover
+manifest placement, automatic archives and companions, duplicate mod IDs,
+identical managed binaries shipped with competing loaders, common build
+files, and player state. They cannot see a player's other mods, verify a
+cooked Actor, or prove initialization. The ZIP helper expands ordinary
+files in a private temporary folder and removes it afterward. For more
+than 1 GiB of expanded files, check the staged folder directly. Use up to
+16,384 entries and 32 levels. Keep source distributions separate.
+
 ## Test and ship
 
 1. Use an isolated game profile. Install configurable and managed packages

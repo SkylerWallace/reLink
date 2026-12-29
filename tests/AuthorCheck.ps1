@@ -157,5 +157,69 @@ Write-Fixture $manifest '{"id":"a","config":{"file":"settings.json"},"settings":
 Expect-Result @($manifest) 1 'settings.json is reserved'
 Write-Fixture $manifest 'bad'
 Expect-Result @($manifest) 1 'manifest'
+# Use fresh distributions. Each fixture contains only the files under test.
+function New-Stage([string]$Name,[string]$Relative) {
+    $dir="$work\Stages\$Name"
+    $null=New-Item -ItemType Directory -Path (Join-Path $dir $Relative)
+    return $dir
+}
+$page='End\Mods\FirstSetting'
+$local='End\Binaries\Win64\reFramework\Mods'
+foreach ($layout in $page,"$local\FirstSetting","$local\FirstSetting\Release",'End\Binaries\Win64\plugins\Camera') {
+    $stage=New-Stage ([Guid]::NewGuid().ToString('N')) $layout
+    Copy-Item "$kit\examples\FirstSetting\*" "$stage\$layout"
+    Expect-Result @('--package',"$stage\$layout")
+    if ($layout -in $page,"$local\FirstSetting") {
+        Expect-Result @('--staged',$stage) 0 'OK distribution'
+    } else { Expect-Result @('--staged',$stage) 1 'will not be discovered' }
+}
+$stage=New-Stage 'Demo' $page
+Copy-Item "$kit\examples\FirstSetting\*" "$stage\$page"
+$demo="$work\Camera Demo.zip"
+[IO.Compression.ZipFile]::CreateFromDirectory($stage,$demo)
+$testZip="$kit\tools\Test-Distribution.ps1"
+& $testZip $demo -Explain
+if ($LASTEXITCODE) { throw 'ZIP of staged demo failed' }
+$traversal="$work\Bad.zip"
+$unsafe=[IO.Compression.ZipFile]::Open($traversal,[IO.Compression.ZipArchiveMode]::Create)
+try { $null=$unsafe.CreateEntry('../escape.ini') } finally { $unsafe.Dispose() }
+$blocked=$false
+try { & $testZip $traversal } catch { $blocked=$_.Exception.Message.Contains('Unsafe ZIP name') }
+if (!$blocked) { throw 'Invalid ZIP entry accepted' }
+Write-Fixture "$stage\$page\helper.obj" 'inert'
+Expect-Result @('--staged',$stage) 1 'development file'
+$stage=New-Stage 'BadPak' $page
+Copy-Item "$kit\examples\FirstSetting\*" "$stage\$page"
+Write-Fixture "$stage\Unused.pak" 'inert'
+Expect-Result @('--staged',$stage) 1 'Unrecognized PAK'
+$stage=New-Stage 'Duplicate' $page
+Copy-Item "$kit\examples\FirstSetting\*" "$stage\$page"
+Copy-Item "$kit\examples\FirstSetting" "$stage\End\Mods\Copy" -Recurse
+Expect-Result @('--staged',$stage) 1 'duplicate mod ID'
+$stage=New-Stage 'Private' 'End\Binaries\Win64\reFramework\Data'
+Expect-Result @('--staged',$stage) 1 'player state'
+$stage=New-Stage 'Loose' 'End\Content\Paks\~mods'
+$pak="$stage\End\Content\Paks\~mods\First"
+Write-Fixture "$pak.pak" 'inert'
+Expect-Result @('--staged',$stage) 0 '1 automatic PAK'
+Write-Fixture "$pak.reFramework.json" '{"name":"First"}'
+Expect-Result @('--staged',$stage) 0 'archive metadata'
+Write-Fixture "$pak.utoc" 'inert'
+Expect-Result @('--staged',$stage) 1 '.ucas'
+$stage=New-Stage 'Owner' 'End\Mods\Client'
+Copy-Item "$kit\examples\OptionalClient\reFramework.json" "$stage\End\Mods\Client"
+Write-Fixture "$stage\End\Mods\Client\plugin.asi" 'inert'
+Expect-Result @('--staged',$stage)
+$null=New-Item -ItemType Directory "$stage\End\Binaries\Win64\plugins"
+Write-Fixture "$stage\End\Binaries\Win64\plugins\Renamed.asi" 'inert'
+Expect-Result @('--staged',$stage) 1 'Duplicate native ownership'
+Write-Fixture "$stage\End\Binaries\Win64\plugins\Renamed.asi" 'other'
+Expect-Result @('--staged',$stage)
+$stage=New-Stage 'Blueprint' 'End\Mods'
+Copy-Item "$work\Blueprint" "$stage\End\Mods" -Recurse
+Expect-Result @('--staged',$stage) 0 'RF_ApplySettings'
+$stage=New-Stage 'Managed' $local
+Copy-Item "$work\Archive" "$stage\$local" -Recurse
+Expect-Result @('--staged',$stage)
 if (Test-Path "$env:LOCALAPPDATA\reFramework") { throw 'Player settings accessed' }
-Write-Output 'Author kit, all examples, ten starters, diagnostics, and package checks passed'
+Write-Output 'Author kit, ten starters, binding diagnostics, staged layouts, and ZIP checks passed'

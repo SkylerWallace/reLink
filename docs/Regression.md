@@ -1077,6 +1077,8 @@ This run tested discovery only. It did not start the library components.
   Inert fixture files exercise layout checks only. Never load them.
 - Follow the kit README in a fresh folder. Verify FirstSetting changes
   only GuideEnabled, survives restart, and restores the original bytes.
+  Check the wrong key, wrong folder, missing descriptor, explicit FOV
+  slider, staged tree, and ZIP. Keep missing keys valid with a warning.
 - Compile OptionalASI and OptionalDLL with the extracted header. Verify
   the existing loader owns startup and that a missing host uses the
   original fallback. For ManagedNative, test restart-only changes.

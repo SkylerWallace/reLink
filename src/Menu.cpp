@@ -14,6 +14,7 @@
 #include "Widgets.h"
 #include "rebirth_addr.h"
 #include <map>
+#include <chrono>
 
 namespace settings::mcm {
 namespace {
@@ -31,6 +32,7 @@ struct Screen {
     bool pendingOptionRefresh{}, automaticRestart{};
     int focus{}, utility{}, toggle{};
     int fieldCount{},choice{};
+    Obj pendingOptions{};
     std::vector<std::pair<int,Obj>> categoriesInUse;
     std::map<Obj,std::wstring> clipped;
 };
@@ -96,6 +98,16 @@ void Show(bool open) {
     // SetItemCount can synchronously recycle cells and select index zero.
     // Route those callbacks against the new view before rebuilding.
     screen.updating = true;
+    if (open && screen.pendingOptions) {
+        // Discover once per Options instance, on the first visit to Mods.
+        // Prepare revalidates the original list and its delegates here.
+        const auto options=screen.pendingOptions;
+        screen.pendingOptions=0;
+        editor.Prepare(screen.menu,options);
+        browser.favorites=ReadFavorites();
+        browser.Build(editor.mods);
+        screen.view.total=int(browser.rows.size());
+    }
     screen.view.open = open;
     ui::TrackTitle();
     screen.categoriesInUse.clear();
@@ -813,6 +825,7 @@ void AfterStock(const Event& e) {
 
     // The game has set both counts and made its first selection. Do not
     // extend a list from one of the many earlier setup callbacks.
+    const auto start=std::chrono::steady_clock::now();
     Screen next{e.owner, e.categories, Heading(e.owner), {e.left}};
     const char* failure = nullptr;
     if (verifiedMenu != e.owner) failure = "category cell";
@@ -837,18 +850,16 @@ void AfterStock(const Event& e) {
     }
     if (startup::Safe()) return;
     editor.lightBackground = e.origin == Origin::System;
-    editor.Prepare(e.owner, e.options);
+    next.pendingOptions=e.options;
     browser = {};
-    browser.favorites = ReadFavorites();
     tools = {};
-    browser.Build(editor.mods);
-    next.view.total = int(browser.rows.size());
     screen = next;
     screen.updating = true;
     const bool ok = ui::Count(e.categories, next.view.Count()) && ui::Refresh(e.categories);
     screen.updating = false;
     if (!ok || screen.renderFailed) return RestoreStock();
-    Trace("MCM append stock=%d count=%d", e.left, screen.view.Count());
+    Trace("MCM append stock=%d count=%d attach_us=%lld",e.left,screen.view.Count(),
+          static_cast<long long>(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-start).count()));
     Trace("MCM gear=%d origin=%s", gear, e.origin == Origin::System ? "system" : "title");
 }
 

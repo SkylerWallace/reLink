@@ -184,7 +184,7 @@ static bool floatingAvailable{};
 static int floatingAttempts{};
 bool OpenSteamKeyboard(uintptr_t,bool) { ++floatingAttempts; return floatingAvailable; }
 bool BindKeys(Obj) { return input; }
-static int fieldReads{};
+static int fieldReads{},discoveryReads{};
 static bool modern{},nested{},longList{},radioTest{},tabTest{},overflowTabs{};
 static bool layoutTest{},missingStrip{};
 static const RF_TabbedSettingsPage tabProvider=[] {
@@ -214,6 +214,7 @@ static const RF_TabbedSettingsPage tabProvider=[] {
 }();
 Registry FieldMods() { ++fieldReads; return DiscoverMods(); }
 Registry DiscoverMods(bool) noexcept {
+    ++discoveryReads;
     if (browserTest) {
         Registry many(18);
         for (int i=0;i<18;++i) {
@@ -793,8 +794,11 @@ int main() {
     assert(Before(Category(PressCategory, 0)) == Action::Stock);
     EnableEditor(true);
     menu = 200;
+    const int beforeOptions=discoveryReads;
     Begin(7);
+    assert(discoveryReads==beforeOptions);
     assert(Before(Category(PressCategory, 7)) == Action::Open);
+    assert(discoveryReads==beforeOptions+1);
     assert(row == L"Sample Mod");
     assert(guide == navigation);
     assert(Before(Category(PressCategory, 0)) == Action::Consume);
@@ -855,10 +859,20 @@ int main() {
     assert(Before(Category(PressChoice, 0)) == Action::Stock);
     assert(CategoryIcon(L"camera", 6) == 7 && CategoryIcon(L"unknown", 6) == 6);
     assert(CategoryIcon(L"outfits", 6) == 13 && CategoryIcon(L"music", 6) == 8);
+    // Returning to Mods in the same Options instance retains the edited
+    // snapshot, even if a subsequent discovery would yield different rows.
     nested=true;
+    assert(Before(Category(PressCategory,7))==Action::Open);
+    assert(discoveryReads==beforeOptions+1);
+    assert(Before(Category(PressCategory,0))==Action::Consume && optionCount==3);
+    assert(Before(Category(PressOption,2))==Action::Consume && choiceFocus==2);
+    assert(PageKey(menu,true,false) && PageKey(menu,true,false) && PageKey(menu,true,false));
+    assert(commits==2 && count==8);
     menu=819;
     Begin(7);
+    assert(discoveryReads==beforeOptions+1);
     assert(Before(Category(PressCategory,7))==Action::Open);
+    assert(discoveryReads==beforeOptions+2);
     Before(Category(PressCategory,0));
     assert(optionCount==2);
     Before(Category(SetupOption,1));

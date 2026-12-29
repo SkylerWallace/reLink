@@ -83,28 +83,37 @@ struct ClientArchives {
         std::wstring hash;
         explicit Entry(const fs::path& path):reader(path) {}
     };
-    std::map<fs::path,Entry> files;
+    std::map<fs::path,std::shared_ptr<Entry>> files;
 
-    std::wstring Verify(const fs::path& path) {
-        auto found=files.find(path);
-        if (found!=files.end()) {
-            FILE_ID_INFO current{};
-            if (Reader(path).Identity(current) &&
-                !std::memcmp(&current,&found->second.id,sizeof current)) return found->second.hash;
-            return Digest(path);
+    // Discovery and Compatibility inspect the same bundles on the menu
+    // thread. Borrow only a provider's existing read lock. Unregistering
+    // the provider releases it, and a different thread simply streams again.
+    static std::wstring Verify(const fs::path& path,ClientArchives* provider) {
+        static thread_local std::map<fs::path,std::weak_ptr<Entry>> live;
+        const auto found=live.find(path);
+        if (found!=live.end()) {
+            if (auto entry=found->second.lock()) {
+                FILE_ID_INFO current{};
+                if (!Reader(path).Identity(current) ||
+                    std::memcmp(&current,&entry->id,sizeof current)) return Digest(path);
+                if (provider) provider->files.emplace(path,entry);
+                return entry->hash;
+            }
+            live.erase(found);
         }
+        if (!provider) return Digest(path);
         // Keep the name stable during the initial streaming hash. If the
         // filesystem cannot provide a stable ID, hash normally every time.
         Reader guard(path,FILE_SHARE_READ);
         if (guard.file==INVALID_HANDLE_VALUE) return Digest(path);
-        auto it=files.try_emplace(path,path).first;
-        auto& entry=it->second;
-        if (!entry.reader.Identity(entry.id)) {
-            files.erase(it);
-            return Digest(path);
+        auto entry=std::make_shared<Entry>(path);
+        if (!entry->reader.Identity(entry->id)) return Digest(path);
+        entry->hash=Digest(path);
+        if (!entry->hash.empty()) {
+            provider->files.emplace(path,entry);
+            live[path]=entry;
         }
-        entry.hash=Digest(path);
-        return entry.hash;
+        return entry->hash;
     }
 };
 
@@ -132,8 +141,8 @@ fs::path AddBundle(const fs::path& folder,std::wstring& material,const Vortex* d
     for (const auto& path : {folder/(folder.filename().wstring()+L".uplugin"),toc,
             fs::path(toc).replace_extension(".pak"),fs::path(toc).replace_extension(".ucas")}) {
         if (!Plain(path)) return {};
-        auto hash=archives && fs::file_size(path)>64ULL*1024*1024 ?
-            archives->Verify(path) : Digest(path);
+        auto hash=fs::file_size(path)>64ULL*1024*1024 ?
+            ClientArchives::Verify(path,archives) : Digest(path);
         if (hash.empty()) return {};
         material+=hash;
     }

@@ -10,6 +10,7 @@
 #include "MenuKeys.h"
 #include "Widgets.h"
 #include <algorithm>
+#include <chrono>
 #include <cstring>
 #include <cwchar>
 
@@ -217,13 +218,17 @@ bool Editor::Prepare(Obj owner, Obj options) {
         Trace("MCM editor unavailable rows=%d select=%d range=%d panels=%d", validRows, select, range, panels);
         return false;
     }
+    const auto start=std::chrono::steady_clock::now();
     mods = fieldMode ? FieldMods() : DiscoverMods(/*includeLegacy=*/true);
+    const auto discovered=std::chrono::steady_clock::now();
     for (auto& mod:mods)
         if (mod.readOnly && mod.reunionWardrobe) DresscodePage(mod,menu);
     pages::Actions(mods,!lightBackground);
     if (!fieldMode) libraries.Insert(mods);
     pages::LinkMenuPages(mods);
-    Trace("MCM registry count=%zu", mods.size());
+    Trace("MCM registry count=%zu discovery_us=%lld total_us=%lld",mods.size(),
+          static_cast<long long>(std::chrono::duration_cast<std::chrono::microseconds>(discovered-start).count()),
+          static_cast<long long>(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-start).count()));
     for (const auto& mod : mods) {
         Trace("MCM registered id=%ls fields=%zu", mod.id.c_str(), mod.fields.size());
         if (mod.restart || mod.live || mod.readOnly)

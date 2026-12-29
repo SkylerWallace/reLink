@@ -1885,6 +1885,14 @@ or changing devices never adds a second MCM entry.
    older host using ordinary links. In the field check triggers and LB
    separately, including simultaneous input with a direction.
 
+#### Title Options latency
+
+Open stock Options twice without entering Mods. Check the attachment time
+in the log and verify that neither visit scans the registry. Open Mods,
+return to the stock categories, and reopen Mods. Check that only the first
+visit discovers packages. Repeat with a large client disabled and check
+that no archive reads are added to stock Options.
+
 #### Large RML clients and shared actor names
 
 Run BlueprintConfigTests with the oversized container fixture. A replacement

@@ -6,6 +6,7 @@
 #include <process.h>
 #include "Profiles.h"
 #include "BlueprintConfig.h"
+#include "Vortex.h"
 #include "BlueprintFixture.h"
 #include "Layouts.h"
 #include "SettingRows.h"
@@ -348,6 +349,10 @@ void Automatic() {
         fs::resize_file(ucas,large);
         auto big=ExtractClientDefaults(L"Auto");
         assert(big.config==asset && big.material!=defaults.material);
+        // Inventory can borrow the active reader, but a different file
+        // with the same size and timestamp must be verified again.
+        const Vortex ownership(bin);
+        assert(ClientMaterial(L"Auto",ownership)==big.material);
         actor.token=RegisterClientConfig(&apiInput,big);
         auto live=Page(L"Auto");
         assert(actor.token && live.live && !live.readOnly);
@@ -358,6 +363,7 @@ void Automatic() {
         std::ofstream(ucas,std::ios::binary|std::ios::app).put('x');
         fs::last_write_time(ucas,fs::last_write_time(previous));
         assert(fs::file_size(ucas)==large && Page(L"Auto").readOnly);
+        assert(ClientMaterial(L"Auto",ownership)!=big.material);
         assert(!Commit(live,0,0) && actor.state[0].number);
         assert(api->unregisterProvider(actor.token));
         fs::remove(ucas);

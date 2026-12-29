@@ -4,6 +4,8 @@
 #include <windows.h>
 #include <bcrypt.h>
 #include <fstream>
+#include <map>
+#include <cstring>
 #include <algorithm>
 #include "Blueprints.h"
 #include "PackageIds.h"
@@ -60,10 +62,56 @@ bool BlueprintEntry(const fs::path& folder,const std::wstring& actor) {
            Plain(folder/(name+L".uplugin"));
 }
 
+// Keep expensive digests only while the live provider holds a read handle
+// denying writes. Reopen the path on every check so a replacement cannot
+// inherit its predecessor's digest. No size or timestamp establishes identity.
+struct ClientArchives {
+    struct Reader {
+        HANDLE file;
+        explicit Reader(const fs::path& path,DWORD share=FILE_SHARE_READ|FILE_SHARE_DELETE)
+            : file(CreateFileW(path.c_str(),GENERIC_READ,share,nullptr,OPEN_EXISTING,
+                               FILE_FLAG_OPEN_REPARSE_POINT,nullptr)) {}
+        Reader(const Reader&)=delete;
+        ~Reader() { if (file!=INVALID_HANDLE_VALUE) CloseHandle(file); }
+        bool Identity(FILE_ID_INFO& id) const {
+            return GetFileInformationByHandleEx(file,FileIdInfo,&id,sizeof id)!=0;
+        }
+    };
+    struct Entry {
+        Reader reader;
+        FILE_ID_INFO id{};
+        std::wstring hash;
+        explicit Entry(const fs::path& path):reader(path) {}
+    };
+    std::map<fs::path,Entry> files;
+
+    std::wstring Verify(const fs::path& path) {
+        auto found=files.find(path);
+        if (found!=files.end()) {
+            FILE_ID_INFO current{};
+            if (Reader(path).Identity(current) &&
+                !std::memcmp(&current,&found->second.id,sizeof current)) return found->second.hash;
+            return Digest(path);
+        }
+        // Keep the name stable during the initial streaming hash. If the
+        // filesystem cannot provide a stable ID, hash normally every time.
+        Reader guard(path,FILE_SHARE_READ);
+        if (guard.file==INVALID_HANDLE_VALUE) return Digest(path);
+        auto it=files.try_emplace(path,path).first;
+        auto& entry=it->second;
+        if (!entry.reader.Identity(entry.id)) {
+            files.erase(it);
+            return Digest(path);
+        }
+        entry.hash=Digest(path);
+        return entry.hash;
+    }
+};
+
 namespace {
 // Each plugin must supply exactly one matching content trio.
-fs::path AddBundle(const fs::path& folder,std::wstring& material,uintmax_t limit=UINT64_MAX,
-                   const Vortex* deployment=nullptr) {
+fs::path AddBundle(const fs::path& folder,std::wstring& material,const Vortex* deployment=nullptr,
+                   ClientArchives* archives=nullptr) {
     auto packs=folder;
     for (auto part : {L"Content",L"Paks",L"WindowsNoEditor"}) {
         packs/=part;
@@ -83,8 +131,9 @@ fs::path AddBundle(const fs::path& folder,std::wstring& material,uintmax_t limit
     if (count!=3 || toc.empty()) return {};
     for (const auto& path : {folder/(folder.filename().wstring()+L".uplugin"),toc,
             fs::path(toc).replace_extension(".pak"),fs::path(toc).replace_extension(".ucas")}) {
-        if (!Plain(path) || fs::file_size(path)>limit) return {};
-        auto hash=Digest(path);
+        if (!Plain(path)) return {};
+        auto hash=archives && fs::file_size(path)>64ULL*1024*1024 ?
+            archives->Verify(path) : Digest(path);
         if (hash.empty()) return {};
         material+=hash;
     }
@@ -122,7 +171,8 @@ bool Pin(const fs::path& folder,const wchar_t* expected,const Vortex& vortex,std
         (vortex.Owns(folder) && !(client && vortex.VerifiedBlueprintSource(folder))) ||
         !Absent(names::Manifest(folder)) || !Absent(folder/L"Binaries")) return false;
     std::wstring material;
-    const auto toc=AddBundle(folder,material,64*1024*1024,client ? &vortex : nullptr);
+    if (fs::file_size(folder/(folder.filename().wstring()+L".uplugin"))>65536) return false;
+    const auto toc=AddBundle(folder,material,client ? &vortex : nullptr);
     if (toc.empty() || toc.filename()!=folder.filename().wstring()+L"End-WindowsNoEditor.utoc") return false;
     std::string hex;
     for (auto c : material) hex+=static_cast<char>(c);
@@ -182,11 +232,12 @@ bool AppendClients(const fs::path& bin,const fs::path& mods,const Vortex& vortex
 }
 }
 
-std::wstring ClientMaterial(const std::wstring& plugin,const Vortex& ownership) {
+std::wstring ClientMaterial(const std::wstring& plugin,const Vortex& ownership,ClientArchives* archives) {
     const auto folder=GameBin().parent_path().parent_path()/L"Mods"/plugin;
     std::wstring material;
     if (!BlueprintEntry(folder,L"Actor") || !Absent(names::Manifest(folder)) ||
-        AddBundle(folder,material,64*1024*1024,&ownership).empty()) return {};
+        fs::file_size(folder/(plugin+L".uplugin"))>65536 ||
+        AddBundle(folder,material,&ownership,archives).empty()) return {};
     return material;
 }
 
@@ -195,7 +246,8 @@ std::wstring ClientMaterial(const std::wstring& plugin,const Vortex& ownership) 
 ClientDefaults ExtractClientDefaults(const std::wstring& plugin) noexcept {
     try {
         ClientDefaults result;
-        result.material=ClientMaterial(plugin,Vortex(GameBin()));
+        result.archives=std::make_shared<ClientArchives>();
+        result.material=ClientMaterial(plugin,Vortex(GameBin()),result.archives.get());
         if (result.material.empty()) return {};
         const auto folder=GameBin().parent_path().parent_path()/L"Mods"/plugin;
         const auto base=folder/L"Content/Paks/WindowsNoEditor"/(plugin+L"End-WindowsNoEditor");

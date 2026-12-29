@@ -102,7 +102,12 @@ a Blueprint. Test the actual cook separately before distributing a rule.
   No Modules, Binaries, reLink.json, or reparse points.
   Use exactly one matching trio in
   `Content/Paks/WindowsNoEditor`, with stem `<Plugin>End-WindowsNoEditor`.
-  Each file is limited to 64 MiB and the descriptor to 64 KiB.
+  The descriptor is limited to 64 KiB. The bundle check streams the
+  complete archives regardless of size. Metadata extraction still limits
+  the UTOC to 16 MiB and each extracted asset to 1 MiB.
+  For archives over 64 MiB the live settings provider can retain a read
+  handle that prevents in-place writes. It checks file identity before
+  reusing the digest. A replacement requires a fresh content check.
 - Check `/<Plugin>/<Actor>.<Actor>_C`, the BP_ModActor_C base,
   `MetaData/DA_ModConfig`, `MetaData/DA_ModMetaData`, and the six
   callbacks below. This route supports no extra extensions or custom

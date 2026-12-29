@@ -467,15 +467,31 @@ bool ScriptActor(Obj actor,Obj expectedClass,const std::string& name) {
            !(Read<uint32_t>(actor+objectFlags)&deadOrTemplate) && name==Name(actor);
 }
 
+// Different plugins can both define ModActor_C. Start at the exact class
+// resolved from the plugin's package, never the first global short-name match.
+static bool ScriptMethod(Obj cls,const char* name,Obj& method) {
+    constexpr unsigned children=0x48, nextUField=0x28;
+    method=0;
+    auto field=Read<Obj>(cls+children);
+    for (int n=0;field && n<4096;++n) {
+        if (!ue::live_object_valid(field) || Read<Obj>(field+outer)!=cls) return false;
+        if (std::strcmp(Name(field),name)==0) {
+            method=field;
+            return true;
+        }
+        field=Read<Obj>(field+nextUField);
+    }
+    return !field;
+}
+
 // A manifest may opt into exactly one direct, non-networked script method.
 // Bind by FName, never by the order in which the mod author drew the pins.
 bool ScriptSettings(Obj actor,const mcm::Mod& mod) {
     if (!IsA(actor,"Actor") || !mod.manager.settingsFunction) return false;
     const auto cls=ClassOf(actor);
     if (!IsA(cls,"BlueprintGeneratedClass")) return false;
-    const std::string type=Name(cls);
-    if (ue::live_find_class(type.c_str())!=cls) return false;
-    const auto method=ue::live_find_function(type.c_str(),"RF_ApplySettings");
+    Obj method{};
+    if (!ScriptMethod(cls,"RF_ApplySettings",method)) return false;
     constexpr unsigned nativeOrStaticOrNetwork=0x400|0x2000|0x40;
     if (!method || !IsA(method,"Function") || Read<Obj>(method+outer)!=cls ||
         (Read<unsigned>(method+flags)&nativeOrStaticOrNetwork)) return false;
@@ -515,9 +531,7 @@ bool ScriptEvent(Obj actor,blueprint::Event event,bool validateOnly,bool* answer
     Obj method{};
     auto cls=ClassOf(actor);
     for (unsigned n=0;n<32 && IsA(cls,"BlueprintGeneratedClass");++n) {
-        std::string type=Name(cls);
-        if (ue::live_find_class(type.c_str())!=cls) return false;
-        method=ue::live_find_function(type.c_str(),blueprint::names[unsigned(event)]);
+        if (!ScriptMethod(cls,blueprint::names[unsigned(event)],method)) return false;
         if (method) break;
         cls=Read<Obj>(cls+superClass);
     }

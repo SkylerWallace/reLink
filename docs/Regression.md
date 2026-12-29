@@ -1885,6 +1885,19 @@ or changing devices never adds a second MCM entry.
    older host using ordinary links. In the field check triggers and LB
    separately, including simultaneous input with a direction.
 
+#### Large RML clients and shared actor names
+
+Run BlueprintConfigTests with the oversized container fixture. A replacement
+with the same length and timestamp but different bytes outside the config
+must invalidate the page and prevent writes. Unregister the provider before
+checking that the original file can be written again.
+
+In an isolated Steam 1.005 title profile, install Get Lei'd 1.0.1 and the
+reviewed Virgin Killer 1.0.3 client with its local compatibility definition.
+Both use `ModActor_C`. Verify both package paths, all six event signatures
+per client, successful activation, and the 13 and six registered settings.
+Switch between both clients in Options, check the thumbnail and tab focus,
+change a setting, reopen it, restore it, and return to stock Options.
 #### RML layout overrides
 
 Run BlueprintConfigTests and MenuTests. In an isolated Steam 1.005 title

@@ -275,7 +275,7 @@ void Automatic() {
     const auto preview=bin/"reLink/Blueprints/Auto";
     fs::create_directories(base.parent_path());
     std::ofstream(root/"Auto.uplugin")<<"{}";
-    Bytes asset=Fixture{}.Config();
+    Bytes asset=Fixture{}.Config(0); // Switch and Message are Boolean.
     std::string old="/Demo/", replacement="/Auto/";
     auto pos=std::search(asset.begin(),asset.end(),old.begin(),old.end());
     assert(pos!=asset.end());
@@ -318,6 +318,29 @@ void Automatic() {
     RF_BPField field{L"Switch",RF_BP_BOOL};
     auto apiInput=actor.Provider(L"Auto",&field);
     assert(!api->registerProvider(&apiInput)); // ordinary SDK still needs the explicit snapshot
+    // A small config can share a container with hundreds of MiB of models.
+    // Verify the whole container, including a replacement beyond the export.
+    {
+        constexpr uintmax_t large=64ULL*1024*1024+1;
+        fs::resize_file(ucas,large);
+        auto big=ExtractClientDefaults(L"Auto");
+        assert(big.config==asset && big.material!=defaults.material);
+        actor.token=RegisterClientConfig(&apiInput,big);
+        auto live=Page(L"Auto");
+        assert(actor.token && live.live && !live.readOnly);
+        auto previous=ucas+L".previous";
+        fs::rename(ucas,previous);
+        Write(ucas,asset);
+        fs::resize_file(ucas,large-1);
+        std::ofstream(ucas,std::ios::binary|std::ios::app).put('x');
+        fs::last_write_time(ucas,fs::last_write_time(previous));
+        assert(fs::file_size(ucas)==large && Page(L"Auto").readOnly);
+        assert(!Commit(live,0,0) && actor.state[0].number);
+        assert(api->unregisterProvider(actor.token));
+        fs::remove(ucas);
+        fs::rename(previous,ucas);
+    }
+    fs::resize_file(ucas,asset.size());
     actor.token=RegisterClientConfig(&apiInput,defaults);
     auto running=FieldMods();
     bool connected=false;

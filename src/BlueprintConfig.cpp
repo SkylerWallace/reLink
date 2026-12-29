@@ -168,7 +168,7 @@ std::string Inspect(const Provider& p, BlueprintData* data=nullptr) {
     const bool automatic=!p.automatic.material.empty();
     if (automatic) {
         CheckDataPath(p.preview,false);
-        Check(ClientMaterial(p.plugin,ownership)==p.automatic.material);
+        Check(ClientMaterial(p.plugin,ownership,p.automatic.archives.get())==p.automatic.material);
     } else {
         Plain(p.preview.parent_path().parent_path());
         Plain(p.preview.parent_path());

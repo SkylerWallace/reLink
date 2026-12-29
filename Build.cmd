@@ -8,7 +8,7 @@ call "%VS%\VC\Auxiliary\Build\vcvars64.bat" >nul
 if errorlevel 1 exit /b 1
 if not exist build mkdir build
 cd build || exit /b 1
-set "FLAGS=/nologo /std:c++17 /EHsc /O2 /MT /W4 /I..\third_party\rebirth_addr /I..\src"
+set "FLAGS=/nologo /std:c++17 /EHsc /O2 /MT /W4 /I..\third_party\rebirth_addr /I..\src /I."
 cl %FLAGS% /c ..\third_party\rebirth_addr\rebirth_addr.cpp || exit /b 1
 cl %FLAGS% ..\tests\InspectBuild.cpp ..\src\Discovery.cpp ..\src\KeyDiscovery.cpp rebirth_addr.obj /Fe:InspectBuild.exe || exit /b 1
 cl %FLAGS% ..\tests\RegistrationTests.cpp ..\src\Registration.cpp /Fe:RegistrationTests.exe || exit /b 1

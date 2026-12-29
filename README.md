@@ -111,8 +111,10 @@ The license does not cover game assets or third-party mods.
 
 Select **Create Bug Report** to open one local text file with mod settings,
 archive decisions, recent crash information, equipment status, and a background
-scan of binaries and shaders. Open Materia & Equipment first to capture its
-category counts. The file is saved in the profile's Reports folder. Review
+scan of binaries and shaders. The report includes the reLink version, display
+resolution, game window size, aspect ratios, DPI scaling, and average frame
+rate while reLink Settings is open. Open Materia & Equipment first to capture
+its category counts. The file is saved in the profile's Reports folder. Review
 filenames before sharing. Nothing is uploaded.
 
 The scan compares game-relative paths, sizes, and SHA-256 hashes against Steam

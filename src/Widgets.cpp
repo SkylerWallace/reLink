@@ -9,6 +9,7 @@
 #include "Overflow.h"
 #include "rui_game.h"
 #include "ReportRuntime.h"
+#include "ReportDisplay.h"
 #include "rui_rows.h"
 #include "rui_layout.h"
 #include "Controls.h"
@@ -245,6 +246,9 @@ bool Compatible(Obj method, const char* type, const char* function) {
     if (!std::strcmp(type,"Actor") && !std::strcmp(function,"IsActorTickEnabled"))
         return Matches(method,{{0,1,"BoolProperty"}});
     if (!std::strcmp(type,"KismetSystemLibrary")) {
+        if (!std::strcmp(function,"GetFrameCount"))
+            return Matches(method,{{0,8,"Int64Property"}}) &&
+                   (Read<uint64_t>(Read<Obj>(method+properties)+0x40)&0x480)==0x480;
         if (!std::strcmp(function,"SetObjectPropertyByName"))
             return Matches(method,{{0,8,"ObjectProperty"},{8,8,"NameProperty"},{16,8,"ObjectProperty"}});
         if (!std::strcmp(function,"MakeSoftObjectPath"))
@@ -806,6 +810,17 @@ bool Invoke(Obj object, const char* type, const char* function, void* params, un
     uintptr_t unused{};
     reinterpret_cast<ProcessEvent>(dispatch)(object, method, size ? params : &unused);
     return true;
+}
+
+report::FrameSample SampleGameFrames() noexcept {
+    try {
+        int32_t cursor=0;
+        auto system=ue::live_find_instance("KismetSystemLibrary","Default__KismetSystemLibrary",cursor);
+        int64_t count=-1;
+        if (system && Invoke(system,"KismetSystemLibrary","GetFrameCount",&count,sizeof count))
+            return {count,std::chrono::steady_clock::now()};
+    } catch (...) {}
+    return {};
 }
 
 static bool SetString(Obj object, const char* type, const char* setter, const wchar_t* text) {

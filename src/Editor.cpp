@@ -247,6 +247,7 @@ bool Editor::Open(int count, int index) {
                     ui::Count(list, rows.Count()) && ui::Refresh(list) && ui::Select(list, 0);
     busy = false;
     if (ok && !failed) { ListenForMouse(menu); Artwork(focused); Hints(true); }
+    if (ok && !failed && mod.framework) reportStart=ui::SampleGameFrames();
     Trace("MCM settings open ok=%d fields=%zu", ok && !failed, mod.fields.size());
     return ok && !failed;
 }
@@ -903,7 +904,9 @@ void Editor::Option(const Event& native) {
         // Reports remain available even when directory configuration is read-only.
         if (mod.framework && mod.fields[e.index].directory==-5) {
             busy=true;
-            const bool ok=startup::OpenSupportReport(mods);
+            const auto now=ui::SampleGameFrames();
+            const bool ok=startup::OpenSupportReport(mods,now.RateSince(reportStart));
+            reportStart=now;
             busy=false;
             ui::SetText(title,ok ? L"Report requested" : L"Report busy or unavailable");
             return;

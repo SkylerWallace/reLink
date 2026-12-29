@@ -186,6 +186,14 @@ session. It checks the first 1 MiB and the last 12,000 bytes of each log
 and marks limited selections. It lists recent activity separately. Missing
 events alone cannot confirm that a callback failed.
 
+The header identifies the running reLink build. The report lists the current
+resolution of the monitor containing the game and the size of the game's
+client area, each with its exact aspect ratio. DPI scaling is the effective
+scale Windows reports for the game window. Frame rate averages Unreal frames
+from opening reLink Settings or the previous report request. This sample
+excludes frames added by frame generation. Unavailable readings and frame
+samples shorter than a quarter second appear as **unknown**.
+
 For a missing outfit row, select a character in **Materia & Equipment**,
 then create the report before restarting the game. The report records which
 equipment callbacks ran, the first layout failure, the most recent layout

@@ -2607,6 +2607,16 @@ pass in release testing. The booth run used a limited outfit collection.
 
 ### Support report inventory
 
+Open reLink Settings on Steam 1.005, wait a few seconds, and create a
+report. Compare the header with the DLL's File version, including any
+prerelease suffix. Compare display resolution with the game's monitor,
+client size with the window interior, and DPI with the effective window
+scale. Check both reduced aspect ratios. Repeat in a smaller window and,
+where available, on a second monitor with different scaling. Compare the
+Settings average with the game's FPS over the same interval at a cap
+below monitor refresh. Repeat a report without leaving the page. Verify
+that unavailable readings leave the rest of the report intact.
+
 On Steam 1.005, select Create Bug Report before opening Materia & Equipment.
 Check for unknown category counts. Open the equipment screen, return to Settings,
 and repeat. Check the recorded counts against the visible rows, both standalone

@@ -2,6 +2,8 @@
 #include <windows.h>
 #include "Startup.h"
 #include "ReportRuntime.h"
+#include "ReportDisplay.h"
+#include "DllVersion.h"
 #include "ReportScan.h"
 #include "ArchiveService.h"
 #include "ArchiveFixture.h"
@@ -15,6 +17,29 @@ namespace settings { void Trace(const char*, ...) {} }
 using namespace settings::mcm;
 namespace {
 bool Ready() { return true; }
+
+void TestDisplay() {
+    using namespace settings::report;
+    const FrameSample first{100,{}};
+    FrameSample last{220,first.time+std::chrono::seconds(2)};
+    assert(last.RateSince(first)==60.0);
+    assert(last.RateSince({})==0 && first.RateSince(last)==0);
+    last.time=first.time+std::chrono::milliseconds(100);
+    assert(last.RateSince(first)==0);
+    last.time=first.time+std::chrono::seconds(2);
+    last.count=100;
+    assert(last.RateSince(first)==0);
+    const Display ultrawide{3440,1440,1920,1080,144};
+    const auto text=ultrawide.Summary(59.94);
+    assert(text.find("Display resolution: 3440x1440 (aspect ratio 43:18)\r\n")!=text.npos);
+    assert(text.find("Game client area: 1920x1080 (aspect ratio 16:9)\r\n")!=text.npos);
+    assert(text.find("DPI scaling (game window): 150% (144 DPI)")!=text.npos);
+    assert(text.find("Frame rate (reLink Settings average): 59.9 FPS")!=text.npos);
+    const Display portrait{1080,1920,0,0,120};
+    const auto partial=portrait.Summary(0);
+    assert(partial.find("aspect ratio 9:16")!=partial.npos && partial.find("125%")!=partial.npos);
+    assert(partial.find("Game client area: unknown")!=partial.npos);
+}
 }
 
 int main(int argc, char** argv) {
@@ -40,6 +65,7 @@ int main(int argc, char** argv) {
     auto good = recovery / "last-good.txt";
     auto seed = folder / "reFramework.state.json";
     if (mode == "clean") {
+        TestDisplay();
         fs::create_directories(folder);
         auto dll = folder / "reFrameworkPlugin.dll";
         fs::copy_file("AbortStartup.dll", dll);
@@ -108,6 +134,10 @@ int main(int argc, char** argv) {
         const fs::path report=startup::SupportReport(sample);
         assert(report.parent_path()==recovery.parent_path()/"Reports");
         const auto contents=ReadConfig(report);
+        assert(contents.find("reLink " RF_VERSION_TEXT " | FINAL FANTASY VII REBIRTH")!=contents.npos);
+        assert(contents.find("Display resolution: unknown (aspect ratio unknown)")!=contents.npos);
+        assert(contents.find("DPI scaling (game window): unknown")!=contents.npos);
+        assert(contents.find("Frame rate (reLink Settings average): unknown")!=contents.npos);
         for (auto event:{"Archive discovery","Archive pre-mount","Recovery automatic","MCM missed startup",
                          "Recovery title hook registered=0","Recovery title fallback","MCM focus row=9"}) {
             const auto at=contents.find(event);

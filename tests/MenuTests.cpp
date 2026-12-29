@@ -2,6 +2,7 @@
 // No game assets, hooks, Unreal installation, or live process are required.
 #include "Menu.h"
 #include "Startup.h"
+#include "ReportDisplay.h"
 #include "LiveSettings.h"
 #include "ModBrowser.h"
 #include "Libraries.h"
@@ -122,7 +123,8 @@ void ShowRecovery(uintptr_t owner) noexcept {
     recoveryOwner = owner;
 }
 int requestedReport{};
-bool OpenSupportReport(const Registry&) noexcept {
+bool OpenSupportReport(const Registry&,double fps) noexcept {
+    assert(fps==60.0);
     ++requestedReport;
     return true;
 }
@@ -320,6 +322,11 @@ bool Panel(Obj widget, bool show, float y) {
 }
 bool Bound(Obj widget, const char*, Obj, const char*) { return widget != 0; }
 bool Ready() { return ready; }
+report::FrameSample SampleGameFrames() noexcept {
+    static int calls{};
+    ++calls;
+    return {calls*120,std::chrono::steady_clock::time_point{}+std::chrono::seconds(calls*2)};
+}
 bool IsA(Obj widget, const char*) { return widget != 0; }
 Obj Find(Obj widget, const char* name) {
     if (!widget) return 0;

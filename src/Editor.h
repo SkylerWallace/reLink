@@ -4,6 +4,7 @@
 #include "SettingsTree.h"
 #include "Menu.h"
 #include "Widgets.h"
+#include "ReportDisplay.h"
 
 namespace settings::mcm {
 // Native controls are borrowed only for the lifetime of this Options menu.
@@ -46,6 +47,7 @@ private:
     enum class Mode { Value, ConfirmAll, ConfirmValue, Restart, Directory, Input };
     bool controller{};
     void SliderHints();
+    report::FrameSample reportStart;
     SettingRows rows;
     pages::TreePage tree;
     struct Parent {

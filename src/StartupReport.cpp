@@ -4,6 +4,9 @@
 #include <shellapi.h>
 #include <shlobj.h>
 #include "Startup.h"
+#include "GameWindow.h"
+#include "ReportDisplay.h"
+#include "DllVersion.h"
 #include "ReportRuntime.h"
 #include "ReportScan.h"
 #include "LegacyDiscovery.h"
@@ -252,15 +255,41 @@ struct Snapshot {
     fs::path file, root;
     std::string summary, profile;
 };
-Snapshot CaptureSupportReport(const Registry& mods) noexcept {
+// Sample the calling game's window before handing the report to the scanner.
+// Do not fall back to the foreground window or primary monitor on ambiguity.
+report::Display GameDisplay() {
+    report::Display display;
+    const auto window=GameWindow();
+    if (!window) return display;
+    display.dpi=GetDpiForWindow(window);
+    RECT client{};
+    if (!IsIconic(window) && GetClientRect(window,&client) && client.right>0 && client.bottom>0) {
+        display.clientWidth=client.right;
+        display.clientHeight=client.bottom;
+    }
+    MONITORINFOEXW monitor{};
+    monitor.cbSize=sizeof monitor;
+    DEVMODEW mode{};
+    mode.dmSize=sizeof mode;
+    const auto screen=MonitorFromWindow(window,MONITOR_DEFAULTTONULL);
+    if (screen && GetMonitorInfoW(screen,&monitor) &&
+        EnumDisplaySettingsW(monitor.szDevice,ENUM_CURRENT_SETTINGS,&mode)) {
+        display.width=mode.dmPelsWidth;
+        display.height=mode.dmPelsHeight;
+    }
+    return display;
+}
+
+Snapshot CaptureSupportReport(const Registry& mods,double fps) noexcept {
     try {
         auto folder=ProfileHome(GameBin())/L"Reports";
         CheckDataPath(folder,true);
         std::ostringstream out;
-        out << "\xef\xbb\xbf" "reLink | FINAL FANTASY VII REBIRTH\r\n"
+        out << "\xef\xbb\xbf" "reLink " RF_VERSION_TEXT " | FINAL FANTASY VII REBIRTH\r\n"
                "Review before sharing. Nothing is uploaded.\r\n"
                "Chapter and location: \r\nWhat happened: \r\nSteps to reproduce: \r\n"
                "Does this happen every time? \r\n\r\n";
+        out << GameDisplay().Summary(fps);
         auto clean=[](const std::wstring& s) {
             if (s.size()>128 || s.find_first_of(L"/\\:\t\r\n")!=s.npos) return std::string("[omitted]");
             return fs::path(s).u8string();
@@ -376,13 +405,13 @@ void CALLBACK Generate(PTP_CALLBACK_INSTANCE callback,void* context) noexcept {
 }
 
 std::wstring SupportReport(const Registry& mods) noexcept {
-    return Finish(CaptureSupportReport(mods));
+    return Finish(CaptureSupportReport(mods,0));
 }
 
-bool OpenSupportReport(const Registry& mods) noexcept {
+bool OpenSupportReport(const Registry& mods,double fps) noexcept {
     if (scanning.exchange(true)) return false;
     // reLink stays loaded for the game lifetime. Only immutable values leave the game thread.
-    auto data=new(std::nothrow) Snapshot(CaptureSupportReport(mods));
+    auto data=new(std::nothrow) Snapshot(CaptureSupportReport(mods,fps));
     if (data && !data->file.empty() && TrySubmitThreadpoolCallback(Generate,data,nullptr)) return true;
     delete data;
     scanning=false;

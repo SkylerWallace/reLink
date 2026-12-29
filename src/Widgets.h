@@ -6,6 +6,7 @@
 #include "BlueprintEvents.h"
 #include "CommandLookup.h"
 
+namespace settings::report { struct FrameSample; }
 namespace settings::mcm { struct Mod; enum class Presentation; }
 
 // Game-thread only. Objects are borrowed for the current UI dispatch.
@@ -77,6 +78,7 @@ bool Message(Obj menu, const wchar_t* text, const wchar_t* const* labels, int co
 bool InDialog(Obj menu);
 void VerifyDispatcher(const char* stage = "early") noexcept;
 bool Ready();
+report::FrameSample SampleGameFrames() noexcept;
 bool IsA(Obj object, const char* type);
 bool ActorClass(Obj type,const std::wstring& expected);
 bool StartBlueprintActor(const mcm::Mod& mod,Obj context);

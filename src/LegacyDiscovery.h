@@ -32,6 +32,7 @@ struct AsiClient {
     bool duplicate{}, uncertain{};
 };
 void CheckExternalAsis(const fs::path& bin, std::vector<AsiClient>& clients) noexcept;
+std::string LoaderReport(const fs::path& bin) noexcept;
 
 // Only a pinned client may defer dependency proof until its cooked graph is checked.
 bool StandardClient(const fs::path& descriptor, bool* needsGraph = nullptr);

@@ -6,6 +6,7 @@
 #include "Startup.h"
 #include "ReportRuntime.h"
 #include "ReportScan.h"
+#include "LegacyDiscovery.h"
 #include <atomic>
 #pragma comment(lib, "ole32.lib")
 #include <memory>
@@ -345,6 +346,7 @@ std::wstring Finish(const Snapshot& data) noexcept {
     try {
         if (fs::exists(data.file)) return {};
         std::string bytes=data.summary;
+        bytes+=legacy::LoaderReport(data.root/"End/Binaries/Win64");
         try { bytes+=scan::Inventory(data.root); }
         catch (...) { bytes+="\r\nInstallation scan unavailable\r\n"; }
         bytes+=data.profile;

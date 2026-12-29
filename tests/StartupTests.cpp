@@ -124,6 +124,7 @@ int main(int argc, char** argv) {
         assert(limited.find("Archive adapter inactive")!=limited.npos && limited.find("forged")==limited.npos);
         assert(limited.find("Startup selection limited")!=limited.npos && limited.find("focus row=8")!=limited.npos);
         fs::remove(log);
+        assert(contents.find("ASI on disk Win64/renamed.ASI")!=contents.npos);
         assert(contents.find("Executable fingerprint unavailable.")!=contents.npos);
         assert(contents.find("backup-test.dll")==contents.npos && contents.find("keep.dll")!=contents.npos);
         // Emulate a later release without launching a game or touching the actual installation.

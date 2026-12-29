@@ -531,6 +531,33 @@ void CheckExternalAsis(const fs::path& bin, std::vector<AsiClient>& clients) noe
     }
 }
 
+// Only report relative paths from the bounded external scan. Never include
+// arbitrary loaded modules, profile paths, configuration values, or log text.
+std::string LoaderReport(const fs::path& bin) noexcept {
+    try {
+        const std::vector<Rule> rules;
+        Scanner scan{rules};
+        scan.External(bin);
+        scan.RepeatedPlugins();
+        std::ostringstream out;
+        out << "\r\nExternal loaders and plugins (current session, loading does not confirm initialization)\r\n";
+        size_t count{};
+        for (auto& f:scan.files) {
+            if (f.label.size()>256 || f.label.find_first_of(L":\r\n\t@")!=String::npos) continue;
+            out << (f.ual ? "Ultimate ASI Loader" : Asi(f.path) ? "ASI" : "Proxy")
+                << (f.loaded ? " loaded " : " on disk ") << fs::path(Safe(f.label)).generic_u8string();
+            if (!f.version.empty()) out << " version=" << fs::path(f.version).u8string();
+            if (f.repeated) out << " (duplicate ASI)";
+            if (f.ignored) out << " (excluded by loader settings)";
+            out << "\r\n";
+            ++count;
+        }
+        if (!count) out << "None found in scanned folders.\r\n";
+        if (scan.incomplete) out << "Incomplete inventory.\r\n";
+        return out.str();
+    } catch (...) { return "Loader inventory unavailable.\r\n"; }
+}
+
 std::vector<Finding> Inspect(const fs::path& bin, const Vortex* receipts) noexcept {
     return Collect(bin,nullptr,receipts);
 }

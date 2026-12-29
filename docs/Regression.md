@@ -90,6 +90,23 @@ Quick HUD in order. Pinning and unpinning Startup Test kept focus on one
 row, preserved Sample Mod in favorites.json, and allowed a normal return
 to Options. This check covers the title menu with the loaders together.
 
+### Optional real UAL check
+
+Run TestBatch first. The default LoaderTests fixture uses a marker export
+that exits with an error if called. It checks startup errors, duplicate
+ownership, Compatibility, and the generated report without requiring UAL.
+
+For a separate x64 UAL test, use a fresh disposable `End/Binaries/Win64`
+folder outside the game. Copy `build/LoaderTests.exe` and the verified
+UAL `dinput8.dll` there. Copy `build/LegacyExample.asi` to
+`Win64/plugins/Fix/Renamed.asi`. From the build directory, run that copy
+of `LoaderTests.exe enabled`. Check one external start and zero managed
+starts. Repeat with fresh trees using `disabled` and either
+`LoadRecursively=0` or `LoadPlugins=0` under `[GlobalSets]` in
+`Win64/global.ini`. Expect zero external starts and one managed start.
+Check `reFramework/Data/Reports` for version, relative paths, module state,
+and Windows errors. Keep UAL out of the player and author packages.
+
 ### Safe Mode without title list setup
 
 On a disposable Steam 1.005 profile, interrupt startup and skip the stock

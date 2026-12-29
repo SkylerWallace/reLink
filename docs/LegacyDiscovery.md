@@ -44,6 +44,14 @@ to 4,096 entries, 512 candidates, and 64 MiB of hashing per scan, with a
 32 MiB limit per candidate. An incomplete ownership check can block a
 managed ASI. Discovery never starts external plugins.
 
+**Create Bug Report** includes the current external loader and ASI inventory
+with relative paths, independent of the installed-file list. An earlier
+crash may have used different plugins. For a managed DLL failure, check
+the mod status and the Windows error number. Error 126 can mean a missing
+dependency, 193 indicates an invalid image, and 1114 indicates initialization
+failed. A missing export usually means the installed binary and adapter
+disagree. Check the mod's requirements before changing another loader.
+
 ## Compiler chainloading
 
 Use this only when another trusted loader also ships as `D3DCompiler_43.dll`.

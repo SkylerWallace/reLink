@@ -72,6 +72,10 @@ int main(int argc,char** argv) {
         assert(m.FailedStartup() && m.manager.startupIssue.find(expected)!=std::wstring::npos);
     }
     const auto output=ReadConfig(startup::SupportReport(current));
+    assert(output.find("Ultimate ASI Loader loaded Win64/")!=output.npos);
+    if (real) assert(output.find("dinput8.dll version=")!=output.npos);
+    assert(output.find(disabled ? "ASI on disk Win64/plugins/Fix/Renamed.asi" :
+                                  "ASI loaded Win64/plugins/Fix/Renamed.asi")!=output.npos);
     assert(output.find(bin.u8string())==output.npos && output.find("Windows 126")!=output.npos);
     AddCompatibilityPage(current,bin);
     bool loader=false;

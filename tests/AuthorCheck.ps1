@@ -49,6 +49,8 @@ if (!(Select-String -LiteralPath "$work\Native\LiveClient.cpp" -SimpleMatch 'RF_
 $null=& $new -Pak 'Name_P.pak' -Name 'Display Name' -Destination "$work\Files"
 $sidecar="$work\Files\Name_P.reFramework.json"
 Expect-Result @('--package',$sidecar) 1 'Name_P.pak'
+Expect-Result @("$work\Files") 1 'Name_P.reFramework.json'
+Expect-Result @('--package',"$work\Blueprint") 1 'Blueprint.uplugin'
 Write-Fixture "$work\Files\Name_P.pak" 'inert'
 Expect-Result @('--package',$sidecar)
 Write-Fixture "$work\Files\Name_P.utoc" 'inert'
@@ -107,6 +109,18 @@ Expect-Result @("$work\Settings","$work\Settings") 1 'duplicate mod ID'
 $ini="$work\Ini\Camera.ini"
 Write-Fixture $ini "[Camera]$([Environment]::NewLine)zoom=20"
 Expect-Result @("$work\Ini") 1 'Camera.ini'
+Expect-Result @("$work\Ini") 1 'INI value 20'
+Expect-Result @('--explain',"$work\Json") 0 'No file supplied'
+Write-Fixture "$work\Json\HUD.json" '{"display":{"Hints":true},"accent":"Blue"}'
+Expect-Result @("$work\Json") 0 'Missing key'
+Expect-Result @('--explain',"$work\Json") 0 'sample=Blue'
+Write-Fixture "$work\Json\HUD.json" '{}'
+Expect-Result @("$work\Json") 0 'Missing section'
+Write-Fixture $ini "[Camera]$([Environment]::NewLine)GuideEnabled=1"
+Expect-Result @("$work\Ini") 0 'Missing key'
+Expect-Result @('--explain',"$work\Ini") 0 '[Camera] Guide'
+Expect-Result @('--explain',"$kit\examples\QuickHUD") 0 'sample=Off'
+Expect-Result @('--explain',"$kit\examples\QuickCamera") 0 'sample=6'
 Write-Fixture $ini "[Camera]$([Environment]::NewLine)zoom=6"
 $before=[Convert]::ToBase64String([IO.File]::ReadAllBytes($ini))
 Expect-Result @('--package',"$work\Ini")
@@ -122,6 +136,11 @@ foreach ($bad in '{"id":"a","settings":[{"id":"k","default":0,"min":1,"max":2}]}
     Write-Fixture $manifest $bad
     Expect-Result @($manifest) 1 'settings['
 }
+Write-Fixture $manifest '{"id":"a","settings":[{"id":"FOV","default":90,"min":60,"max":120}]}'
+Expect-Result @($manifest) 1 '60 intervals'
+Expect-Result @($manifest) 1 '"control": "slider"'
+Write-Fixture $manifest '{"id":"a","config":{"file":"settings.json"},"settings":[{"id":"t","default":true}]}'
+Expect-Result @($manifest) 1 'settings.json is reserved'
 Write-Fixture $manifest 'bad'
 Expect-Result @($manifest) 1 'manifest'
 if (Test-Path "$env:LOCALAPPDATA\reFramework") { throw 'Player settings accessed' }

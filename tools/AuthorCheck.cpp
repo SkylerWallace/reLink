@@ -5,6 +5,9 @@
 #include <windows.h>
 #include "Utf.h"
 #include "AuthorReview.h"
+#include "AutoArchives.h"
+#include <map>
+#include <algorithm>
 #include "Management.h"
 #include <iostream>
 #include <set>
@@ -72,61 +75,123 @@ void CheckPackage(const Mod& mod,const fs::path& dir) {
     }
 }
 
-void Check(fs::path path,AuthorReview& review,std::set<std::wstring>& ids) {
-    path=fs::absolute(path).lexically_normal();
-    Require(!path.has_root_name() || path.root_name().wstring().size()==2,"use a local folder");
-    for (auto dir=path.parent_path();dir!=dir.root_path();dir=dir.parent_path()) Plain(dir,true);
-    if (fs::is_directory(path)) {
-        Plain(path,true);
-        path/=fs::exists(path/"reFramework.json") ? "reFramework.json" : "settings.json";
-    }
-    Plain(path);
-    auto name=path.filename().wstring();
+bool Named(const fs::path& name, const wchar_t* expected) {
+    return !_wcsicmp(name.c_str(),expected);
+}
+
+bool Sidecar(const fs::path& path) {
+    const auto name=path.filename().wstring();
     constexpr std::wstring_view suffix=L".reFramework.json";
-    const bool sidecar=name.size()>suffix.size() && name.compare(name.size()-suffix.size(),suffix.size(),suffix)==0;
-    Require(sidecar || name==L"reFramework.json" || name==L"settings.json",
-            "expected reFramework.json, settings.json, or <archive>.reFramework.json");
-    auto mod=review.Inspect(path,sidecar);
-    review.section="package";
-    if (sidecar) {
-        if (review.package) Companions(path.parent_path()/(name.substr(0,name.size()-suffix.size())+L".pak"),false);
-        std::cout<<"OK "<<path.u8string()<<" (archive metadata)\n";
-        return;
-    }
-    if (review.package) CheckPackage(mod,path.parent_path());
-    Require(ids.insert(mod.id).second,"duplicate mod ID " + utf::Bytes(mod.id));
-    std::cout<<"OK "<<path.u8string()<<" ("<<utf::Bytes(mod.id)<<", "
-             <<(mod.Managed() ? mod.manager.first : mod.fields.size())<<" settings)\n";
-    if (mod.manager.settingsFunction) {
-        std::cout<<"  RF_ApplySettings inputs\n";
-        for (size_t i=0;i<mod.manager.first;++i) {
-            const auto& f=mod.fields[i];
-            const char* type=f.type==Control::Toggle ? "Boolean" : f.type==Control::Slider ? (f.decimal ? "Float" : "Integer") : "String";
-            std::cout<<"    "<<utf::Bytes(f.id)<<"  "<<type<<"\n";
+    return name.size()>suffix.size() && !_wcsicmp(name.c_str()+name.size()-suffix.size(),suffix.data());
+}
+
+fs::path MatchingPak(const fs::path& path) {
+    auto stem=path.parent_path()/path.stem(); // Drop .json, then replace .reFramework.
+    return stem.replace_extension(".pak");
+}
+
+void Bindings(const AuthorReview& review, const Mod& mod, bool explain) {
+    using State=AuthorReview::BindingState;
+    for (size_t i=0;i<review.bindings.size();++i) {
+        const auto& f=mod.fields[i];
+        const auto& b=f.binding;
+        const auto state=review.bindings[i];
+        const bool warn=b.explicitFile && (state==State::NewKey || state==State::NewSection);
+        if (!explain && !warn) continue;
+        std::cout<<(warn?"WARNING ":"  ")<<utf::Bytes(f.id)<<" -> ";
+        if (b.explicitFile) {
+            std::cout<<utf::Bytes(b.file)<<" ";
+            if (!b.section.empty()) std::cout<<"["<<utf::Bytes(b.section)<<"] ";
+            std::cout<<utf::Bytes(b.key);
+        } else std::cout<<"player settings ("<<utf::Bytes(b.key)<<")";
+        if (warn) std::cout<<(state==State::NewKey ? " | Missing key" : " | Missing section")
+                          <<". Saving creates it. Check the spelling if your mod reads an existing value.";
+        else if (b.explicitFile && state==State::NewFile) std::cout<<" | No file supplied. Using defaults.";
+        if (explain) {
+            if (state==State::Present) std::cout<<" | sample="<<utf::Bytes(f.choices[f.saved]);
+            std::cout<<" | default="<<utf::Bytes(f.choices[f.initial])
+                     <<" | "<<(f.apply==Apply::Live ? "live" : f.apply==Apply::Restart ? "restart" : "stored");
         }
+        std::cout<<"\n";
     }
 }
+
+struct Check {
+    bool package{},explain{};
+    std::set<std::wstring> ids;
+    AuthorReview review;
+
+    Mod Inspect(fs::path path) {
+        review=AuthorReview{package};
+        path=fs::absolute(path).lexically_normal();
+        Require(!path.has_root_name() || path.root_name().wstring().size()==2,"use a local folder");
+        for (auto dir=path.parent_path();dir!=dir.root_path();dir=dir.parent_path()) Plain(dir,true);
+        if (fs::is_directory(path)) {
+            Plain(path,true);
+            if (fs::exists(path/"reFramework.json")) path/="reFramework.json";
+            else if (fs::exists(path/"settings.json")) path/="settings.json";
+            else {
+                for (const auto& entry:fs::directory_iterator(path)) if (Sidecar(entry.path()))
+                    throw std::runtime_error("Pass the archive metadata file directly using "+entry.path().u8string());
+                throw std::runtime_error("Expected reFramework.json or legacy settings.json in this folder.");
+            }
+        }
+        Plain(path);
+        const auto name=path.filename();
+        const bool sidecar=Sidecar(path);
+        Require(sidecar || Named(name,L"reFramework.json") || Named(name,L"settings.json"),
+                "expected reFramework.json, settings.json, or <archive>.reFramework.json");
+        if (!sidecar) path=path.parent_path()/(Named(name,L"settings.json")?"settings.json":"reFramework.json");
+        auto mod=review.Inspect(path,sidecar);
+        review.section="package";
+        if (sidecar) {
+            if (package) Companions(MatchingPak(path),false);
+            std::cout<<"OK "<<path.u8string()<<" (archive metadata)\n";
+            return mod;
+        }
+        if (package) CheckPackage(mod,path.parent_path());
+        Require(ids.insert(mod.id).second,"duplicate mod ID " + utf::Bytes(mod.id));
+        std::cout<<"OK "<<path.u8string()<<" ("<<utf::Bytes(mod.id)<<", "<<review.bindings.size()<<" settings)\n";
+        if (explain) std::cout<<"  Options > Mods > "<<utf::Bytes(mod.name)<<"\n";
+        Bindings(review,mod,explain);
+        if (mod.manager.settingsFunction) {
+            std::cout<<"  RF_ApplySettings inputs\n";
+            for (size_t i=0;i<mod.manager.first;++i) {
+                const auto& f=mod.fields[i];
+                const char* type=f.type==Control::Toggle ? "Boolean" : f.type==Control::Slider ? (f.decimal ? "Float" : "Integer") : "String";
+                std::cout<<"    "<<utf::Bytes(f.id)<<"  "<<type<<"\n";
+            }
+        }
+        return mod;
+    }
+};
+
 }
 
 int wmain(int argc,wchar_t** argv) {
-    const bool package=argc>1 && std::wstring_view(argv[1])==L"--package";
-    const int first=package ? 2 : 1;
-    if (first>=argc || std::wstring_view(argv[first])==L"--help") {
-        std::cout<<"Usage: reFrameworkCheck [--package] <file or mod directory> [...]\n"
-                 <<"Checks manifests and sibling configuration. --package also checks deployment files.\n";
-        return first>=argc ? 2 : 0;
+    Check check;
+    int first=1;
+    for (;first<argc;++first) {
+        const std::wstring_view flag=argv[first];
+        if (flag==L"--explain") check.explain=true;
+        else if (flag==L"--package") check.package=true;
+        else break;
     }
-    std::set<std::wstring> ids;
+    const bool help=first<argc && std::wstring_view(argv[first])==L"--help";
+    if (first>=argc || help) {
+        std::cout<<"Usage: reFrameworkCheck [--explain] [--package] <file or mod directory> [...]\n"
+                 <<"--explain shows mapped sample values, defaults, and save policies.\n"
+                 <<"--package checks required files.\n";
+        return help ? 0 : 2;
+    }
     int failures=0;
     for (int i=first;i<argc;++i) {
-        AuthorReview review{package};
         try {
-            Check(argv[i],review,ids);
-            continue;
+            check.Inspect(argv[i]);
         } catch (const std::exception& e) {
-            std::cerr<<utf::Bytes(argv[i])<<" ["<<review.section<<"] "<<e.what()<<"\n";
+            std::cerr<<utf::Bytes(argv[i])<<" ["<<check.review.section<<"] "<<e.what()<<"\n";
+            ++failures;
         }
-        ++failures;
     }
     return failures ? 1 : 0;
 }

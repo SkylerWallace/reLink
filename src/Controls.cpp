@@ -173,8 +173,16 @@ Field ParseField(const Json& item) {
         const auto step=Ticks(JsonNumber(item.at("step")));
         field.decimal=(low%scale || step%scale);
         const int limit=control.empty() && !field.decimal ? 10 : 1000;
-        if (step<=0 || high<=low || (high-low)%step || (high-low)/step>limit)
-            throw std::runtime_error("unsupported gauge range");
+        if (step<=0 || high<=low || (high-low)%step)
+            throw std::runtime_error("Use min below max and a positive step that divides the range exactly.");
+        const auto intervals=(high-low)/step;
+        if (intervals>limit) {
+            const auto hint=limit==10 && intervals<=1000 ?
+                "Add \"control\": \"slider\" or \"control\": \"number\" for up to 1000 intervals." :
+                "Increase step or reduce the range to at most 1000 intervals with an explicit control.";
+            throw std::runtime_error(std::to_string(intervals)+" intervals exceed the limit of "+
+                                     std::to_string(limit)+". "+hint);
+        }
         for (auto tick=low;tick<=high;tick+=step) field.choices.push_back(DisplayNumber(tick));
     } else if (type==L"dropdown" && control==L"text") {
         if (item.contains("choices")) throw std::runtime_error("text cannot have choices");
@@ -255,9 +263,11 @@ void ParseBinding(Field& f, const Json& item, bool legacy) {
     b.file = Text(JsonText(target.at("file")), 80);
     const Path file(b.file);
     if (b.file.front() == L'.' || b.file.find_first_of(L"/\\:*?\"<>|") != std::wstring::npos ||
-        !Same(file.extension().wstring(), b.ini ? L".ini" : L".json") ||
-        Same(b.file, L"reFramework.state.json") || Same(b.file, L"settings.json") || Same(b.file, L"reFramework.json"))
-        throw std::runtime_error("expected a sibling configuration file");
+        !Same(file.extension().wstring(), b.ini ? L".ini" : L".json"))
+        throw std::runtime_error("Use a sibling .ini or .json filename without a path.");
+    if (Same(b.file, L"reFramework.state.json") || Same(b.file, L"settings.json") || Same(b.file, L"reFramework.json"))
+        throw std::runtime_error(utf::Bytes(b.file)+" is reserved by reLink. Use another sibling filename "
+                                 "such as config.json and point your mod reader at the same file.");
     // A Windows device name can have a normal-looking extension.
     const auto stem = b.file.substr(0, b.file.find_first_of(L". "));
     if (stem.empty() || Same(stem,L"con") || Same(stem,L"prn") || Same(stem,L"nul") ||
@@ -300,7 +310,20 @@ struct Document {
         return AsObject(json.at(key));
     }
 
-    void Load(Mod& mod, bool offline) {
+    // Add context for the checker without reading the config a second time.
+    static void DescribeTarget(AuthorReview& review, const Field& f) {
+        const auto& b=f.binding;
+        review.section="configuration "+utf::Bytes(b.file)+" / "+utf::Bytes(f.id)+" -> "+
+            (b.section.empty() ? "" : "["+utf::Bytes(b.section)+"] ")+utf::Bytes(b.key);
+        if (f.type==Control::Slider)
+            review.section+=" (expected "+utf::Bytes(f.choices.front())+" to "+utf::Bytes(f.choices.back())+")";
+        else if (f.type==Control::Toggle)
+            review.section+=b.ini ? " (expected true, false, 1, or 0)" : " (expected true or false)";
+        else if (f.presentation!=Presentation::Text)
+            review.section+=" (expected one of the declared choices)";
+    }
+
+    void Load(Mod& mod, AuthorReview* offline) {
         const auto& first = mod.fields.front().binding;
         const auto legacy = Path(mod.dataFolder) / first.file;
         custom = std::any_of(mod.fields.begin(), mod.fields.end(), [](auto& f) { return f.binding.explicitFile; });
@@ -318,12 +341,23 @@ struct Document {
         }
         for (auto& f : mod.fields) {
             const auto& b = f.binding;
-            if (b.ini) f.saved = ini.Read(f);
-            else {
+            using State=AuthorReview::BindingState;
+            if (offline) DescribeTarget(*offline,f);
+            auto state=State::Present;
+            if (b.ini) {
+                Ini::Location at{};
+                f.saved=ini.Read(f,offline ? &at : nullptr);
+                if (offline && !at.found) state=at.section ? State::NewKey : State::NewSection;
+            } else if (offline && !b.section.empty() && !json.contains(utf::Bytes(b.section))) {
+                // Section() would otherwise create an absent object for later fields.
+                state=State::NewSection;
+            } else {
                 auto& section = Section(b);
                 const auto key = utf::Bytes(b.key);
                 if (section.contains(key)) f.saved = IndexOf(f, section.at(key));
+                else state=State::NewKey;
             }
+            if (offline) offline->bindings.push_back(bytes.empty() && !bom ? State::NewFile : state);
         }
     }
 
@@ -432,7 +466,11 @@ void ManagementFields(Mod& mod, const Json& data, AuthorReview* offline) {
                 throw std::runtime_error("invalid Blueprint provider name");
         } else if (!BlueprintEntry(folder,m.actor)) throw std::runtime_error("invalid Blueprint actor or root");
         const bool templateOnly=offline && !offline->package;
-        const auto descriptor=templateOnly ? Json::object() : Read(folder/(folder.filename().wstring()+L".uplugin"));
+        const auto descriptorFile=folder/(folder.filename().wstring()+L".uplugin");
+        if (offline && offline->package && !std::filesystem::exists(descriptorFile))
+            throw std::runtime_error("Expected "+descriptorFile.filename().u8string()+
+                " beside reFramework.json. Match the descriptor name to the plugin folder.");
+        const auto descriptor=templateOnly ? Json::object() : Read(descriptorFile);
         if (descriptor.contains("Modules")) throw std::runtime_error("expected a content plugin");
         if (descriptor.contains("Plugins")) for (const auto& entry : AsArray(descriptor.at("Plugins"))) {
             const auto& dep=AsObject(entry);
@@ -652,6 +690,7 @@ Mod LoadFrom(const Path& manifest, Document& document, AuthorReview* offline=nul
     for (const auto& item : fields) {
         if (offline) offline->section="settings[" + std::to_string(next.fields.size()) + "]";
         const auto& spec = AsObject(item);
+        if (offline && spec.contains("id")) offline->section+=" "+utf::Bytes(JsonText(spec.at("id")));
         auto field = ParseField(spec);
         ParseBinding(field, spec, legacy);
         if (spec.contains("visibleWhen")) {
@@ -684,7 +723,7 @@ Mod LoadFrom(const Path& manifest, Document& document, AuthorReview* offline=nul
     }
     if (!next.fields.empty()) {
         if (offline) offline->section="configuration " + utf::Bytes(next.fields.front().binding.file);
-        document.Load(next, offline!=nullptr);
+        document.Load(next, offline);
     }
     if (offline) offline->section="management";
     if (managed) ManagementFields(next, data, offline);
@@ -893,6 +932,7 @@ static std::vector<unsigned char> BannerBytes(const Path& folder,const std::wstr
 }
 
 Mod AuthorReview::Inspect(const Path& path, bool metadata) {
+    bindings.clear();
     const auto checkIcon=[](const Mod& mod) {
         if (mod.icon.compare(0,7,L"native:")==0 && !NativeIconPath(mod.icon))
             throw std::runtime_error("unknown native icon (see docs/NativeIcons.md)");

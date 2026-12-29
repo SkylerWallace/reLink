@@ -58,7 +58,7 @@ directory or change the destination to your own source folder.
 
 ```powershell
 .\tools\New-Mod.ps1 -Template Ini -Id myname.camera -Name "Camera Guide" -Destination .\CameraGuide
-.\reFrameworkCheck.exe .\CameraGuide
+.\reFrameworkCheck.exe --explain .\CameraGuide
 ```
 
 This creates only **reFramework.json**. The generator refuses to overwrite
@@ -117,6 +117,16 @@ declared banners, required filenames, archive companions, and variants.
 It checks file layout only. It cannot verify DLL exports, cooked Blueprint
 signatures, actual asset compatibility, installed dependencies, or live
 callbacks. It never runs mod code. Use the game for those checks.
+
+### Check what a setting changes
+
+`--explain` shows each mapped sample value, the reset default, and when it
+applies. Review output before sharing. Missing files use defaults. A
+missing key or section in an existing file produces a warning because
+saving can create it. If you expected an existing key, fix the mapping
+and run the checker again. INI names ignore case. JSON keys match exactly.
+`settings.json` is reserved for legacy manifests. Use another sibling
+filename such as `config.json` only if your mod also reads that file.
 
 ## Test and ship
 

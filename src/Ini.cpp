@@ -1,4 +1,5 @@
 #include "Ini.h"
+#include "Utf.h"
 #include <algorithm>
 #include <cwchar>
 #include <stdexcept>
@@ -49,8 +50,9 @@ Ini::Location Ini::Find(const Binding& b) const {
     return result;
 }
 
-int Ini::Read(Field& f) const {
+int Ini::Read(Field& f, Location* observed) const {
     const auto location = Find(f.binding);
+    if (observed) *observed=location;
     if (!location.found) return f.initial;
     const auto value = text.substr(location.start, location.length);
     if (f.type == Control::Slider) {
@@ -67,6 +69,10 @@ int Ini::Read(Field& f) const {
         const auto match = std::find(f.choices.begin(), f.choices.end(), value);
         if (match != f.choices.end()) return static_cast<int>(match - f.choices.begin());
     }
+    if (observed && f.type==Control::Slider && value.size()<=24 &&
+        value.find_first_not_of(L"+-.0123456789")==value.npos)
+        throw std::runtime_error("INI value "+utf::Bytes(value)+
+                                 " is outside the range or off step. Adjust the value or range.");
     throw std::runtime_error("INI value outside choices");
 }
 

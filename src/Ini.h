@@ -6,15 +6,16 @@ namespace settings::mcm {
 // mappings instead of choosing the first matching key.
 class Ini {
     std::wstring text;
+public:
     struct Location {
         size_t start{}, length{};
         bool section{}, found{};
     };
-    Location Find(const Binding& binding) const;
-public:
     explicit Ini(std::wstring contents) : text(std::move(contents)) {}
-    int Read(Field& field) const;
+    int Read(Field& field, Location* observed = nullptr) const;
     void Set(const Field& field);
     const std::wstring& Text() const { return text; }
+private:
+    Location Find(const Binding& binding) const;
 };
 }

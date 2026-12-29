@@ -145,7 +145,7 @@ struct Bounds {
 struct TabStrip {
     static constexpr float width=1296.f, cap=60.f, span=width-2*cap, height=60.f;
     static constexpr int limit=5;
-    Obj menu{},panel{},previous{},next{},clip{},thumb{},font{};
+    Obj menu{},panel{},previous{},next{},clip{},thumb{},font{},leftKey{},rightKey{};
     int count{},active{};
     float offset{},target{};
     struct Item { std::wstring label,icon; };

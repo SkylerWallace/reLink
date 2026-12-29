@@ -1948,8 +1948,11 @@ void TabStrip::Clear() {
 
 void TabStrip::Prompts(bool controller,bool field) {
     if (!panel) return;
-    SetText(previous,controller ? (field ? L"LT" : L"LB") : L"Q");
-    SetText(next,controller ? (field ? L"RT" : L"RB") : L"E");
+    // The stock shoulder macros resolve to Z/X on keyboards. Our keys are fixed.
+    Visibility(leftKey,controller ? 2 : 3);
+    Visibility(rightKey,controller ? 2 : 3);
+    SetText(previous,!controller ? L"Q" : field ? L"<button=L2>" : L"<button=L1>");
+    SetText(next,!controller ? L"E" : field ? L"<button=R2>" : L"<button=R1>");
 }
 
 bool TabStrip::Paint(float position) {
@@ -2023,11 +2026,20 @@ bool TabStrip::Show(Obj owner,const mcm::Mod& links,int index,bool controller,bo
         uint8_t bounds=1;
         if (!Place(canvas,panel,515,205,width,Height()) || !Place(panel,clip,cap,0,span,height) ||
             (Maximum() && !Invoke(clip,"Widget","SetClipping",&bounds,1))) return fail();
+        if (!TextureImage(menu,tabKeycap,sizeof tabKeycap,leftKey) ||
+            !Place(panel,leftKey,cap/2-14,18,28,28) ||
+            !TextureImage(menu,tabKeycap,sizeof tabKeycap,rightKey) ||
+            !Place(panel,rightKey,width-cap/2-14,18,28,28)) return fail();
         previous=LayoutText(menu,panel,font,0,9,cap);
         next=LayoutText(menu,panel,font,width-cap,9,cap);
         if (!previous || !next) return fail();
+        for (auto prompt:{previous,next}) {
+            uint8_t yes=1;
+            if (!Invoke(prompt,"EndTextBlock","SetAllowMacro",&yes,1)) return fail();
+            Invoke(prompt,"EndTextBlock","SetAutoUpdateButtons",&yes,1);
+            Accent(prompt,{{1,1,1,1}},1);
+        }
         Prompts(controller,field);
-        for (auto prompt:{previous,next}) Accent(prompt,{{.53f,.93f,1,1}},1);
         if (Maximum()) {
             Obj track{};
             if (!ScrollImage(menu,panel,track,span,7,false) || !Move(track,cap,height+5) ||

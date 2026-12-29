@@ -1933,6 +1933,9 @@ returns directly to the selected mod. Confirm that stock Options recovers.
   Focus Enabled, each nail switch, and Enabled again. Check the shared,
   Tifa, Aerith, and shared images in sequence. Verify that Get Lei'd uses
   the full-resolution texture and that the request ends on exit.
+- Check tab glyphs on keyboard and controller, including the trigger
+  bindings in field mode. Follow a path two levels deep and back out.
+  Check the header on entry, on tab changes, and after each Back.
 
 #### Split Preview and Show World
 

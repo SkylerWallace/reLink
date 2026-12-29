@@ -109,6 +109,7 @@ def generate():
     texture("searchFrame", 620, 44, search_pixel)
     texture("searchCursor", 1, 1, lambda x, y: bytes((83, 249, 255, 255)))
     texture("previewFrame", 132, 132, preview_pixel)
+    texture("tabKeycap", 28, 28, keycap_pixel)
     texture("tabActive", 240, 80, lambda x, y: tab_pixel(x, y, True))
     texture("tabIdle", 240, 80, lambda x, y: tab_pixel(x, y, False))
     header.extend(["struct SettingArt { const unsigned char* bytes; int size; float width; };",

@@ -1,4 +1,5 @@
 #include "Menu.h"
+#include "BlueprintConfig.h"
 #include "Restart.h"
 #include "Startup.h"
 #include "MenuNames.h"
@@ -151,8 +152,8 @@ void RootHints() {
     std::wstring hint;
     if (screen.fieldCount) hint = browser.mode == Browser::Live ?
         L"<button=triangle>\u00a0All Mods" : L"<button=triangle>\u00a0Live Only";
-    else if (index >= 0 && editor.mods[index].Managed() && !editor.mods[index].readOnly)
-        hint = EnabledPackage(editor.mods[index]) ? L"<button=triangle>\u00a0Disable" : L"<button=triangle>\u00a0Enable";
+    else if (index >= 0 && CanToggle(editor.mods[index]))
+        hint = SwitchOn(editor.mods[index]) ? L"<button=triangle>\u00a0Disable" : L"<button=triangle>\u00a0Enable";
     if (CanFavorite(index)) {
         if (!hint.empty()) hint += L"    ";
         hint += browser.Favorite(editor.mods[index]) ?
@@ -225,7 +226,9 @@ void LeaveTool(bool applied = false) {
 void Toggle(int index) {
     auto& m = editor.mods[index];
     std::wstring reason;
-    const bool ok = Manage(editor.mods, index, int(m.manager.first), !EnabledPackage(m), reason);
+    const bool ok = m.client ? SaveClientStartup(m,!m.client.saved) :
+        Manage(editor.mods,index,int(m.manager.first),!EnabledPackage(m),reason);
+    if (ok && m.client) UpdateClientDependencies(editor.mods,m);
     if (tools.page == MenuTools::Order) {
         if (!ok && reason.empty()) reason = L"Could not change this mod";
         if (!tools.AfterToggle(editor,index,reason)) LeaveTool();
@@ -273,10 +276,16 @@ void UtilityQuestion(bool order, const std::wstring& question) {
 
 bool QuickToggle() {
     const int index = tools.page == MenuTools::Order ? tools.ToggleTarget(editor) : browser.At(screen.focus);
-    if (index < 0 || !editor.mods[index].Managed() || editor.mods[index].readOnly) return false;
+    if (index<0 || !CanToggle(editor.mods[index])) return false;
     const auto& m = editor.mods[index];
-    const auto& f = m.fields[m.manager.first];
     screen.toggle = index;
+    if (m.client) {
+        if (editor.fieldMode || std::any_of(editor.mods.begin(),editor.mods.end(),
+            [](const Mod& page){return page.isolationLock;})) return false;
+        UtilityQuestion(false,ClientQuestion(editor.mods,m,!m.client.saved));
+        return true;
+    }
+    const auto& f = m.fields[m.manager.first];
     if (f.apply == Apply::Restart && f.saved == f.active)
         UtilityQuestion(false, (f.saved ? L"Disable " : L"Enable ") + m.DisplayName() + L" on next launch?");
     else Toggle(index);

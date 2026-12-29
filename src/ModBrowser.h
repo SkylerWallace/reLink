@@ -9,6 +9,13 @@ inline bool EnabledPackage(const Mod& mod) {
     return mod.Managed() && mod.fields[mod.manager.first].saved != 0;
 }
 
+inline bool CanToggle(const Mod& mod) {
+    return mod.client || (mod.Managed() && !mod.readOnly);
+}
+inline bool SwitchOn(const Mod& mod) {
+    return mod.client ? mod.client.saved : EnabledPackage(mod);
+}
+
 inline bool Pending(const Mod& mod) {
     return mod.libraryPending || mod.client.Pending() || std::any_of(mod.fields.begin(), mod.fields.end(),
         [](const Field& field) { return field.Pending(); });
@@ -87,7 +94,7 @@ struct Browser {
             rows.push_back(Divider);
         } else if (installed) {
             rows.push_back(first++);
-            if (std::any_of(mods.begin(), mods.end(), [](const Mod& m) { return m.Managed() && !m.internal; }))
+            if (std::any_of(mods.begin(), mods.end(), [](const Mod& m) { return !m.internal && (m.Managed() || m.client); }))
                 rows.push_back(Order);
             if (first < int(mods.size()) && mods[first].id == L"@compatibility") rows.push_back(first++);
             if (first < int(mods.size())) {
@@ -146,12 +153,18 @@ struct OrderDraft {
     std::vector<size_t> original, rows, defaults;
     // Disabled and blocked entries can be toggled but never get a rank
     // or enter the active order sent to SaveOrder.
-    std::vector<size_t> inactive;
-    int Count() const { return int(rows.size() + inactive.size()); }
+    // Blueprint clients share one internal package. Display their verified
+    // sequence separately so a drag, reset, or save never edits that group.
+    std::vector<size_t> clients, inactive;
+    int ActiveCount() const { return int(rows.size()+clients.size()); }
+    int Count() const { return ActiveCount()+int(inactive.size()); }
+    bool Fixed(int pos) const { return pos>=int(rows.size()) && pos<ActiveCount(); }
     bool Ranked(int pos) const { return pos >= 0 && pos < int(rows.size()); }
     int PackageAt(int pos) const {
         if (pos < 0 || pos >= Count()) return -1;
-        return int(Ranked(pos) ? rows[pos] : inactive[pos - rows.size()]);
+        if (Ranked(pos)) return int(rows[pos]);
+        if (Fixed(pos)) return int(clients[pos-rows.size()]);
+        return int(inactive[pos-ActiveCount()]);
     }
 
     // Only the native list has divider rows. The draft, saved order, and
@@ -161,13 +174,14 @@ struct OrderDraft {
         int first, end;  // half-open range of package positions
     };
     std::vector<Group> groups;
-    int InactiveStart() const {
-        return int(rows.size()) + (groups.size() > 1 ? int(groups.size()) : 0);
-    }
+    bool ShowGroups() const { return groups.size()>1 || !clients.empty(); }
+    int ClientStart() const { return int(rows.size())+(ShowGroups() ? int(groups.size()) : 0); }
+    int InactiveStart() const { return ClientStart()+(clients.empty() ? 0 : 1+int(clients.size())); }
     int LineCount() const { return InactiveStart() + (inactive.empty() ? 0 : 1 + int(inactive.size())); }
     int Line(int pos) const {
-        if (!Ranked(pos)) return inactive.empty() ? 0 : InactiveStart() + 1 + pos - int(rows.size());
-        if (groups.size() <= 1) return pos;
+        if (Fixed(pos)) return ClientStart()+1+pos-int(rows.size());
+        if (!Ranked(pos)) return inactive.empty() ? 0 : InactiveStart()+1+pos-ActiveCount();
+        if (!ShowGroups()) return pos;
         int line = pos;
         for (const auto& g : groups) if (g.first <= pos) ++line;
         return line;
@@ -175,8 +189,10 @@ struct OrderDraft {
     int Position(int line) const {
         if (line < 0 || line >= LineCount()) return -1;
         if (line >= InactiveStart())
-            return line == InactiveStart() ? -1 : int(rows.size()) + line - InactiveStart() - 1;
-        if (groups.size() == 1) return line;
+            return line == InactiveStart() ? -1 : ActiveCount()+line-InactiveStart()-1;
+        if (line>=ClientStart())
+            return line==ClientStart() ? -1 : int(rows.size())+line-ClientStart()-1;
+        if (!ShowGroups()) return line;
         for (const auto& g : groups) {
             if (line == g.first) return -1;
             if (--line < g.end) return line;
@@ -201,9 +217,15 @@ struct OrderDraft {
         *this = {};
         const auto plan = Resolve(mods);
         rows = original = GroupedOrder(mods, plan);
-        for (size_t i = 0; i < mods.size(); ++i)
-            if (!mods[i].internal && mods[i].Managed() && (!EnabledPackage(mods[i]) || !plan.errors[i].empty()))
-                inactive.push_back(i);
+        for (size_t i=0;i<mods.size();++i) {
+            const auto& mod=mods[i];
+            if (mod.internal) continue;
+            if (mod.client) (EnabledPackage(mod) ? clients : inactive).push_back(i);
+            else if (mod.Managed() && (!EnabledPackage(mod) || !plan.errors[i].empty())) inactive.push_back(i);
+        }
+        std::stable_sort(clients.begin(),clients.end(),[&](size_t a,size_t b) {
+            return mods[a].client.startupIndex<mods[b].client.startupIndex;
+        });
         for (int i = 0; i < int(rows.size()); ++i) {
             auto phase = GroupOf(mods[rows[i]]);
             if (groups.empty() || groups.back().phase != phase) groups.push_back({phase, i, i});

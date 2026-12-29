@@ -1378,6 +1378,41 @@ int main() {
         assert(order.Count()==17);
         for (int i=0; i<order.Count(); ++i) assert(order.PackageAt(i)!=1);
 
+        // The hidden host must not hide individual clients or expose them to SaveOrder.
+        Mod commands, dependent;
+        commands.client={L"api",true,true,false,false,false,0};
+        commands.fileStem=settings::blueprint::commandPlugin;
+        dependent.client={L"dependent",true,true,true,false,false,1};
+        Mod framework;
+        framework.id=L"@framework";
+        commands.id=L"@plugin/api";
+        dependent.id=L"@plugin/dependent";
+        Registry clients{framework,dependent,commands,hidden[1]};
+        Browser clientsBrowser;
+        clientsBrowser.Build(clients);
+        assert(clientsBrowser.At(1)==Browser::Order);
+        order.Start(clients);
+        assert(order.rows.empty() && order.Count()==2 && order.LineCount()==3);
+        assert(order.Position(0)==-1 && order.PackageAt(0)==2 && order.PackageAt(1)==1);
+        assert(order.Fixed(0) && !order.CanPick(0) && order.Line(1)==2);
+        clients.push_back(hidden[0]);
+        order.Start(clients);
+        assert(order.rows.size()==1 && order.LineCount()==5 && order.Position(2)==-1);
+        for (int pos=0;pos<order.Count();++pos) assert(order.Position(order.Line(pos))==pos);
+        order.Pick(clients,1);
+        assert(!order.Moving() && !order.Dirty());
+        clients[2].client.saved=false;
+        UpdateClientDependencies(clients,clients[2]);
+        order.Start(clients);
+        assert(order.clients.empty() && order.inactive.size()==2 && order.LineCount()==4);
+        assert(SwitchOn(clients[1]) && !EnabledPackage(clients[1]));
+        clients[2].client.saved=true;
+        clients[1].client.saved=false;
+        UpdateClientDependencies(clients,clients[2]);
+        order.Start(clients);
+        assert(order.clients.size()==1 && order.inactive.size()==1 && order.LineCount()==6);
+        for (int pos=0;pos<order.Count();++pos) assert(order.Position(order.Line(pos))==pos);
+
         auto disabled = DiscoverMods();
         for (auto& mod : disabled) mod.fields[0].saved = 0;
         OrderDraft draft;

@@ -1936,6 +1936,11 @@ returns directly to the selected mod. Confirm that stock Options recovers.
 - Check Information > Conflict Inspector, its detail page, Isolation Mode,
   and the return path. Long paths should collapse the oldest ancestors
   first, preserving the current page in both native and mod headers.
+- In Load Order, verify Blueprint clients follow registration order, stay
+  out of saved ranks, and cannot be dragged. Check cancellation, paused
+  dependents, and re-enabling Modded Command Menu. Check a client-only
+  installation, mixed phases, and a loadout with all clients disabled.
+
 #### Browser wrapping
 
 - With several screens of mods, press Up on the first row and Down on

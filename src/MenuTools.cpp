@@ -90,9 +90,9 @@ void MenuTools::Hints(Editor& e) {
         return e.shortcut.Actions(e.menu, move, L"Place", L"Undo");
     }
     std::wstring actions;
-    if (!draft.Dirty() && !e.mods[index].readOnly)
-        actions = EnabledPackage(e.mods[index]) ? L"<button=square>\u00a0Disable" : L"<button=square>\u00a0Enable";
-    if (!draft.rows.empty()) {
+    if (!draft.Dirty() && CanToggle(e.mods[index]))
+        actions = SwitchOn(e.mods[index]) ? L"<button=square>\u00a0Disable" : L"<button=square>\u00a0Enable";
+    if (!draft.rows.empty() && !draft.Fixed(focus)) {
         if (!actions.empty()) actions += L"    ";
         actions += L"<button=triangle>\u00a0Reset Order";
     }
@@ -131,7 +131,7 @@ bool MenuTools::Paint(Editor& e, bool resize, const std::wstring& warning) {
     if (page == Order) {
         title = draft.Moving() ? L"Moving " + e.mods[draft.rows[draft.current]].DisplayName() :
             draft.Dirty() ? L"Load Order   \u00b7   Unsaved changes" : L"Load Order";
-        if (!draft.Moving() && !draft.Dirty() && draft.groups.size() == 1)
+        if (!draft.Moving() && !draft.Dirty() && draft.groups.size() == 1 && !draft.ShowGroups())
             title += std::wstring(L"   \u00b7   ") + GroupName(draft.groups.front().phase);
     } else if (page == Filters) title = e.fieldMode ? L"View Settings" : L"Search & Filter";
     else title=L"Move to position   "+input+L"_";
@@ -203,6 +203,7 @@ bool MenuTools::Render(Editor& e, const Browser& browser, const Event& event) {
         help = L"Load order is available for managed mods.";
     } else if ((row = draft.Position(event.index)) < 0) {
         const auto title = event.index == draft.InactiveStart() ? L"Inactive" :
+            event.index == draft.ClientStart() ? L"Blueprint Mods (Fixed Order)" :
             GroupName(draft.Section(draft.Position(event.index + 1)).phase);
         name = std::wstring(L"\u2014\u2014   ") + title + L"   \u2014\u2014";
         help = L"Only mods in the same phase can swap positions.";
@@ -221,11 +222,20 @@ bool MenuTools::OrderRow(Editor& e, VisibleRow& item) {
     const int pos = draft.Position(item.line);
     if (pos < 0) return false;
     const auto& mod = e.mods[draft.PackageAt(pos)];
+    if (draft.Fixed(pos)) {
+        auto name=mod.DisplayName();
+        if (Pending(mod)) name+=L"    [Pending]";
+        return ui::ActionRow(item.cell,item.line,draft.Moving() ? ui::RowStyle::Muted : ui::RowStyle::Action,
+                             pos-int(draft.rows.size())+1,name) &&
+               ui::SetHelp(item.button,L"These mods start together in a fixed order so their dependencies load first.");
+    }
     if (!draft.Ranked(pos)) {
         const bool blockedMod = EnabledPackage(mod);
-        auto name = mod.DisplayName() + (blockedMod ? L"  [Blocked]" : mod.isolated ? L"  [Paused]" : L"  [Off]");
+        const bool paused=mod.client.saved && mod.client.paused;
+        auto name = mod.DisplayName() + (blockedMod ? L"  [Blocked]" : (mod.isolated || paused) ? L"  [Paused]" : L"  [Off]");
         if (Pending(mod)) name += L"    [Pending]";
-        const auto help = blockedMod ? mod.manager.status : L"Disabled mods have no load order position.";
+        const auto help = blockedMod ? mod.manager.status : paused ? L"Enable Modded Command Menu to resume this mod." :
+            L"Disabled mods have no load order position.";
         return ui::ActionRow(item.cell,item.line,ui::RowStyle::Muted,0,name) &&
                ui::SetHelp(item.button,help.c_str());
     }
@@ -480,7 +490,7 @@ bool MenuTools::Key(Editor& e, Browser&, const char* key, bool repeat) {
             return DrawSearch(e);
         }
     }
-    if (page != Order || busy || draft.rows.empty()) return false;
+    if (page != Order || busy || draft.rows.empty() || draft.Fixed(focus)) return false;
     auto is = [&](const char* k) { return !std::strcmp(k, key); };
     if (!draft.Moving() && (is("R") || is("Gamepad_FaceButton_Top"))) {
         if (!repeat) {

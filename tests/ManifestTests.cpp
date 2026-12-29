@@ -88,6 +88,26 @@ void CheckSettings(const fs::path& examples) {
     assert(ReadConfig(ini) == original && ReadConfig(hud / "HUD.json") == seed);
 }
 
+void CheckFirstSetting(const fs::path& examples) {
+    auto folder=GameBin().parent_path().parent_path()/"Mods/FirstSetting";
+    fs::create_directories(folder.parent_path());
+    fs::copy(examples/"FirstSetting",folder,fs::copy_options::recursive);
+    auto ini=folder/"Camera.ini";
+    auto original=ReadConfig(ini);
+    auto pages=DiscoverMods();
+    auto& page=Find(pages,L"example.firstsetting");
+    assert(page.name==L"First Setting" && page.fields.size()==1);
+    assert(page.fields.front().saved==1 && page.fields.front().label==L"Show Guide");
+    assert(Commit(page,0,0));
+    auto expected=original;
+    expected.replace(expected.find("GuideEnabled=1"),14,"GuideEnabled=0");
+    assert(ReadConfig(ini)==expected);
+    auto again=DiscoverMods();
+    auto& changed=Find(again,L"example.firstsetting");
+    assert(!changed.fields.front().saved && Commit(changed,0,1));
+    assert(ReadConfig(ini)==original);
+}
+
 void CheckMetadata(const fs::path& examples) {
     auto root = GameBin().parent_path().parent_path() / "Content/Paks/~mods";
     auto file = root / "TravelOutfit_P.reFramework.json";
@@ -124,5 +144,6 @@ int main(int argc, char** argv) {
     assert(argc == 2);
     CheckSettings(argv[1]);
     CheckMetadata(argv[1]);
+    CheckFirstSetting(argv[1]);
     std::puts("Compact manifests, bindings, persistence, isolation, and archive metadata passed");
 }

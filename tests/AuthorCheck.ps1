@@ -119,6 +119,7 @@ Expect-Result @("$work\Json") 0 'Missing section'
 Write-Fixture $ini "[Camera]$([Environment]::NewLine)GuideEnabled=1"
 Expect-Result @("$work\Ini") 0 'Missing key'
 Expect-Result @('--explain',"$work\Ini") 0 '[Camera] Guide'
+Expect-Result @('--explain',"$kit\examples\FirstSetting") 0 'sample=On | default=On | restart'
 Expect-Result @('--explain',"$kit\examples\QuickHUD") 0 'sample=Off'
 Expect-Result @('--explain',"$kit\examples\QuickCamera") 0 'sample=6'
 Write-Fixture $ini "[Camera]$([Environment]::NewLine)zoom=6"

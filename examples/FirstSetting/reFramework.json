@@ -1,0 +1,8 @@
+{
+  "id": "example.firstsetting",
+  "name": "First Setting",
+  "config": { "file": "Camera.ini", "section": "Camera" },
+  "settings": [
+    { "id": "GuideEnabled", "label": "Show Guide", "default": true }
+  ]
+}

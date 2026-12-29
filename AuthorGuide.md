@@ -1,5 +1,36 @@
 # Add reLink support to a Rebirth mod
 
+## Your first setting in five minutes
+
+Try one real file edit before choosing a template. You need a test copy of
+Rebirth with reLink installed. This example has two text files, no code, and
+no camera effect. The INI is how you verify the integration.
+
+1. With the game closed, copy the [FirstSetting folder](examples/FirstSetting)
+   to `End\Mods\FirstSetting` in the test copy. Use a fresh folder. Check that
+   `Camera.ini` and `reFramework.json` sit directly inside it.
+2. Open **Options → Mods → First Setting** at the title screen. Turn
+   **Show Guide** off and choose **Save for Next Launch**.
+3. In the installed `Camera.ini`, check that `GuideEnabled=1` changed to
+   `GuideEnabled=0` and `FOV=90` stayed intact. Restart and check the setting.
+   Turn it back on, save, and check for `GuideEnabled=1`. Close the game
+   and remove only the new sample folder when done.
+
+**No game handy?** From the extracted Author Kit in PowerShell, inspect
+the mapping without installing anything.
+
+```powershell
+.\reFrameworkCheck.exe --explain --package .\examples\FirstSetting
+```
+
+Expect `GuideEnabled -> Camera.ini [Camera] GuideEnabled` with sample and
+default both On. To try your own INI, work on a copy. Match the manifest's
+`config.file` and `section` to the file your mod reads. Set the setting
+`id` to your key or specify `key` separately. Give the mod a unique, stable
+ID. Recheck the mapping and verify the mod actually reads the changed file.
+
+## Choose an integration
+
 reLink was previously called reFramework. Existing mods need no changes.
 Keep using `reFramework.json`, the `REFRAMEWORK_MANIFEST` resource,
 the original SDK header names, and the `RF_` exports. Existing native

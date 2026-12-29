@@ -18,7 +18,7 @@ older version, try [building the outfit cache with Shader Injector disabled](doc
 **Reporting a bug?** Open **Mods → reLink Settings → Create Bug Report**.
 Add the chapter, location, and steps, then review the text file before sharing it.
 
-**Mod authors** · [Blueprint](docs/BlueprintConfig.md#direct-actor-settings) · [Reunion](docs/ReunionClients.md) · [DLL](docs/CppSDK.md) · [PAK / IoStore](docs/AutomaticArchives.md) · [INI / JSON](docs/Declarative.md#short-manifests)
+**Mod authors** · [Your first setting](AuthorGuide.md#your-first-setting-in-five-minutes) · [Blueprint](docs/BlueprintConfig.md#direct-actor-settings) · [Reunion](docs/ReunionClients.md) · [DLL](docs/CppSDK.md) · [PAK / IoStore](docs/AutomaticArchives.md) · [INI / JSON](docs/Declarative.md#short-manifests)
 
 **Upgrading from reFramework?** Keep your existing mods, manifests, profiles, and settings in place.
 

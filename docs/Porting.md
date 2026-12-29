@@ -1,5 +1,9 @@
 # Port an existing mod to reLink
 
+In the extracted kit, try `examples\FirstSetting` using the five-minute
+walkthrough in the kit README. Run `.\reFrameworkCheck.exe --explain` with
+your draft folder before staging it.
+
 | Your mod | Go straight to |
 | --- | --- |
 | Blueprint Actor | [Expose settings](BlueprintConfig.md#direct-actor-settings) · [Step-by-step port](#walk-through-one-blueprint-port) |

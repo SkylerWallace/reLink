@@ -75,17 +75,18 @@ See the [icon guide](docs/NativeIcons.md) for manifest and sidecar examples.
 | Needs a stable ID, dependencies, or variants | Use a [managed archive](docs/Management.md) with one archive set under Packages. | Archive |
 | Reads its own INI or JSON | Map the keys in a sibling [manifest](docs/Declarative.md#short-manifests). Keep the mod's existing reader. | Ini or Json |
 | Needs a settings page and will read values through an SDK | Declare settings. Connect them to your mod's behavior. | Settings |
-| Already has a native DLL and its own loader | Use [optional discovery and fallbacks](docs/CppSDK.md) in your existing code. | Settings |
-| Wants reLink to start and stop a C++ plugin | Build the generated source against [reFramework.hpp](sdk/reFramework.hpp). | Native |
+| Keeps its current ASI or DLL loader | Add [optional SDK reads](docs/CppSDK.md#add-optional-support-to-an-existing-dll) with standalone fallbacks. | OptionalASI or OptionalDLL |
+| Needs reLink to start a C++ plugin | Use the [restart-only example](examples/ManagedNative/ManagedClient.cpp) first. | ManagedNative |
+| Can undo every change on Stop | Use [live activation](examples/LiveClient/LiveClient.cpp) and settings callbacks. | Native |
 | Already cooks an Actor Blueprint | Add one [RF_ApplySettings function](docs/BlueprintConfig.md#direct-actor-settings) to the Actor. | Blueprint |
 
 Use one route per package. Keep the mod ID stable across releases. Setting
 IDs are persistent keys. Change the display labels when renaming controls.
 
-## Create a first page
+## Generate a draft
 
-From the extracted kit in PowerShell, run the following commands in a scratch
-directory or change the destination to your own source folder.
+Open PowerShell in the extracted kit. Choose a fresh destination. Each
+starter prints the next command. You can also copy examples manually.
 
 ```powershell
 .\tools\New-Mod.ps1 -Template Ini -Id myname.camera -Name "Camera Guide" -Destination .\CameraGuide
@@ -94,7 +95,7 @@ directory or change the destination to your own source folder.
 
 This creates only **reFramework.json**. The generator refuses to overwrite
 files. It uses [QuickCamera](examples/QuickCamera) as a starting point.
-You can also copy examples manually. For the INI starter, change the file,
+For the INI starter, change the file,
 section, defaults, and keys to match your existing configuration. Copy your
 own sample INI into the folder to check it. A missing config uses defaults.
 For JSON see [QuickHUD](examples/QuickHUD).
@@ -109,6 +110,43 @@ For a checkbox, add `"control": "checkbox"` beside the Boolean default.
 See the [control reference](docs/Declarative.md#setting-controls) and
 [working example](examples/SettingControls/reFramework.json) for switches,
 radio choices, numbers, editable text, filtering, groups, and artwork.
+
+## Who starts your DLL?
+
+**Another loader already starts it.** Choose one of these commands.
+
+```powershell
+.\tools\New-Mod.ps1 -Template OptionalASI -Id studio.detail -Name "Detail" -Destination .\AsiDraft
+.\tools\New-Mod.ps1 -Template OptionalDLL -Id studio.detail -Name "Detail" -Destination .\DllDraft
+```
+
+- For an ASI, adapt the generated `OptionalClient.cpp` in your existing
+  `InitializeASI`. For a DLL, include `OptionalSettings.h` and call
+  `ReadDetail(configuredDetail)` after initialization on the game thread.
+  Include `sdk` in your compiler's include paths. Keep calls outside `DllMain`.
+- Keep the original binary with its loader. Put only `reFramework.json`
+  in `End\Mods\Detail`. Neither starter declares management. Keep one
+  entry point. The older `examples\OptionalClient` manifest **does** ask
+  reLink to start an ASI and serves a different purpose.
+- Confirm the original fallback with reLink absent. With the page available,
+  check for default 6, then save a different value and verify it after
+  restart. The ASI example logs to the debugger. Pass your original
+  configuration value as the fallback in your real mod.
+- A manifest directly under `Win64\plugins` will not create a page. If
+  your INI must stay beside the ASI, the SDK route avoids a second INI.
+
+**reLink should start it.** From an x64 Visual Studio developer shell
+in the kit folder, build the restart-only starter.
+
+```powershell
+.\tools\New-Mod.ps1 -Template ManagedNative -Id studio.hints -Name "Hints" -Destination .\Hints
+cl /std:c++17 /EHsc /LD /Isdk .\Hints\ManagedClient.cpp /link /OUT:Hints\reFrameworkPlugin.dll
+.\reFrameworkCheck.exe --package .\Hints
+```
+
+Stage only the manifest and DLL in `End\Mods\Hints`. In the Default
+profile check the debugger for `Hints off`, then change Hints, save, and
+restart to see `Hints on`. Replace this trace with your initialization.
 
 ## Fit the package to the mod
 

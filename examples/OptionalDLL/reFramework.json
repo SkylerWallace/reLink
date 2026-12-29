@@ -1,0 +1,5 @@
+{
+  "id": "example.optionaldll",
+  "name": "Optional DLL",
+  "settings": [{ "id": "detail", "min": 0, "max": 10, "default": 6 }]
+}

@@ -1,0 +1,6 @@
+{
+  "id": "example.managednative",
+  "name": "Managed Native",
+  "management": { "type": "native" },
+  "settings": [{ "id": "hints", "default": false }]
+}

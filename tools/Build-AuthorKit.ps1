@@ -21,7 +21,7 @@ $entries=[ordered]@{
     'tools/New-Mod.ps1'='tools/New-Mod.ps1'
     'examples/ArchiveMetadata/TravelOutfit_P.reFramework.json'='examples/ArchiveMetadata/TravelOutfit_P.reFramework.json'
 }
-foreach ($name in 'FirstSetting','QuickCamera','QuickHUD','Palette','LiveClient','OptionalClient','RFSettings','SettingControls') {
+foreach ($name in 'FirstSetting','OptionalDLL','ManagedNative','QuickCamera','QuickHUD','Palette','LiveClient','OptionalClient','RFSettings','SettingControls') {
     $file="examples/$name/reFramework.json"
     $entries[$file]=$file
 }
@@ -29,7 +29,8 @@ foreach ($name in 'ArchiveObserver','Pulse','SharedLists') {
     $entries["examples/$name/$name.cpp"]="examples/$name/$name.cpp"
     $entries["examples/$name/reFramework.json"]="examples/$name/reFramework.json"
 }
-foreach ($file in 'examples/FirstSetting/Camera.ini','examples/QuickCamera/Camera.ini','examples/QuickHUD/HUD.json',
+foreach ($file in 'examples/FirstSetting/Camera.ini','examples/OptionalDLL/OptionalSettings.h',
+         'examples/ManagedNative/ManagedClient.cpp','examples/QuickCamera/Camera.ini','examples/QuickHUD/HUD.json',
          'examples/LiveClient/LiveClient.cpp','examples/OptionalClient/OptionalClient.cpp') {
     $entries[$file]=$file
 }

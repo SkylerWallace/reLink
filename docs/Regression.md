@@ -1071,12 +1071,15 @@ This run tested discovery only. It did not start the library components.
 ## Batch 4.4.4 author workflow
 
 - Run TestBatch.cmd. AuthorCheck.ps1 extracts a fresh kit to a path with
-  spaces, checks all example manifests, generates all seven starters, and
+  spaces, checks all example manifests, generates all ten starters, and
   rejects invalid settings, duplicate IDs, unsafe paths, missing archive
   companions, and player approvals. Preserve seed files and existing work.
   Inert fixture files exercise layout checks only. Never load them.
 - Follow the kit README in a fresh folder. Verify FirstSetting changes
   only GuideEnabled, survives restart, and restores the original bytes.
+- Compile OptionalASI and OptionalDLL with the extracted header. Verify
+  the existing loader owns startup and that a missing host uses the
+  original fallback. For ManagedNative, test restart-only changes.
 - Compile the generated Native example with the extracted SDK in an x64
   developer shell and check its folder with reFrameworkCheck --package.
 - Generate a Blueprint manifest for the RFSettings Actor and an Ini

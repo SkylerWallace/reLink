@@ -2,7 +2,7 @@
 [CmdletBinding(DefaultParameterSetName='Manifest')]
 param(
     [Parameter(Mandatory,ParameterSetName='Manifest')]
-    [ValidateSet('Settings','Ini','Json','Native','Blueprint','Archive')]
+    [ValidateSet('Settings','Ini','Json','OptionalASI','OptionalDLL','ManagedNative','Native','Blueprint','Archive')]
     [string] $Template,
 
     [Parameter(Mandatory,ParameterSetName='Manifest')]
@@ -35,11 +35,21 @@ if ($PSCmdlet.ParameterSetName -eq 'Sidecar') {
 } else {
     $Id=$Id.ToLowerInvariant()
     $source=@{Ini='QuickCamera';Json='QuickHUD';Native='LiveClient';Blueprint='RFSettings'}
+    $source['OptionalASI']='OptionalClient'
+    $source['OptionalDLL']='OptionalDLL'
+    $source['ManagedNative']='ManagedNative'
     if ($source.ContainsKey($Template)) {
         $base=Join-Path $examples $source[$Template]
         $manifest=Get-Content -Raw -LiteralPath "$base\reFramework.json" -Encoding UTF8 | ConvertFrom-Json
-        if ($Template -eq 'Native') {
-            $files['LiveClient.cpp']=[IO.File]::ReadAllText("$base\LiveClient.cpp").Replace('example.live',$Id)
+        $code=@{Native='LiveClient.cpp';ManagedNative='ManagedClient.cpp'
+                OptionalASI='OptionalClient.cpp';OptionalDLL='OptionalSettings.h'}
+        if ($code.ContainsKey($Template)) {
+            $file=$code[$Template]
+            $files[$file]=[IO.File]::ReadAllText((Join-Path $base $file)).Replace($manifest.id,$Id)
+        }
+        if ($Template -eq 'OptionalASI') {
+            # The external loader keeps the only entry point.
+            $manifest.PSObject.Properties.Remove('management')
         }
         if ($Template -eq 'Json') {
             # Existing mods should opt in only when they support live reload.
@@ -68,3 +78,20 @@ foreach ($file in $files.Keys) {
     } finally { $stream.Dispose() }
     Write-Output $path
 }
+# Keep stdout reserved for generated paths so build scripts can pipe them.
+if ($PSCmdlet.ParameterSetName -eq 'Sidecar') {
+    $target=Join-Path $dir ([IO.Path]::ChangeExtension($Pak,'reFramework.json'))
+    Write-Host "Place the sidecar beside $Pak in End\Content\Paks\~mods."
+} else {
+    $target=Join-Path $dir 'reFramework.json'
+    switch ($Template) {
+        'OptionalASI' { Write-Host 'Keep your ASI loader. Adapt OptionalClient.cpp in your existing entry point. Stage only the settings manifest in End\Mods\<mod>.' }
+        'OptionalDLL' { Write-Host 'Keep your DLL loader. Include OptionalSettings.h in your project. Stage only the settings manifest in End\Mods\<mod>.' }
+        'ManagedNative' { Write-Host 'Build ManagedClient.cpp as reFrameworkPlugin.dll. Changes apply at restart.' }
+        'Native' { Write-Host 'Build LiveClient.cpp as reFrameworkPlugin.dll. Stop must undo all live integration.' }
+        'Blueprint' { Write-Host 'Replace BP_RFSettings with your Actor name. Check the pins, then cook and stage the plugin in End\Mods\<mod>.' }
+        'Archive' { Write-Host 'Put your PAK and any matching companions in Packages under the mod folder.' }
+        default { Write-Host 'Edit the sample settings. Stage the manifest in End\Mods\<mod> beside any bound configuration.' }
+    }
+}
+Write-Host ('From the kit, run .\reFrameworkCheck.exe --explain ''{0}''' -f $target.Replace("'", "''"))

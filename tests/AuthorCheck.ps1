@@ -37,11 +37,24 @@ Expect-Result $examples.FullName 0 'RF_ApplySettings'
 $shipped=Get-ChildItem "$kit\examples" -Recurse -File | Where-Object Name -Match '(^|\.)reFramework\.json$|^settings\.json$'
 Expect-Result $shipped.FullName 0 'RF_ApplySettings'
 Expect-Result @('--help') 0 'Usage'
-foreach ($kind in 'Settings','Ini','Json','Native','Blueprint','Archive') {
+foreach ($kind in 'Settings','Ini','Json','Native','Blueprint','Archive','OptionalASI','OptionalDLL','ManagedNative') {
     $dir="$work\$kind"
     $null=& $new -Template $kind -Id "test.$kind" -Name "Test $kind" -Destination $dir
     Expect-Result @($dir) 0 "test.$($kind.ToLowerInvariant())"
     if ($kind -in 'Native','Blueprint','Archive') { Expect-Result @('--package',$dir) 1 }
+}
+foreach ($pair in @{'OptionalASI'='OptionalClient.cpp';'OptionalDLL'='OptionalSettings.h'}.GetEnumerator()) {
+    $dir=Join-Path $work $pair.Key
+    $code=Get-Content -LiteralPath (Join-Path $dir $pair.Value) -Raw
+    $manifest=Get-Content -LiteralPath "$dir\reFramework.json" -Raw | ConvertFrom-Json
+    if ($manifest.PSObject.Properties['management'] -or !$code.Contains('"'+$manifest.id+'"')) {
+        throw 'Optional starters must leave startup to the existing loader and use the requested ID.'
+    }
+    Expect-Result @('--package',$dir)
+}
+Expect-Result @('--package',"$work\ManagedNative") 1 'reFrameworkPlugin.dll'
+if (!(Select-String -LiteralPath "$work\ManagedNative\ManagedClient.cpp" -SimpleMatch 'RF_PLUGIN("test.managednative"' -Quiet)) {
+    throw 'Managed native ID mismatch'
 }
 if (!(Select-String -LiteralPath "$work\Native\LiveClient.cpp" -SimpleMatch 'RF_PLUGIN("test.native"' -Quiet)) {
     throw 'Native starter ID mismatch'
@@ -145,4 +158,4 @@ Expect-Result @($manifest) 1 'settings.json is reserved'
 Write-Fixture $manifest 'bad'
 Expect-Result @($manifest) 1 'manifest'
 if (Test-Path "$env:LOCALAPPDATA\reFramework") { throw 'Player settings accessed' }
-Write-Output 'Author kit, all examples, seven starters, diagnostics, and package checks passed'
+Write-Output 'Author kit, all examples, ten starters, diagnostics, and package checks passed'

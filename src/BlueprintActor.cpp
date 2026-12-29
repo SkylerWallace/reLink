@@ -18,6 +18,7 @@
 #include "../sdk/BlueprintConfig.h"
 #include "PluginContext.h"
 #include <list>
+#include <map>
 
 namespace settings::ui {
 namespace {
@@ -625,7 +626,17 @@ Obj LoadPreviewTexture(const std::wstring& path) {
 }
 
 Obj LoadMenuSprite(const wchar_t* path) {
-    return LoadClass(path,false,"PaperSprite");
+    // Recycled browser rows often share one resident icon. Avoid a blocking
+    // asset lookup per row, without retaining a strong reference across maps.
+    struct Sprite { Obj object{}; std::string name; };
+    static thread_local std::map<std::wstring,Sprite> icons;
+    if (!path || !*path) return 0;
+    auto& icon=icons[path];
+    if (icon.object && rebirth_addr::live_object_valid(icon.object) &&
+        IsA(icon.object,"PaperSprite") && icon.name==Name(icon.object)) return icon.object;
+    const auto sprite=LoadClass(path,false,"PaperSprite");
+    if (sprite) icon={sprite,Name(sprite)};
+    return sprite;
 }
 
 bool StartBlueprintActor(const mcm::Mod& mod,Obj context) {

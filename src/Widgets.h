@@ -28,6 +28,7 @@ struct ScrollRegion {
     bool Restore();
     bool Offset(float& value) const;
     void Resume(float value) const;
+    void Snap(bool end) const;
     void Report(int index) const;
 };
 
@@ -212,6 +213,8 @@ struct WorldStrip {
     void Clear(Obj options);
 };
 bool PaintedBounds(Obj widget, Bounds& bounds);
+bool CategoryLabel(Obj text,const std::wstring& label,bool& shortened);
+bool SettingLabel(Obj cell,const std::wstring& label,bool split,bool& shortened);
 void TrackTitle(Obj cell=0, const std::wstring& full={});
 void RecycleTitle(Obj cell);
 

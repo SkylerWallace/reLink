@@ -262,6 +262,7 @@ bool Editor::WorldLine(std::wstring& label,std::wstring& value,std::wstring& hin
 
 void Editor::Hints(bool open) {
     const bool page = open && visible && !edit.Active();
+    if (visible && !busy) TrackLabel();
     const bool reset = page && CanReset(false);
     const bool all = page && CanReset(true);
     const auto keys = reset && !all ? L"<button=triangle>\u00a0Reset" : reset ? L"<button=triangle>\u00a0Reset    <button=square>\u00a0Reset All" :
@@ -412,6 +413,8 @@ bool Editor::Close() {
     // option or dispatch a change while restoring the original count.
     ListenForMouse(0);
     visible = false;
+    ui::TrackTitle();
+    longLabels.clear();
     parents.clear();
     tabs.Clear();
     tabLinks={};
@@ -459,6 +462,8 @@ bool Editor::Relayout(int key) {
         radioChoice=mod.fields[focused].saved;
         index+=radioChoice;
     } else radioChoice=0;
+    ui::TrackTitle();
+    longLabels.clear();
     if (previous!=rows.items && (!scroll.Restore() ||
         !scroll.Fit(list,rows.Count(),VisibleRows(),ui::ScrollSide::Right) ||
         !ui::Count(list,rows.Count()))) return false;
@@ -477,6 +482,24 @@ void Editor::Artwork(int key) {
     if (!inset || name==artwork) return;
     artwork=name;
     ui::Preview(menu,mod,header[2],name);
+}
+
+void Editor::TrackLabel() {
+    if (!edit.Active()) for (const auto& label:longLabels) if (label.row==focused) {
+        ui::TrackTitle(label.cell,label.full);
+        return;
+    }
+    ui::TrackTitle();
+}
+
+bool Editor::RowLabel(Obj cell,int row,const std::wstring& label) {
+    bool shortened{};
+    if (!ui::SettingLabel(cell,label,split.panel!=0,shortened)) return false;
+    if (shortened) {
+        longLabels.push_back({cell,row,label});
+        if (row==focused && !busy) TrackLabel();
+    }
+    return true;
 }
 
 bool Editor::Render(const Event& e) {
@@ -507,7 +530,7 @@ bool Editor::Render(const Event& e) {
     if (e.kind==SetupOption && rows.Link(e.index)) {
         const auto& label=rows.Label(e.index);
         ui::Indicator(e.cell,Presentation::Native,false);
-        return ui::SetText(ui::Find(e.cell,"Txt_Title"),label.c_str()) &&
+        return RowLabel(e.cell,e.index,label) &&
                ui::SetText(ui::Find(e.cell,"Txt_AbilityName"),L"Open...") &&
                ui::SetHelp(ui::Find(e.cell,"BattleSetting_Btn"),label.c_str());
     }
@@ -529,7 +552,7 @@ bool Editor::Render(const Event& e) {
         // the directory picker, toggles, and read-only package information.
         auto draw = [&](const std::wstring& value) {
             const auto label=(labelIcon ? L"        " : L"")+field.label;
-            return ui::SetText(ui::Find(e.cell, "Txt_Title"), label.c_str()) &&
+            return RowLabel(e.cell,e.index,label) &&
                    ui::SetText(ui::Find(e.cell, "Txt_AbilityName"), value.c_str());
         };
         if (mod.framework || mod.readOnly) {
@@ -1005,7 +1028,12 @@ void Editor::Option(const Event& native) {
         if (native.index<0 || native.index>=rows.Count()) return;
         e.index=rows.items[native.index];
     }
-    if (e.kind==SetupOption && split.panel) split.Recycle(e.cell);
+    if (e.kind==SetupOption) {
+        ui::RecycleTitle(e.cell);
+        longLabels.erase(std::remove_if(longLabels.begin(),longLabels.end(),
+            [&](const LongLabel& entry){return entry.cell==e.cell || entry.row==e.index;}),longLabels.end());
+        if (split.panel) split.Recycle(e.cell);
+    }
     // Multiple visible radio choices share one field, save key, and reset target.
     if (e.kind>=SetupOption && e.kind<=PressOption && mod.Contains(e.index) &&
         mod.fields[e.index].presentation==Presentation::Radio) {

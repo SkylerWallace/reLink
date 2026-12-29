@@ -1919,6 +1919,14 @@ Scroll to Yuffie and verify that the thumbnail stays visible while the
 preview tracks focus. Toggle the last setting, leave the page, reopen it,
 and restore the original value. Cancel Restore All and verify that Back
 returns directly to the selected mod. Confirm that stock Options recovers.
+#### Browser wrapping
+
+- With several screens of mods, press Up on the first row and Down on
+  the last. Check the cursor, scrollbar, help, and immediate confirmation.
+  Only the destination viewport should be populated. Repeat with wide
+  mod names and shared icons, then check single-row navigation, Jump 10,
+  filtering, and the stock Options categories after leaving Mods.
+
 #### Client switches, artwork, and labels
 
 - Verify that Enabled stays above the settings on each tab and on the
@@ -1936,6 +1944,9 @@ returns directly to the selected mod. Confirm that stock Options recovers.
 - Check tab glyphs on keyboard and controller, including the trigger
   bindings in field mode. Follow a path two levels deep and back out.
   Check the header on entry, on tab changes, and after each Back.
+- In both layouts, check a short name and a name wider than the label
+  column. Verify three dots while idle, a clipped ticker on focus, and
+  restored text after moving, recycling the cell, and leaving Options.
 
 #### Split Preview and Show World
 

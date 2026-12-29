@@ -370,6 +370,8 @@ bool ScrollRegion::Offset(float& value) const {
     return true;
 }
 void ScrollRegion::Resume(float) const {}
+int wrapSnaps{};
+void ScrollRegion::Snap(bool end) const { wrapSnaps+=end ? 1 : 10; }
 void ScrollRegion::Report(int) const {}
 bool ScrollRegion::Restore() {
     if (list == options) settingRows = 0;
@@ -406,8 +408,17 @@ bool ReadText(Obj widget, wchar_t* value, int capacity) {
     assert(widget == heading);
     return !wcscpy_s(value, capacity, caption.c_str());
 }
-void TrackTitle(Obj, const std::wstring&) {}
-void RecycleTitle(Obj) {}
+std::wstring tracked;
+bool shortenLabel{};
+bool CategoryLabel(Obj text,const std::wstring& label,bool& shortened) {
+    shortened=shortenLabel;
+    return SetText(text,shortened ? L"Short..." : label.c_str());
+}
+bool SettingLabel(Obj widgetCell,const std::wstring& label,bool,bool& shortened) {
+    return CategoryLabel(Find(widgetCell,"Txt_Title"),label,shortened);
+}
+void TrackTitle(Obj, const std::wstring& full) { tracked=full; }
+void RecycleTitle(Obj) { tracked.clear(); }
 bool SetText(Obj widget, const wchar_t* value) {
     if (widget == titleBox) rowLabel = value;
     if (widget == valueBox) valueText = value;
@@ -762,6 +773,12 @@ int main() {
     assert(guide.find(navigation) != std::wstring::npos && guide.find(L"Reset All") != std::wstring::npos);
     Before(Category(SetupOption,0));
     assert(helpText == L"Tips");
+    settings::ui::shortenLabel=true;
+    Before(Category(SetupOption,0));
+    assert(!settings::ui::tracked.empty());
+    settings::ui::shortenLabel=false;
+    Before(Category(SetupOption,0));
+    assert(settings::ui::tracked.empty());
     assert(EditorKey(menu,"G",false) && choiceCount == 2 && guide == navigation);
     assert(PageKey(menu,true,false));
     assert(Before(Category(PressOption, 0)) == Action::Consume);
@@ -1041,6 +1058,16 @@ int main() {
     Begin(7);
     assert(Before(Category(PressCategory, 7)) == Action::Open);
     assert(count == 25 && scrollRows == 14 && focus == 0);
+    settings::ui::wrapSnaps=0;
+    assert(settings::ui::Select(list,24) && settings::ui::wrapSnaps==1);
+    settings::ui::shortenLabel=true;
+    Style(Category(SetupCategory,24));
+    assert(row==L"Short..." && settings::ui::tracked==L"Mod 24");
+    settings::ui::shortenLabel=false;
+    assert(settings::ui::Select(list,0) && settings::ui::wrapSnaps==11);
+    Style(Category(SetupCategory,0));
+    assert(row==L"Sample Mod" && settings::ui::tracked.empty());
+    assert(settings::ui::Select(list,1) && settings::ui::Select(list,0) && settings::ui::wrapSnaps==11);
     assert(Before(Category(PressCategory, 25)) == Action::Consume && !headerCount);
     for (const auto& entry : nativeIcons)
         assert(entry.key.size()<=64 && NativeIconPath(entry.key)==entry.object);

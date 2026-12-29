@@ -1714,7 +1714,7 @@ void RemoveHeader(Obj (&widgets)[3]) {
 
 // EndTextBlock may clip long RML descriptions mid-word even with auto-shrink.
 // Measure once on page entry and keep complete words where possible.
-static bool HeaderText(Obj text,const std::wstring& line,float width) {
+static bool HeaderText(Obj text,const std::wstring& line,float width,bool* shortened=nullptr) {
     if (!SetText(text,line.c_str())) return false;
     auto fits=[&]() {
         float size[2]{};
@@ -1722,6 +1722,7 @@ static bool HeaderText(Obj text,const std::wstring& line,float width) {
                !Invoke(text,"Widget","GetDesiredSize",size,sizeof size) || size[0]<=width;
     };
     if (fits()) return true;
+    if (shortened) *shortened=true;
     size_t low=0,high=line.size();
     while (low+1<high) {
         const size_t mid=(low+high)/2;
@@ -1731,7 +1732,8 @@ static bool HeaderText(Obj text,const std::wstring& line,float width) {
         else high=mid;
     }
     const auto space=line.rfind(L' ',low);
-    if (space!=std::wstring::npos && space>low/2) low=space;
+    if (!shortened && space!=std::wstring::npos && space>low/2) low=space;
+    while (low && line[low-1]==L' ') --low;
     if (low && line[low-1]>=0xd800 && line[low-1]<=0xdbff) --low;
     return SetText(text,(line.substr(0,low)+L"...").c_str());
 }
@@ -2454,6 +2456,36 @@ bool PaintedBounds(Obj widget, Bounds& bounds) {
            std::isfinite(bounds.x) && std::isfinite(bounds.y);
 }
 
+static bool FitLabel(Obj text,const std::wstring& label,float width,bool& shortened) {
+    shortened=false;
+    // A recycled label may still be fitted to the previous row. Measure
+    // with its natural font width, as we do for the footer and header.
+    uint8_t no=0,yes=1;
+    if (!Invoke(text,"EndTextBlock","SetAutoShrinkText",&no,1)) return SetText(text,label.c_str());
+    const bool ok=HeaderText(text,label,width,&shortened);
+    Invoke(text,"EndTextBlock","SetAutoShrinkText",&yes,1);
+    return ok;
+}
+
+// The category title sizes to its contents. Limit it to the space between
+// the icon and the right edge of the blue rail on the 1920-unit canvas.
+constexpr float categoryWidth=280.f;
+bool CategoryLabel(Obj text,const std::wstring& label,bool& shortened) {
+    return FitLabel(text,label,categoryWidth,shortened);
+}
+
+// Measured before FitCell narrows the text slot. Use the same width
+// here so clipping and the ticker agree even in Split Preview.
+bool SettingLabel(Obj cell,const std::wstring& label,bool split,bool& shortened) {
+    shortened=false;
+    const auto text=Find(cell,"Txt_Title");
+    const auto slot=Property(text,"Slot");
+    RowBounds box{};
+    if (!IsA(slot,canvasSlot) || !Invoke(slot,canvasSlot,"GetLayout",&box,sizeof box) ||
+        box.left!=box.right || !(box.width>40 && box.width<=1920)) return SetText(text,label.c_str());
+    return FitLabel(text,label,box.width*(split ? listScale : 1.f)-4,shortened);
+}
+
 namespace {
 // As in the retroFITS picker, animate only one clipped copy. Leave the
 // virtual row, native button, and selection animation in their own slots.
@@ -2483,8 +2515,16 @@ struct TitleTicker {
             !PaintedBounds(canvas,parent) || !PaintedBounds(original,box) ||
             !LayoutValue(original,"Widget","RenderOpacity",opacity)) return false;
 
-        float x=(box.x-parent.x)/parent.scale, y=(box.y-parent.y)/parent.scale;
+        rui::Geometry transform{};
+        if (!Invoke(canvas,"Widget","GetCachedGeometry",&transform,sizeof transform) ||
+            !(transform.matrix[0]>0)) return false;
+        // The split list scales its canvas horizontally and counter-scales
+        // the text. Apply the same compensation to the clipped copy.
+        float x=(box.x-parent.x)/transform.matrix[0], y=(box.y-parent.y)/parent.scale;
         float width=(std::min)(box.width,parent.x+parent.width-box.x)/parent.scale;
+        const bool category=Find(cell,"MainMenu_Btn")!=0;
+        if (category) width=(std::min)(categoryWidth,width);
+        float pivot[]{0,0},scale[]{parent.scale/transform.matrix[0],1};
         float height=box.height/parent.scale;
         if (width<40 || height<8) return false;
         clip=Spawn(cell,"EndCanvasPanel");
@@ -2492,6 +2532,8 @@ struct TitleTicker {
         uint8_t bounds=1, no=0;
         float size[2]{}, transparent=0;
         if (!Place(canvas,clip,x,y,width,height) ||
+            !Invoke(clip,"Widget","SetRenderTransformPivot",pivot,sizeof pivot) ||
+            !Invoke(clip,"Widget","SetRenderScale",scale,sizeof scale) ||
             !Invoke(clip,"Widget","SetClipping",&bounds,1) ||
             !Invoke(moving,"EndTextBlock","SetFont",&font,sizeof font) ||
             !Invoke(moving,"EndTextBlock","SetAllowMacro",&no,1) ||
@@ -2501,6 +2543,7 @@ struct TitleTicker {
             !Invoke(moving,"Widget","GetDesiredSize",size,sizeof size) ||
             !(size[0]>0 && size[0]<8192)) return false;
         StyleText(moving,false);
+        if (!category) Accent(moving,{{.05f,.91f,1,1}},0);
         overflow=(std::max)(0.f,size[0]-width+2);
         hidden=Invoke(original,"Widget","SetRenderOpacity",&transparent,4);
         Trace("MCM title ticker active=%d width=%.1f overflow=%.1f",hidden,width,overflow);
@@ -3073,6 +3116,16 @@ void ScrollRegion::Resume(float value) const {
     if (Invoke(list,scrollType,"GetMaxScrollOffset",&maximum,4) && value<=maximum &&
         Method(scrollType,"SetScrollOffset",4))
         Invoke(list,scrollType,"SetScrollOffset",&value,4);
+}
+
+void ScrollRegion::Snap(bool end) const {
+    if (!list) return;
+    struct { float offset; uint8_t animate; } target{};
+    if (end && (!Invoke(list,scrollType,"GetMaxScrollOffset",&target.offset,4) ||
+        !std::isfinite(target.offset) || target.offset<=0)) return;
+    const bool moved=Invoke(list,scrollType,"SetScrollOffset",&target,5) ||
+        Invoke(list,scrollType,"SetScrollOffset",&target,4);
+    Trace("MCM wrap end=%d offset=%.1f snapped=%d",end,target.offset,moved);
 }
 
 void ScrollRegion::Report(int index) const {

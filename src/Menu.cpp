@@ -11,6 +11,8 @@
 #include "Editor.h"
 #include "MenuKeys.h"
 #include "Widgets.h"
+#include "rebirth_addr.h"
+#include <map>
 
 namespace settings::mcm {
 namespace {
@@ -29,6 +31,7 @@ struct Screen {
     int focus{}, utility{}, toggle{};
     int fieldCount{},choice{};
     std::vector<std::pair<int,Obj>> categoriesInUse;
+    std::map<Obj,std::wstring> clipped;
 };
 thread_local Screen screen;
 thread_local Event prepared;
@@ -96,6 +99,7 @@ void Show(bool open) {
     ui::TrackTitle();
     screen.categoriesInUse.clear();
     screen.focus = 0;
+    screen.clipped.clear();
     if (!open) ListenForMouse(0);
     if (!open) editor.Hints(false);
     if (open && browser.installed) {
@@ -138,6 +142,10 @@ void RootHints() {
             else if (mod.FailedStartup()) full+=L"  [Failed]";
             if (Pending(mod)) full+=L"  [Pending]";
         }
+    }
+    if (full.empty()) {
+        const auto clipped=screen.clipped.find(selected);
+        if (clipped!=screen.clipped.end()) full=clipped->second;
     }
     ui::TrackTitle(selected,full);
     std::wstring hint;
@@ -372,6 +380,7 @@ void ConfirmEdit(Obj owner, int index) {
 
 void Style(const Event& e) {
     // Rows may be recycled individually or synchronously inside a list refresh.
+    rebirth_addr::LiveReadBatch reads;
     ui::WidgetBatch draw;
     const auto title = ui::Find(e.cell, "Txt_Title");
     const auto button = ui::Find(e.cell, "MainMenu_Btn");
@@ -469,7 +478,11 @@ void Style(const Event& e) {
             hiddenCell = e.cell;
         }
     }
-    const bool ok = ui::SetText(title, name) && ui::SetHelp(button, description);
+    bool shortened{};
+    const bool ok = (open ? ui::CategoryLabel(title,name,shortened) : ui::SetText(title,name)) &&
+        ui::SetHelp(button,description);
+    if (shortened) screen.clipped[e.cell]=name;
+    else screen.clipped.erase(e.cell);
     if (!ok) screen.renderFailed = true;
     if (open && !screen.updating && e.index==screen.focus) RootHints();
     Trace("MCM row page=%d rendered=%d", open, ok);
@@ -716,6 +729,7 @@ Action Before(const Event& e) {
         e.kind == SetupOption && e.options == editor.list) return Action::Consume;
     if (e.kind > PressCategory) return Action::Stock;
     if (e.kind == SetupCategory && e.cell) {
+        rebirth_addr::LiveReadBatch reads;
         ui::RecycleTitle(e.cell);
         ui::RestoreCategoryImage(e.cell);
     }
@@ -740,6 +754,11 @@ Action Before(const Event& e) {
     if (screen.menu != e.owner || screen.categories != e.categories) return Action::Stock;
     if (screen.view.open && e.kind == SelectCategory && !screen.updating &&
         e.index >= 0 && e.index < screen.view.Count()) {
+        // Snap only the endpoint transition. Native animated wrapping otherwise
+        // recycles rows for each intermediate viewport before reaching the end.
+        const int last=screen.view.Count()-1;
+        if (last>=14 && ((screen.focus==0 && e.index==last) || (screen.focus==last && e.index==0)))
+            screen.scroll.Snap(e.index==last);
         if (browser.At(e.index) == Browser::Divider) {
             const int target = e.index + (screen.focus < e.index ? 1 : -1);
             screen.updating = true;
@@ -932,10 +951,10 @@ bool FieldKey(Obj menu,live::Key key,bool controller) {
         browser.query.clear();
         Rebuild(browser.At(screen.focus));
     } else if (move) {
-        screen.focus=live::Step(screen.focus,screen.view.Count(),move);
-        if (browser.At(screen.focus)==Browser::Divider)
-            screen.focus=live::Step(screen.focus,screen.view.Count(),move);
-        if (!ui::Select(screen.categories,screen.focus)) return false;
+        int next=live::Step(screen.focus,screen.view.Count(),move);
+        if (browser.At(next)==Browser::Divider) next=live::Step(next,screen.view.Count(),move);
+        if (!ui::Select(screen.categories,next)) return false;
+        screen.focus=next;
         RootHints();
     } else if (side && screen.view.Count()>14) return JumpBrowser(side>0 ? 1 : -1);
     else if (enter || side>0) send(PressCategory,screen.focus);

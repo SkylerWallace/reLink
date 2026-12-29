@@ -17,6 +17,10 @@ struct Editor {
     uintptr_t header[3]{}, notice{};
     ui::Footer shortcut;
     ui::SplitPreview split;
+    struct LongLabel { uintptr_t cell; int row; std::wstring full; };
+    std::vector<LongLabel> longLabels;
+    bool RowLabel(uintptr_t cell,int row,const std::wstring& label);
+    void TrackLabel();
     ui::TabStrip tabs;
     bool SelectTab(int index);
     bool WorldLine(std::wstring& label,std::wstring& value,std::wstring& hint) const;

@@ -17,6 +17,9 @@ struct BlueprintData {
     std::wstring configPlugin;
 };
 
+std::vector<std::wstring> ReadCharacterPreviews(const std::vector<uint8_t>& asset,
+                                                 const std::wstring& plugin) noexcept;
+
 // Read one tagged Zen export. Metadata and options are independent. No
 // UObject is constructed. A failed read leaves the entire result unchanged.
 bool ReadBlueprintData(const std::vector<uint8_t>& asset, BlueprintData& data) noexcept;

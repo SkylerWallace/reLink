@@ -120,6 +120,7 @@ bool ReadText(Obj widget, wchar_t* value, int capacity);
 bool SetHelp(Obj button, const wchar_t* text);
 int ReadIcon(Obj cell);
 Obj LoadMenuSprite(const wchar_t* path);
+Obj LoadPreviewTexture(const std::wstring& path);
 void RestoreCategoryImage(Obj cell);
 bool SetCategoryImage(Obj cell, Obj icon, int index, int gear, const wchar_t* path);
 void Dim(Obj text, bool dim);
@@ -195,6 +196,10 @@ struct SplitPreview {
     void Recycle(Obj cell);
     bool FitCell(Obj cell);
     std::wstring source;
+    Obj resident{};
+    std::string residentName;
+    void ReleaseTexture();
+    void RequestTexture(Obj texture);
     bool Open(Obj menu,const mcm::Mod& mod,const std::wstring& scope);
     bool Update(Obj menu,const mcm::Mod& mod,int index,int draft);
     void Clear(Obj menu);

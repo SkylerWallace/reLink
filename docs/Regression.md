@@ -1919,6 +1919,10 @@ Scroll to Yuffie and verify that the thumbnail stays visible while the
 preview tracks focus. Toggle the last setting, leave the page, reopen it,
 and restore the original value. Cancel Restore All and verify that Back
 returns directly to the selected mod. Confirm that stock Options recovers.
+- For Virgin Killer 1.0.3 set the Tifa and Aerith tab previews to 1 and 3.
+  Focus Enabled, each nail switch, and Enabled again. Check the shared,
+  Tifa, Aerith, and shared images in sequence. Verify that Get Lei'd uses
+  the full-resolution texture and that the request ends on exit.
 
 #### Split Preview and Show World
 

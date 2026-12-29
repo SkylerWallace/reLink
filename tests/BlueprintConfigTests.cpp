@@ -175,6 +175,21 @@ void Demo(const wchar_t* exe, bool resume) {
     fallback(Page());
     std::ofstream(layout)<<R"({"schema":1,"plugin":"Demo","layout":"list"})";
     assert(Page().layout==PageLayout::List);
+    {
+        auto artPage=Page();
+        const std::vector<std::wstring> images={L"/Demo/A.A",L"",L"/Demo/B.B"};
+        ApplyBlueprintLayout(artPage,L"Demo",{images.front(),L""});
+        assert(artPage.fields[0].previewTexture==images.front());
+        std::ofstream(layout)<<R"({"schema":1,"plugin":"Demo","tabs":[{"id":"a","label":"A","preview":1,"settings":["Speed","Switch"]},{"id":"b","label":"B","settings":["Message","Count"]}],"previews":{"Switch":3}})";
+        ApplyBlueprintLayout(artPage,L"Demo",images);
+        assert(artPage.fields[0].previewTexture==images.back() && artPage.fields[2].previewTexture==images.front());
+        assert(artPage.fields[1].previewTexture.empty() && artPage.fields[3].previewTexture.empty());
+        for (const auto* bad:{"0","1.5","2","4",R"("/Demo/A.A")"}) {
+            std::ofstream(layout)<<R"({"schema":1,"plugin":"Demo","previews":{"Switch":)"<<bad<<"}}";
+            ApplyBlueprintLayout(artPage,L"Demo",images);
+            assert(artPage.tabs.empty() && artPage.fields[0].previewTexture.empty());
+        }
+    }
     auto mapped=overridePage("Demo",rest);
     assert(mapped.layout==PageLayout::Split && mapped.tabs.size()==2 &&
            mapped.tabs[0].fields==std::vector<int>({2,0}) && mapped.fields[0].id==L"Switch");

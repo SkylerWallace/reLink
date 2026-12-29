@@ -7,7 +7,8 @@ namespace settings::mcm {
 inline bool WantsSplit(const Mod& mod,const std::wstring& scope) {
     if (mod.framework || mod.readOnly || mod.layout==PageLayout::List) return false;
     if (mod.layout==PageLayout::Split || mod.thumbnail) return true;
-    for (const auto& f:mod.fields) if (f.page==scope && !f.preview.empty()) return true;
+    for (const auto& f:mod.fields) if (!f.unavailable && f.page==scope &&
+        (!f.preview.empty() || !f.previewTexture.empty())) return true;
     return false;
 }
 

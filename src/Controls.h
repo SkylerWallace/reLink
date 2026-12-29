@@ -45,6 +45,7 @@ struct Field {
     Presentation presentation{};
     bool decimal{};
     std::wstring group, preview, page;
+    std::wstring previewTexture; // Only from verified character data.
     bool Within(const std::wstring& scope) const {
         return scope.empty() || page==scope || page.compare(0,scope.size()+1,scope+L"/")==0;
     }

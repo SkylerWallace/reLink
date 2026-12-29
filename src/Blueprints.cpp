@@ -257,6 +257,19 @@ ClientDefaults ExtractClientDefaults(const std::wstring& plugin) noexcept {
         auto config=toc.entries.at("DA_ModConfig.uasset");
         result.config=toc.Extract(config,file,decoder);
         if (!ReadBlueprintData(result.config,result.data) || result.data.configPlugin!=plugin) return {};
+        // An optional Dresscode catalog can supply previews even when the
+        // independent provider has no Dresscode classes. Never spawn its actors.
+        try {
+            constexpr auto catalog="PDA_ModData_Character.uasset";
+            blueprint_archive::Toc art(base.wstring()+L".utoc",catalog);
+            const auto found=art.entries.find(catalog);
+            if (found!=art.entries.end()) {
+                result.previews=ReadCharacterPreviews(art.Extract(found->second,file,decoder),plugin);
+                for (size_t i=0;i<result.previews.size();++i)
+                    if (!result.previews[i].empty())
+                        Trace("Blueprint preview plugin=%ls entry=%zu texture=%ls",plugin.c_str(),i+1,result.previews[i].c_str());
+            }
+        } catch (...) { Trace("Blueprint optional artwork unavailable plugin=%ls",plugin.c_str()); }
         // Optional display metadata never supplies keys or execution policy.
         try {
             auto meta=toc.entries.at("DA_ModMetaData.uasset");

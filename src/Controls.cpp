@@ -1330,20 +1330,36 @@ bool Commit(Mod& mod, int row, int index) noexcept {
 }
 
 // Only called after registration validated the plugin basename and bound live fields.
-void ApplyBlueprintLayout(Mod& mod,const std::wstring& plugin) noexcept {
+void ApplyBlueprintLayout(Mod& mod,const std::wstring& plugin,
+                          const std::vector<std::wstring>& previews) noexcept {
     mod.tabs.clear();
     mod.layout=PageLayout::Auto;
     try {
+        // A single unique authored image can cover the page. Multiple
+        // variants need an explicit link. Never infer one from a key prefix.
+        std::wstring common;
+        for (const auto& path:previews) if (!path.empty()) {
+            if (!common.empty() && common!=path) { common.clear(); break; }
+            common=path;
+        }
+        for (auto& field:mod.fields) field.previewTexture=common;
         const auto dir=names::Directory(GameBin(),L"Layouts");
         const auto file=dir/(plugin+L".json");
         if (names::Missing(file)) return;
         CheckDataPath(dir,false);
         const auto data=Read(file);
-        author::Keys(AsObject(data),{L"schema",L"plugin",L"layout",L"tabs"});
+        author::Keys(AsObject(data),{L"schema",L"plugin",L"layout",L"tabs",L"previews"});
         if (JsonNumber(data.at("schema"))!=1 || JsonText(data.at("plugin"))!=plugin)
             throw std::runtime_error("layout target or schema mismatch");
         const auto layout=ReadLayout(data);
         std::vector<LayoutTab> tabs;
+        auto image=[&](const Json& entry)->const std::wstring& {
+            const auto n=JsonNumber(entry);
+            if (n<1 || n>previews.size() || n!=std::floor(n) || previews[size_t(n)-1].empty())
+                throw std::runtime_error("invalid preview entry");
+            return previews[size_t(n)-1];
+        };
+        std::vector<std::wstring> mapped(mod.fields.size(),common);
         if (data.contains("tabs")) {
             const auto& specs=AsArray(data.at("tabs"));
             if (specs.size()<2 || specs.size()>mod.fields.size())
@@ -1351,7 +1367,7 @@ void ApplyBlueprintLayout(Mod& mod,const std::wstring& plugin) noexcept {
             std::map<std::wstring,int> remaining;
             for (int i=0;mod.Contains(i);++i) remaining.emplace(mod.fields[i].id,i);
             for (const auto& spec:specs) {
-                author::Keys(AsObject(spec),{L"id",L"label",L"icon",L"settings"});
+                author::Keys(AsObject(spec),{L"id",L"label",L"icon",L"settings",L"preview"});
                 LayoutTab tab;
                 tab.id=Identifier(JsonText(spec.at("id")));
                 if (std::any_of(tabs.begin(),tabs.end(),[&](const auto& t){return t.id==tab.id;}))
@@ -1364,6 +1380,7 @@ void ApplyBlueprintLayout(Mod& mod,const std::wstring& plugin) noexcept {
                 for (const auto& key:AsArray(spec.at("settings"))) {
                     const auto found=remaining.find(JsonText(key));
                     if (found==remaining.end()) throw std::runtime_error("unknown or repeated setting");
+                    if (spec.contains("preview")) mapped[found->second]=image(spec.at("preview"));
                     if (!mod.fields[found->second].unavailable) tab.fields.push_back(found->second);
                     remaining.erase(found);
                 }
@@ -1376,6 +1393,15 @@ void ApplyBlueprintLayout(Mod& mod,const std::wstring& plugin) noexcept {
                 [](const LayoutTab& t){return t.fields.empty();}),tabs.end());
             if (tabs.size()<2) tabs.clear();
         }
+        if (data.contains("previews")) {
+            for (const auto& pair:AsObject(data.at("previews")).items()) {
+                const auto key=utf::Wide(pair.key());
+                auto it=std::find_if(mod.fields.begin(),mod.fields.end(),[&](const Field& f){return f.id==key;});
+                if (it==mod.fields.end()) throw std::runtime_error("unknown preview setting");
+                mapped[it-mod.fields.begin()]=image(pair.value());
+            }
+        }
+        for (size_t i=0;i<mapped.size();++i) mod.fields[i].previewTexture=std::move(mapped[i]);
         mod.tabs=std::move(tabs);
         mod.layout=layout;
         Trace("MCM layout plugin=%ls tabs=%zu",plugin.c_str(),mod.tabs.size());

@@ -14,6 +14,7 @@ struct ClientDefaults {
     uintptr_t thumbnail{};
     std::string textureName;
     BlueprintData data;
+    std::vector<std::wstring> previews;
     std::vector<uint8_t> config;
     std::wstring material;
     std::shared_ptr<ClientArchives> archives;
@@ -36,7 +37,8 @@ void BlueprintSummary(Mod& mod,const BlueprintData& data);
 void RefreshFieldBlueprint(Mod& mod);
 void RefreshClientOptions(Mod& mod);
 bool CommitBlueprintConfig(Mod& mod, int row, int index) noexcept;
-void ApplyBlueprintLayout(Mod& mod,const std::wstring& plugin) noexcept;
+void ApplyBlueprintLayout(Mod& mod,const std::wstring& plugin,
+                          const std::vector<std::wstring>& previews={}) noexcept;
 bool ResetBlueprintConfig(Mod& mod,const std::wstring& scope={}) noexcept;
 void DropBlueprintConfigs(void* module) noexcept;
 }

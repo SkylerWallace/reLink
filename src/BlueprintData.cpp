@@ -23,7 +23,7 @@ struct Package {
     std::string object;
     size_t start{};
 
-    explicit Package(const Bytes& b) {
+    explicit Package(const Bytes& b,bool artwork=false) {
         Require(b.size()>=64 && b.size()<=1024*1024 && !(Get(b,16)&8192));
         const auto entry=Get(b,44), bundles=Get(b,48), graph=Get(b,52);
         start=graph+Get(b,56);
@@ -43,7 +43,7 @@ struct Package {
         }
         Require(at==end && !Get(b,4) && !Get(b,entry+20));
         object=names.at(Get(b,entry+16));
-        Require(object=="DA_ModConfig" || object=="DA_ModMetaData");
+        Require(artwork ? object=="PDA_ModData_Character" : object=="DA_ModConfig" || object=="DA_ModMetaData");
         const auto& path=names.at(Get(b,0));
         Require(path.size()>1 && path.front()=='/' && path.find('/',1)!=path.npos &&
                 path.substr(path.find('/',1))=="/MetaData/"+object);
@@ -88,7 +88,7 @@ struct Reader {
 
     // The name has already been consumed. Only scalar array indices and
     // fields without optional property GUIDs occur in the supported data.
-    Reader Value(const char* type, bool* boolean=nullptr) {
+    Reader Value(const char* type, bool* boolean=nullptr,const char* structure="UDS_ModMetaData") {
         Require(Name()==type);
         const auto n=Word();
         Require(!Word());
@@ -101,7 +101,7 @@ struct Reader {
         } else if (!std::strcmp(type,"MapProperty")) {
             Require(Name()=="NameProperty" && Name()=="StructProperty");
         } else if (!std::strcmp(type,"StructProperty")) {
-            Require(Name()=="UDS_ModMetaData");
+            Require(Name()==structure);
             Take(16); // struct GUID
         } else if (!std::strcmp(type,"ArrayProperty")) {
             Require(Name()=="StructProperty");
@@ -219,6 +219,62 @@ void ReadMeta(Reader meta, BlueprintData& out) {
     Require(!out.name.empty());
     if (out.version.empty()) out.version=semver;
 }
+}
+
+// Only accept local preview references in the tagged Character Data array.
+// Keep the authored order, including empty and template slots. A numbered
+// FName stores the decimal suffix plus one separately from its base name.
+std::vector<std::wstring> ReadCharacterPreviews(const Bytes& asset,const std::wstring& plugin) noexcept {
+    try {
+        Package p(asset,true);
+        const auto& package=p.names.at(Get(asset,0));
+        const std::wstring root=L"/"+plugin+L"/";
+        Require(std::wstring(package.begin(),package.end())==root+L"MetaData/PDA_ModData_Character");
+        Reader reader{asset,p.names,p.start,asset.size()};
+        Require(reader.Name()=="Character Data");
+        auto array=reader.Value("ArrayProperty");
+        const auto count=array.Word();
+        Require(count<=4096 && array.Name()=="Character Data");
+        auto entries=array.Value("StructProperty",nullptr,"UDS_ModData_Character");
+        array.Finish();
+        std::vector<std::wstring> paths(count);
+        for (auto& path:paths) {
+            Require(Member(entries.Name())=="GeneralData");
+            auto general=entries.Value("StructProperty",nullptr,"UDS_ModData_General");
+            Require(Member(general.Name())=="Name");
+            StringValue(general);
+            Require(Member(general.Name())=="Description");
+            StringValue(general);
+            Require(Member(general.Name())=="PreviewImage");
+            auto soft=general.Value("StructProperty",nullptr,"SoftObjectPath");
+            const auto& base=p.names.at(soft.Word());
+            std::wstring full(base.begin(),base.end());
+            if (auto number=soft.Word()) full+=L"_"+std::to_wstring(number-1);
+            Require(soft.Text().empty());
+            soft.Finish();
+            Require(general.Name()=="None");
+            general.Finish();
+            Require(Member(entries.Name())=="SkeletalMeshData");
+            entries.Value("StructProperty",nullptr,"UDS_AssetType_SkeletalMesh");
+            Require(Member(entries.Name())=="AdditionalData");
+            entries.Value("StructProperty",nullptr,"UDS_AssetType_Custom");
+            Require(entries.Name()=="None");
+            const auto dot=full.find(L'.'),slash=full.rfind(L'/');
+            if (full.compare(0,root.size(),root) || full.size()>255 || dot==full.npos ||
+                slash+1>=dot || full.find(L"//")!=full.npos ||
+                full.find_first_not_of(L"/._abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")!=full.npos ||
+                full.substr(slash+1,dot-slash-1)!=full.substr(dot+1)) continue;
+            path=std::move(full);
+        }
+        entries.Finish();
+        Require(reader.Name()=="NativeClass");
+        auto native=reader.Value("ObjectProperty");
+        native.Word();
+        native.Finish();
+        Require(reader.Name()=="None" && !reader.Word());
+        reader.Finish();
+        return paths;
+    } catch (...) { return {}; }
 }
 
 bool ReadBlueprintData(const std::vector<uint8_t>& asset, BlueprintData& data) noexcept {

@@ -5,7 +5,46 @@
 
 using namespace settings::mcm;
 
+static Bytes Catalog(std::string path) {
+    Fixture f;
+    auto start=[&](const std::string& name,const std::string& type) {
+        auto tag=f.Tag(name,"Struct");
+        f.Name(type);
+        f.body.resize(f.body.size()+17);
+        return tag;
+    };
+    auto finish=[&](size_t tag){Set(f.body,tag,f.body.size()-tag-33);};
+    auto array=f.Tag("Character Data","Array");
+    f.Name("StructProperty");
+    f.body.push_back(0);
+    f.Word(1);
+    auto item=start("Character Data","UDS_ModData_Character");
+    auto general=start(f.Member("GeneralData"),"UDS_ModData_General");
+    f.Text("Name","Example");
+    f.Text("Description","");
+    auto image=start(f.Member("PreviewImage"),"SoftObjectPath");
+    f.Word(f.Index(path));
+    f.Word(2);
+    f.Word(0);
+    finish(image);
+    f.Name("None");
+    finish(general);
+    finish(start(f.Member("SkeletalMeshData"),"UDS_AssetType_SkeletalMesh"));
+    finish(start(f.Member("AdditionalData"),"UDS_AssetType_Custom"));
+    f.Name("None");
+    finish(item);
+    Set(f.body,array,f.body.size()-array-17);
+    return f.Export("PDA_ModData_Character");
+}
+
 int main() {
+    auto art=Catalog("/Demo/Images/Card_1.Card");
+    assert(ReadCharacterPreviews(art,L"Demo")==std::vector<std::wstring>{L"/Demo/Images/Card_1.Card_1"});
+    assert(ReadCharacterPreviews(art,L"Other").empty());
+    for (auto bad:{"/Other/Card_1.Card","/Demo/../Card_1.Card","/Demo/Card_1.Other","/Demo//Card_1.Card"})
+        assert(ReadCharacterPreviews(Catalog(bad),L"Demo").at(0).empty());
+    art.pop_back();
+    assert(ReadCharacterPreviews(art,L"Demo").empty());
     auto meta=Fixture{}.Meta(),config=Fixture{}.Config();
     BlueprintData result;
     assert(ReadBlueprintData(config,result));

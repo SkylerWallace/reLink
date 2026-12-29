@@ -1,6 +1,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include "Widgets.h"
+#include <intrin.h>
 #include "Dispatcher.h"
 #include "ReunionOptions.h"
 #include "MenuNames.h"
@@ -1162,14 +1163,15 @@ Obj Thumbnail(Obj meta) {
     return IsA(texture,"Texture2D") ? texture : 0;
 }
 
-bool Picture(Obj menu, Obj canvas, const mcm::Mod& mod, Obj& image,const std::wstring& preview={},bool split=false) {
+bool Picture(Obj menu, Obj canvas, const mcm::Mod& mod, Obj& image,const std::wstring& preview={},
+             SplitPreview* split=nullptr,Obj focusedTexture=0) {
     auto fit=[&](int w,int h) {
         const auto box=mcm::PictureFit::Fit(w,h,488.f,368.f);
         return box.width>0 && Place(canvas,image,20+box.x,18+box.y,box.width,box.height);
     };
-    if (mod.thumbnail && preview.empty()) {
-        const auto texture=mod.thumbnail;
-        if (!IsA(texture,"Texture2D") || mod.textureName!=Name(texture)) return false;
+    if (focusedTexture || (mod.thumbnail && preview.empty())) {
+        const auto texture=focusedTexture ? focusedTexture : mod.thumbnail;
+        if (!IsA(texture,"Texture2D") || (!focusedTexture && mod.textureName!=Name(texture))) return false;
         Trace("MCM Blueprint thumbnail id=%ls texture=%s",mod.id.c_str(),Name(texture));
         int w{},h{};
         if (split) {
@@ -1180,8 +1182,10 @@ bool Picture(Obj menu, Obj canvas, const mcm::Mod& mod, Obj& image,const std::ws
         }
         image=Spawn(menu,"EndImage");
         struct { Obj texture; uint8_t matchSize; } brush{texture,0};
-        return Invoke(image,"EndImage","SetBrushFromTexture",&brush,9) &&
-               (split ? fit(w,h) : Place(canvas,image,1712,114,80,80));
+        if (!Invoke(image,"EndImage","SetBrushFromTexture",&brush,9) ||
+            !(split ? fit(w,h) : Place(canvas,image,1712,114,80,80))) return false;
+        if (split) split->RequestTexture(texture);
+        return true;
     }
     const auto data=preview.empty() ? mcm::ReadBanner(mod) : mcm::ReadArtwork(mod,preview);
     if (data.empty() || !TextureImage(menu,data.data(),static_cast<int>(data.size()),image)) return false;
@@ -2059,7 +2063,50 @@ void SplitPreview::Recycle(Obj cell) {
     }),changes.end());
 }
 
+namespace {
+// Match the retroFITS portrait request. UMG can otherwise keep displaying
+// only the smallest resident mip, even for a 512-pixel source texture.
+// Validate the reflected FBoolProperty storage and its one-bit mask on
+// both acquisition and release. Do not change neighboring texture flags.
+bool PreviewResidency(Obj texture,bool enable) {
+    if (!IsA(texture,"Texture2D")) return false;
+    Obj owner=ClassOf(texture);
+    for (int i=0;i<4 && ue::live_object_valid(owner);++i,owner=Read<Obj>(owner+superClass)) {
+        constexpr auto property="bForceMiplevelsToBeResident";
+        for (int bytes:{1,2,4}) {
+            const auto bit=Member(owner,property,"BoolProperty",bytes);
+            if (!bit) continue;
+            const auto size=Read<uint8_t>(bit+0x78),byte=Read<uint8_t>(bit+0x79);
+            const auto mask=Read<uint8_t>(bit+0x7a);
+            const int offset=Read<int>(bit+fieldOffset);
+            if (size!=bytes || byte>=size || !mask || (mask&(mask-1)) ||
+                Read<uint8_t>(bit+0x7b)!=mask || offset<0x28) return false;
+            auto storage=reinterpret_cast<volatile char*>(texture+offset+byte);
+            const auto old=enable ? _InterlockedOr8(storage,char(mask)) : _InterlockedAnd8(storage,char(~mask));
+            return enable && !(old&mask);
+        }
+    }
+    return false;
+}
+}
+
+void SplitPreview::ReleaseTexture() {
+    if (resident && IsA(resident,"Texture2D") && residentName==Name(resident))
+        PreviewResidency(resident,false);
+    resident=0;
+    residentName.clear();
+}
+
+void SplitPreview::RequestTexture(Obj texture) {
+    if (PreviewResidency(texture,true)) {
+        resident=texture;
+        residentName=Name(texture);
+        Trace("MCM full preview mips requested texture=%s",residentName.c_str());
+    }
+}
+
 void SplitPreview::Clear(Obj) {
+    ReleaseTexture();
     for (auto& old:changes) old.Restore();
     Detach(panel);
     *this={};
@@ -2081,18 +2128,19 @@ bool SplitPreview::Open(Obj menu,const mcm::Mod& mod,const std::wstring& scope) 
         !TextureImage(menu,previewFrame,sizeof previewFrame,frame) ||
         !Place(panel,frame,0,0,528,528)) return fail();
     if (mod.thumbnail || (mod.layout==mcm::PageLayout::Split && mod.banner)) {
-        if (!Picture(menu,panel,mod,picture,{},true)) Detach(picture);
+        if (!Picture(menu,panel,mod,picture,{},this)) Detach(picture);
     }
     if (!picture && mod.layout!=mcm::PageLayout::Split) {
         bool usable=false;
         for (const auto& f:mod.fields) {
-            if (f.page==scope && !f.preview.empty() && !mcm::ReadArtwork(mod,f.preview).empty()) {
+            if (f.unavailable || f.page!=scope) continue;
+            if (!f.previewTexture.empty() || (!f.preview.empty() && !mcm::ReadArtwork(mod,f.preview).empty())) {
                 usable=true;
                 break;
             }
         }
         if (!usable) return fail();
-        if (mod.banner && !mod.thumbnail && !Picture(menu,panel,mod,picture,{},true)) Detach(picture);
+        if (mod.banner && !mod.thumbnail && !Picture(menu,panel,mod,picture,{},this)) Detach(picture);
     }
     label=LayoutText(menu,panel,font,24,460,304);
     value=LayoutText(menu,panel,font,340,460,164);
@@ -2115,12 +2163,17 @@ bool SplitPreview::Open(Obj menu,const mcm::Mod& mod,const std::wstring& scope) 
 bool SplitPreview::Update(Obj menu,const mcm::Mod& mod,int index,int draft) {
     WidgetBatch draw;
     const auto* f=mod.Contains(index) ? &mod.fields[index] : nullptr;
-    const auto name=f ? f->preview : std::wstring{};
+    const bool texture=f && !f->previewTexture.empty();
+    const auto name=texture ? f->previewTexture : f ? f->preview : std::wstring{};
     if (source!=name) {
+        ReleaseTexture();
         Detach(picture);
         source=name;
-        if (!name.empty() && !Picture(menu,panel,mod,picture,name,true)) Detach(picture);
-        if (!picture && (mod.banner || mod.thumbnail) && !Picture(menu,panel,mod,picture,{},true)) Detach(picture);
+        if (texture) {
+            const auto asset=LoadPreviewTexture(name);
+            if (asset && !Picture(menu,panel,mod,picture,{},this,asset)) Detach(picture);
+        } else if (!name.empty() && !Picture(menu,panel,mod,picture,name,this)) Detach(picture);
+        if (!picture && (mod.banner || mod.thumbnail) && !Picture(menu,panel,mod,picture,{},this)) Detach(picture);
     }
     const auto choice=draft>=0 ? draft : f ? f->saved : -1;
     const bool compare=f && f->Contains(f->saved) && f->Contains(choice) && choice!=f->saved;

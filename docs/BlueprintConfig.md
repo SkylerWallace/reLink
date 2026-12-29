@@ -219,6 +219,30 @@ all settings together and turn off Split Preview, use
   the problem and ignores the entire override. If the tab strip cannot
   be drawn, the full settings list remains available.
 
+### Preview images
+
+Split Preview uses the mod thumbnail for the Enabled row. A verified
+independent client can also supply outfit images in the Character Data
+array of its cooked `PDA_ModData_Character` asset. A single distinct
+local preview is used automatically for the settings. When there are
+multiple images, choose a one-based entry number from the
+`Blueprint preview` log lines. Template entries still count, so the
+numbers can have gaps.
+
+Set `preview` on a tab to supply its default image. The optional top-level
+`previews` object overrides individual settings with or without tabs.
+For example, these two entries select different images in Virgin Killer
+1.0.3 while keeping a single settings list.
+
+```json
+{"schema":1,"plugin":"VirginKiller","previews":{"tifaxmasnails":1,"aerithxmasnails":3}}
+```
+
+Numbers reference the plugin's own preview entries. Paths, external
+assets, and template slots are invalid. A texture that fails to load
+falls back to the mod thumbnail. A character catalog alone provides
+no settings or actor registration.
+
 ## Controls and persistence
 
 | Declared type | Native control | Provider supplies |

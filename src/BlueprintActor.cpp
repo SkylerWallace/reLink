@@ -610,6 +610,10 @@ void CALLBACK PartyHost::Poll(HWND,UINT,UINT_PTR id,DWORD) {
 }
 }
 
+Obj LoadPreviewTexture(const std::wstring& path) {
+    return LoadClass(path,false,"Texture2D");
+}
+
 Obj LoadMenuSprite(const wchar_t* path) {
     return LoadClass(path,false,"PaperSprite");
 }

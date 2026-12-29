@@ -466,7 +466,7 @@ void BindPage(Mod& mod,const Provider& p) {
     next.manifest=std::to_wstring(p.token);
     next.readOnly=false;
     next.live=true;
-    ApplyBlueprintLayout(next,p.plugin);
+    ApplyBlueprintLayout(next,p.plugin,p.automatic.previews);
     if (p.automatic.dynamicOptions) {
         const auto available=std::count_if(next.fields.begin(),next.fields.end(),
             [](const Field& f){return !f.unavailable;});

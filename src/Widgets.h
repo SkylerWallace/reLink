@@ -8,7 +8,7 @@
 #include "Overflow.h"
 
 namespace settings::report { struct FrameSample; }
-namespace settings::mcm { struct Mod; enum class Presentation; }
+namespace settings::mcm { struct Mod; enum class Presentation; enum class ActionKind; }
 
 // Game-thread only. Objects are borrowed for the current UI dispatch.
 namespace settings::ui {
@@ -214,6 +214,7 @@ struct WorldStrip {
 };
 bool PaintedBounds(Obj widget, Bounds& bounds);
 bool CategoryLabel(Obj text,const std::wstring& label,bool& shortened);
+bool ActionValue(Obj cell,mcm::ActionKind kind,const std::wstring& caption,bool split);
 bool SettingLabel(Obj cell,const std::wstring& label,bool split,bool& shortened);
 void TrackTitle(Obj cell=0, const std::wstring& full={});
 void RecycleTitle(Obj cell);

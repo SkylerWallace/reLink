@@ -1919,6 +1919,20 @@ Scroll to Yuffie and verify that the thumbnail stays visible while the
 preview tracks focus. Toggle the last setting, leave the page, reopen it,
 and restore the original value. Cancel Restore All and verify that Back
 returns directly to the selected mod. Confirm that stock Options recovers.
+
+#### Action column
+
+- In reLink Settings, verify the crisp Create label, Browse... with one folder glyph,
+  and transparent action backgrounds. Cancel the picker and check the original profile.
+- Open a nested manifest page with conditional settings, then return
+  and change the condition. Check the count and chevron after refresh.
+  Dynamic links should open without querying child providers during paint.
+- Check a single action, a folder action, and a regular dropdown in
+  recycled rows. Verify labels in List and Split Preview, keyboard and
+  controller activation, cancellation, and cleanup on returning to Options.
+
+- In Search & Filter, verify that Clear uses the same raised command as Create.
+  Activate it once, check the full list, and reopen the filter dropdown.
 #### Browser wrapping
 
 - With several screens of mods, press Up on the first row and Down on

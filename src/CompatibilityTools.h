@@ -13,7 +13,11 @@ inline Text Label(Text value,size_t limit=32) {
     return value;
 }
 inline Field Row(Text label,Text value,Text help,Text action={}) {
-    return {action,Label(label),Label(help,240),Control::Dropdown,{Label(value,38)}};
+    Field row{action,Label(label),Label(help,240),Control::Dropdown,{Label(value,38)}};
+    // These are the inspector's own commands. Pin rows display their state.
+    if (action==L"apply") row.column=ActionKind::Apply;
+    else if (!action.empty() && action.rfind(L"pin:",0)!=0) row.column=ActionKind::Page;
+    return row;
 }
 
 inline Text Key(fs::path path) {

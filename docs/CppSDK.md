@@ -246,6 +246,18 @@ count 1, and initial 0. Return 0 on success. A query with -1 must have
 no side effects. Perform the action only when invoked with 0. Reset All
 does not run actions. Descriptor sizes and existing flags are unchanged.
 
+### Action column
+
+A one-press button displays its action label with a checkmark. Use a
+short verb such as **Apply** or **Create**. The generic **OK** caption
+displays as **Apply**. An action with a visible folder picker choice
+gets a folder glyph automatically. Direct folder pickers show **Browse...** with one folder glyph. For an action
+that opens Explorer itself, set `RF_PAGE_OPEN_FOLDER` on the action
+field. This optional flag only changes the glyphs. The provider still
+owns the callback. Older hosts that reject unknown flags require the
+original descriptor. Nested links display a chevron. Dynamic pages
+load only when opened.
+
 ## Dynamic pages
 
 For a searchable dropdown with icons, create an `RF_IconSearchRow`.

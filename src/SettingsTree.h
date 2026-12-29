@@ -67,6 +67,7 @@ private:
         if (row.kind == RF_NODE_LINK) {
             if (row.count || row.choices || row.initial || row.saved || row.active) return false;
             field.action = true;
+            field.column = ActionKind::Page;
             field.choices = {L"Open..."};
         } else if (!CopyChoices(row, field)) {
             return false;

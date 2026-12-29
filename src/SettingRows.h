@@ -14,12 +14,22 @@ struct SettingRows {
     std::wstring scope;
     int tab{-1};
     std::vector<std::wstring> links;
+    std::vector<unsigned> linkCounts;
     bool Link(int key) const { return key<=linkBase && size_t(linkBase-key)<links.size(); }
     const std::wstring& Label(int key) const { return links[linkBase-key]; }
-    void AddLink(const std::wstring& label) {
-        if (std::find(links.begin(),links.end(),label)!=links.end()) return;
+    std::wstring LinkCaption(int key) const {
+        const auto n=linkCounts[linkBase-key];
+        return n ? std::to_wstring(n)+(n==1 ? L" setting" : L" settings") : L"Open";
+    }
+    void AddLink(const std::wstring& label,bool setting=false) {
+        const auto it=std::find(links.begin(),links.end(),label);
+        if (it!=links.end()) {
+            if (setting) ++linkCounts[it-links.begin()];
+            return;
+        }
         items.push_back(linkBase-int(links.size()));
         links.push_back(label);
+        linkCounts.push_back(setting ? 1u : 0u);
     }
     std::set<std::wstring> folded;
     std::vector<int> items;
@@ -27,6 +37,7 @@ struct SettingRows {
     void Build(const Mod& mod) {
         items.clear();
         links.clear();
+        linkCounts.clear();
         const int first=int(mod.manager.first);
         const bool clientSwitch=mod.client && mod.Contains(first) && mod.fields[first].command==Command::Enabled;
         const int enabled=(mod.Managed() || clientSwitch) && scope.empty() ? first : -1;
@@ -54,7 +65,7 @@ struct SettingRows {
             if (!f.Within(scope)) continue;
             if (scope!=f.page) {
                 size_t start=scope.empty() ? 0 : scope.size()+1;
-                AddLink(f.page.substr(start,f.page.find(L'/',start)-start));
+                AddLink(f.page.substr(start,f.page.find(L'/',start)-start),true);
                 last.clear();
                 continue;
             }

@@ -102,6 +102,7 @@ void LibraryPage::Insert(Registry& mods) {
     if (browserTest) page.id = L"@framework";
     page.name = L"reLink Settings";
     page.fields = {{L"", L"External Mod Directory", L"Browse", Control::Dropdown, {L"Not configured"}}};
+    page.fields.front().column=reportTest ? ActionKind::Apply : ActionKind::Folder;
     if (reportTest) {
         page.fields.front().choices={L"Open Report..."};
         page.fields.front().directory=-5;
@@ -138,6 +139,7 @@ bool LibraryPage::Save(Registry& pages, std::wstring&) {
     };
     page.fields[0].directory = -2;
     page.fields[1].directory = -1;
+    page.fields[1].column=ActionKind::Folder;
     page.libraryPending = true;
     pages.resize(16);
     return true;
@@ -473,6 +475,11 @@ void ChoiceBar::Draw(Obj,Obj,int first,int shown,int total,float) {
 }
 bool LabelIcon(Obj,const wchar_t* path,bool) { return path!=nullptr; }
 bool ChoiceIcon(Obj,const wchar_t*) { return true; }
+mcm::ActionKind lastColumn{};
+bool ActionValue(Obj widget,mcm::ActionKind kind,const std::wstring& captionText,bool) {
+    lastColumn=kind;
+    return SetText(Find(widget,"Txt_AbilityName"),captionText.c_str());
+}
 bool Indicator(Obj,mcm::Presentation,bool,bool) { return true; }
 void Preview(Obj,const mcm::Mod&,Obj&,const std::wstring&) {}
 void RemoveHeader(Obj (&widgets)[3]) {
@@ -635,6 +642,21 @@ int main() {
         tree.base.preferences=3;
         rows.Build(joined);
         assert((rows.items==std::vector<int>{3,SettingRows::divider,0,1,2,SettingRows::linkBase}));
+        assert(rows.LinkCaption(SettingRows::linkBase)==L"Open");
+        Mod nestedPage;
+        nestedPage.fields.resize(3);
+        nestedPage.fields[1].page=L"Camera";
+        nestedPage.fields[2].page=L"Camera/Framing";
+        nestedPage.fields[2].parent=0;
+        nestedPage.fields[2].required=1;
+        rows.Build(nestedPage);
+        assert(rows.LinkCaption(SettingRows::linkBase)==L"1 setting");
+        nestedPage.fields[0].saved=1;
+        rows.Build(nestedPage);
+        assert(rows.LinkCaption(SettingRows::linkBase)==L"2 settings");
+        nestedPage.fields[2].unavailable=true;
+        rows.Build(nestedPage);
+        assert(rows.LinkCaption(SettingRows::linkBase)==L"1 setting");
         rows.Build(pack);
         assert((rows.items==std::vector<int>{0}));
         menuList.field=true;
@@ -832,8 +854,14 @@ int main() {
     assert(Before(Category(PressCategory,7))==Action::Open);
     Before(Category(PressCategory,0));
     assert(optionCount==2);
+    Before(Category(SetupOption,1));
+    assert(settings::ui::lastColumn==ActionKind::Page && valueText==L"2 settings");
+    Before(Category(SelectOption,1));
+    assert(guide.find(L"Open")!=guide.npos);
     Before(Category(PressOption,1));
     assert(optionCount==2 && optionFocus==0);
+    Before(Category(SetupOption,0));
+    assert(settings::ui::lastColumn==ActionKind::Page && valueText==L"1 setting");
     Before(Category(PressOption,1));
     assert(optionCount==1);
     Before(Category(PressOption,0));
@@ -1293,6 +1321,8 @@ int main() {
     Begin(7);
     assert(Before(Category(PressCategory,7))==Action::Open);
     assert(Before(Category(PressCategory,0))==Action::Consume);
+    Before(Category(SetupOption,0));
+    assert(settings::ui::lastColumn==ActionKind::Apply && valueText==L"Create" && !startup::requestedReport);
     assert(Before(Category(PressOption,0))==Action::Consume);
     assert(startup::requestedReport==1 && !answer);
     assert(PageKey(menu,true,false) && PageKey(menu,true,false));
@@ -1301,7 +1331,7 @@ int main() {
     Begin(7);
     assert(Before(Category(PressCategory, 7)) == Action::Open && count == 1);
     assert(Before(Category(PressCategory, 0)) == Action::Consume && optionCount == 1);
-    assert(valueText == L"Not configured" && guide == navigation);
+    assert(settings::ui::lastColumn==ActionKind::Folder && valueText==L"Browse..." && guide.find(L"Browse")!=guide.npos);
     assert(!OpenDefaults(menu) && !EditorKey(menu, "Gamepad_FaceButton_Left", false));
     assert(Before(Category(PressOption, 0)) == Action::Consume && answer);
     Reply(0);
@@ -1311,7 +1341,7 @@ int main() {
     Before(Category(SetupOption,0));
     assert(rowLabel == L"Enable External Mods" && valueText == L"On");
     Before(Category(SetupOption,1));
-    assert(rowLabel == L"Add External Mod Directory" && valueText == L"Browse...");
+    assert(rowLabel == L"Add External Mod Directory" && valueText==L"Browse...");
     assert(count == 16 && scrollRows == 14 && focus == 0);
     assert(PageKey(menu, true, false) && PageKey(menu, true, false) && answer);
     Reply(0);
@@ -1576,6 +1606,8 @@ int main() {
     assert(focus == 4 && EditorKey(menu,"Gamepad_FaceButton_Top",false) && answer);
     Reply(1);
     Before(Category(PressCategory,2));
+    Before(Category(SetupOption,3));
+    assert(rowLabel==L"Clear Search & Filters" && settings::ui::lastColumn==ActionKind::Apply && valueText==L"Clear");
     Before(Category(PressOption,3));
     assert(count == 22);
     Before(Category(PressCategory,2));

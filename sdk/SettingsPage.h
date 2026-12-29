@@ -12,7 +12,8 @@ extern "C" {
 enum { RF_SETTINGS_PAGE_V1 = 1, RF_PAGE_TOGGLE = 1, RF_PAGE_DROPDOWN = 2,
        RF_PAGE_RESTART = 4, RF_PAGE_TITLE_LAST = 8,
        RF_PAGE_CHECKBOX = 16, RF_PAGE_SWITCH = 32, RF_PAGE_RADIO = 64,
-       RF_PAGE_BUTTON = 128, RF_PAGE_CONFIRM_NONDEFAULT = 256 };
+       RF_PAGE_BUTTON = 128, RF_PAGE_CONFIRM_NONDEFAULT = 256,
+       RF_PAGE_OPEN_FOLDER = 512 }; // Action opens Explorer itself. Presentation only.
 
 // -1 queries the displayed index. Other inputs execute the selected action.
 // Return the new displayed index or -1 on failure. Optional help is UTF-16.

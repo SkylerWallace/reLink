@@ -17,6 +17,8 @@ enum class Presentation { Native, Checkbox, Switch, Radio, Number, Text, Search,
 
 enum class Apply { Stored, Live, Restart };
 enum class PageLayout { Auto, List, Split };
+// Presentation only. Input and persistence stay with the original row.
+enum class ActionKind { None, Apply, Page, Folder };
 struct Binding {
     std::wstring file, section, key;
     bool ini{}, explicitFile{};
@@ -55,6 +57,7 @@ struct Field {
     std::wstring labelIcon;
     bool dividerBefore{};
     bool unavailable{}; // A registered RML key absent from the live configuration.
+    ActionKind column{};
     // Free text keeps only default, saved, effective, and at most one draft.
     int Stage(const std::wstring& value) {
         if (presentation != Presentation::Text || value.size()>24 ||

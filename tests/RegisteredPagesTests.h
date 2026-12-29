@@ -91,6 +91,7 @@ inline void Check() {
         return RF_TREE_OK;
     };
     assert(pages::Descriptor(&api.base) && tree.Load(&api,L"") && tree.tabs);
+    assert(tree.view.fields.front().column==ActionKind::Page);
     assert(tree.ChildPath(0)==L"audio" && !tree.view.fields.front().labelIcon.empty());
     tabbed.base.style=nullptr;
     assert(tree.Load(&api,L"config") && tree.tabs && tree.ChildPath(1)==L"config/display");
@@ -113,6 +114,14 @@ inline void Check() {
     button.count=1;
     button.folderMask=button.immediateMask=0;
     assert(pages::MakeField(button,true).presentation==Presentation::Button);
+    assert(pages::MakeField(button,true).column==ActionKind::Apply);
+    auto folder=button;
+    folder.flags|=RF_PAGE_OPEN_FOLDER;
+    assert(pages::MakeField(folder,true).column==ActionKind::Folder);
+    folder=fields[2];
+    folder.folderMask=4;
+    assert(pages::MakeField(folder,true).column==ActionKind::Folder);
+    assert(pages::MakeField(folder,false).column==ActionKind::None);
     static int buttonCalls{};
     button.action=[](int index,const wchar_t*,wchar_t*,uint32_t) {
         if (index==0) ++buttonCalls;
@@ -122,6 +131,11 @@ inline void Check() {
     assert(pages::Action(item,button,-1,nullptr) && !buttonCalls);
     assert(pages::Action(item,button,0,nullptr) && buttonCalls==1);
     auto bad=page;
+    RF_PageField invalid[]={fields[0],fields[1],fields[2]};
+    invalid[0].flags|=RF_PAGE_OPEN_FOLDER;
+    bad.fields=invalid;
+    assert(!pages::Register(&bad));
+    bad=page;
     bad.version=2;
     assert(!pages::Register(&bad));
     bad=page;
@@ -144,6 +158,7 @@ inline void Check() {
     auto& mod=mods[0];
     auto& action=mod.fields[2];
     assert(action.action && action.choices.size()==3 && action.Immediate(2));
+    assert(action.column==ActionKind::Folder && mod.fields.front().column==ActionKind::None);
     auto cancel=[](std::wstring&){return std::wstring{};};
     auto pick=[](std::wstring&){return std::wstring(L"chosen");};
     assert(pages::Save(mod,2,1,cancel) && !actions);

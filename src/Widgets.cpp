@@ -1620,8 +1620,20 @@ void Preview(Obj menu,const mcm::Mod& mod,Obj& image,const std::wstring& name) {
 // The settings list recycles cells. Keep one decoration per mounted cell,
 // separate from the title, button, cursor, and native selection animations.
 namespace {
-constexpr int labelMark = -2, dividerMark = -3;
-struct Mark { Obj cell{},root{},image{}; int key{}; };
+constexpr int labelMark = -2, dividerMark = -3, actionMark = -4;
+struct Mark {
+    Obj cell{},root{},image{};
+    int key{};
+    struct Backing { Obj widget,slot; float opacity; };
+    std::vector<Backing> backing;
+    void Remove() {
+        Detach(image);
+        for (auto& part:backing)
+            if (IsA(part.widget,"EndImage") && Property(part.widget,"Slot")==part.slot &&
+                Property(part.slot,"Parent")==root)
+                Invoke(part.widget,"Widget","SetRenderOpacity",&part.opacity,4);
+    }
+};
 thread_local std::vector<Mark> marks;
 }
 bool Indicator(Obj cell,mcm::Presentation style,bool checked,bool popup) {
@@ -1690,7 +1702,7 @@ bool LabelIcon(Obj cell,const wchar_t* path,bool divider) {
     // Recycled cells can have both a left decoration and a value indicator.
     for (auto it=marks.begin();it!=marks.end();) {
         if (it->cell!=cell || it->key>labelMark) { ++it; continue; }
-        Detach(it->image);
+        it->Remove();
         it=marks.erase(it);
     }
     if (divider) {
@@ -1707,7 +1719,7 @@ bool LabelIcon(Obj cell,const wchar_t* path,bool divider) {
 }
 
 void RemoveHeader(Obj (&widgets)[3]) {
-    for (auto& item:marks) Detach(item.image);
+    for (auto& item:marks) item.Remove();
     marks.clear();
     for (auto& widget : widgets) Detach(widget);
 }
@@ -1894,6 +1906,75 @@ void Accent(Obj text,TextTint color,uint8_t alignment) {
     Invoke(text,"EndTextBlock","SetBottomColorAndOpacity",&color,sizeof color);
     Invoke(text,"EndTextBlock","SetJustification",&alignment,1);
 }
+}
+
+// Keep the stock button, title, focus animation, and hit area. The right
+// column is one non-interactive layer, removed with the cell's label marks.
+bool ActionValue(Obj cell,mcm::ActionKind kind,const std::wstring& caption,bool split) {
+    using mcm::ActionKind;
+    WidgetBatch draw;
+    const auto value=Find(cell,"Txt_AbilityName");
+    const auto root=Find(cell,"All_BattleSetting_Btn");
+    const bool apply=kind==ActionKind::Apply, folder=kind==ActionKind::Folder;
+    const auto font=Property(apply ? Find(cell,"Txt_Title") : value,"Font");
+    Obj panel{},image{};
+    auto fallback=[&] {
+        Detach(panel);
+        Trace("MCM action column fallback kind=%d",int(kind));
+        return SetText(value,caption.c_str());
+    };
+    if (!IsA(root,"EndCanvasPanel") || !IsA(font,"EndFont")) return fallback();
+    const float width=split ? 520.f*listScale : 520.f;
+    panel=Spawn(cell,"EndCanvasPanel");
+    if (!Place(root,panel,760,0,width,48)) return fallback();
+    if (split) {
+        float pivot[]{0,0}, scale[]{1/listScale,1};
+        if (!Invoke(panel,"Widget","SetRenderTransformPivot",pivot,sizeof pivot) ||
+            !Invoke(panel,"Widget","SetRenderScale",scale,sizeof scale)) return fallback();
+    }
+    auto texture=[&](const auto& mask) { return TextureImage(cell,mask,sizeof mask,image); };
+    const bool loaded=split ?
+        (apply ? texture(actionSplitApply) : folder ? texture(actionSplitFolder) : texture(actionSplitPage)) :
+        (apply ? texture(actionListApply) : folder ? texture(actionListFolder) : texture(actionListPage));
+    if (!loaded || !Place(panel,image,0,0,width,48)) return fallback();
+    if (!caption.empty()) {
+        const auto left=apply ? width-177 : 14.f;
+        const auto right=apply ? width-31 : width-64;
+        const auto text=RowText(cell,panel,font,left,right-left,48);
+        if (!text || !SetText(text,caption.c_str())) return fallback();
+        if (apply) {
+            // The light command plate needs a single, crisp foreground.
+            float clear[]{0,0,0,0}, offset[]{0,0};
+            Invoke(text,"EndTextBlock","SetShadowColorAndOpacity",clear,sizeof clear);
+            Invoke(text,"EndTextBlock","SetShadowOffset",offset,sizeof offset);
+            Accent(text,{{.004f,.022f,.075f,1}},1);
+        } else {
+            StyleText(text,false);
+            Accent(text,{{.87f,.95f,1,1}},2);
+        }
+    }
+    if (!SetText(value,L"")) return fallback();
+    Mark mark{cell,root,panel,actionMark};
+    // A stock value has a light plate under the text. Borrow only images
+    // in the value column. Keep the full-row selection artwork untouched.
+    int count{};
+    if (Invoke(root,"PanelWidget","GetChildrenCount",&count,4) && count<=64) {
+        for (int i=0;i<count;++i) {
+            struct { int index,pad; Obj widget; } child{i,0,0};
+            if (!Invoke(root,"PanelWidget","GetChildAt",&child,sizeof child) ||
+                !IsA(child.widget,"EndImage")) continue;
+            const auto slot=Property(child.widget,"Slot");
+            RowBounds box{};
+            float opacity{},zero{};
+            if (Invoke(slot,canvasSlot,"GetLayout",&box,sizeof box) && box.left==box.right &&
+                box.width>=300 && box.width<=600 && box.x+1280*box.left-box.width*box.alignX>=700 &&
+                LayoutValue(child.widget,"Widget","RenderOpacity",opacity) && std::isfinite(opacity) &&
+                Invoke(child.widget,"Widget","SetRenderOpacity",&zero,4))
+                mark.backing.push_back({child.widget,slot,opacity});
+        }
+    }
+    marks.push_back(std::move(mark));
+    return true;
 }
 
 static bool ScrollImage(Obj menu,Obj canvas,Obj& image,float width,float height,bool foreground) {
@@ -2430,7 +2511,7 @@ bool SplitPreview::FitCell(Obj cell) {
     WidgetBatch draw;
     auto fit=[&](Obj text) { return FitPart(*this,text,1/listScale,0,cell); };
     for (const auto& mark:marks) {
-        if (mark.cell!=cell || mark.key==dividerMark) continue;
+        if (mark.cell!=cell || mark.key==dividerMark || mark.key==actionMark) continue;
         const bool wide=mark.key==3 || mark.key==4;
         if (!FitPart(*this,mark.image,1/listScale,wide ? -32.f : 0.f,cell)) return false;
     }
@@ -2626,6 +2707,12 @@ void RestoreActionRows() {
     actionCursor.Restore();
     for (auto& row : actionRows) row.Restore();
     actionRows.clear();
+    // Tools use command plates without opening an editor header.
+    for (auto it=marks.begin();it!=marks.end();) {
+        if (it->key!=actionMark) { ++it; continue; }
+        it->Remove();
+        it=marks.erase(it);
+    }
     actionFocus = -1;
 }
 

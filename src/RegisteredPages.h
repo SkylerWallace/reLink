@@ -50,7 +50,8 @@ inline bool Register(const RF_SettingsPage* p, bool duringStartup=false) {
     for (unsigned i=0;i<p->count;++i) {
         const auto& f=p->fields[i];
         const bool toggle=(f.flags&RF_PAGE_TOGGLE)!=0;
-        const auto style=f.flags&~(15u|RF_PAGE_CONFIRM_NONDEFAULT);
+        const auto style=f.flags&~(15u|RF_PAGE_CONFIRM_NONDEFAULT|RF_PAGE_OPEN_FOLDER);
+        if ((f.flags&RF_PAGE_OPEN_FOLDER) && !f.action) return false;
         if ((f.flags&RF_PAGE_CONFIRM_NONDEFAULT) && f.action) return false;
         const bool button=style==RF_PAGE_BUTTON;
         if (style && !(toggle && (style==RF_PAGE_CHECKBOX || style==RF_PAGE_SWITCH)) &&
@@ -86,6 +87,9 @@ inline Field MakeField(const RF_PageField& spec, bool title) {
     field.confirmNondefault=(spec.flags&RF_PAGE_CONFIRM_NONDEFAULT)!=0;
     field.immediateMask=spec.immediateMask;
     const auto count=spec.count-unsigned(!title && (spec.flags&RF_PAGE_TITLE_LAST));
+    if (spec.action && ((spec.flags&RF_PAGE_OPEN_FOLDER) || (spec.folderMask & ((1u<<count)-1))))
+        field.column=ActionKind::Folder;
+    else if (field.presentation==Presentation::Button) field.column=ActionKind::Apply;
     field.choices.assign(spec.choices,spec.choices+count);
     return field;
 }
@@ -136,6 +140,10 @@ inline void Actions(Registry& mods, bool title) {
         if (mod.fields.size()!=p.preferences) continue;
         for (unsigned j=p.preferences;j<p.count;++j) {
             auto field=MakeField(p.fields[j],title);
+            // The shipped paired module predates RF_PAGE_OPEN_FOLDER and
+            // calls Explorer directly, without a host folder picker.
+            if (!_wcsicmp(p.id,L"retrofits") && field.id==L"openCache")
+                field.column=ActionKind::Folder;
             field.saved=field.initial;
             field.active=field.initial;
             Action(field,p.fields[j],-1,nullptr);

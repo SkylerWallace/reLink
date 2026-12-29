@@ -75,6 +75,7 @@ void LibraryPage::Build(Mod& page) {
     }
     Field browse = Action(set.entries.empty() ? L"External Mod Directory" : L"Add External Mod Directory",
         L"Adds a folder to this profile. Mods installed in the game remain available.");
+    if (saved.valid) browse.column = ActionKind::Folder;
     browse.choices = {set.entries.empty() ? L"Not configured" : L"Browse..."};
     if (!saved.valid) {
         browse.help = L"Check your profile and external directory configuration. Your files were left unchanged.";
@@ -97,6 +98,7 @@ void LibraryPage::Build(Mod& page) {
     }
     auto report=Action(L"Create Bug Report",
         L"Open a local report with mod settings, crash details, equipment status, and file hashes. Review before sharing. Nothing is uploaded.",-5);
+    report.column=ActionKind::Apply;
     report.choices={L"Open Report..."};
     page.fields.push_back(std::move(report));
     for (const auto& id : CurrentDiscovery().duplicates) {

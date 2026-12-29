@@ -275,7 +275,17 @@ void Editor::Hints(bool open) {
                 mod.fields[focused].command==Command::Enabled);
             ui::FocusActionRow(list,action ? rows.Position(focused)+radioChoice : -1);
         }
-        const bool info = (mod.readOnly && !(mod.inspect && mod.Contains(focused) && !mod.fields[focused].id.empty())) || (mod.framework && mod.Contains(focused) && mod.fields[focused].directory == -3);
+        const auto* row=mod.Contains(focused) ? &mod.fields[focused] : nullptr;
+        const bool report=mod.framework && row && row->directory==-5;
+        const bool info=(mod.readOnly && !report && !(mod.inspect && row && !row->id.empty())) ||
+            (mod.framework && row && row->directory==-3);
+        const wchar_t* confirm=L"Confirm";
+        if (page) {
+            if (rows.Link(focused) || (row && row->column==ActionKind::Page)) confirm=L"Open";
+            else if (row && row->column==ActionKind::Folder)
+                confirm=mod.framework || row->presentation==Presentation::Button ? L"Browse" : L"Choose";
+            else if (row && row->column==ActionKind::Apply) confirm=report ? L"Create" : L"Apply";
+        }
         if (Typing() && mod.fields[edit.row].presentation==Presentation::Search)
             shortcut.Actions(menu, ActiveField().choices.size()>popupRows ?
                 L"<button=vert>\u00a0Choose    <button=horz>\u00a0Jump    <button=R3>\u00a0Steam Keyboard" :
@@ -292,8 +302,8 @@ void Editor::Hints(bool open) {
                 if (!extra.empty()) extra+=L"    ";
                 extra+=controller ? L"LB\u00a0Show World" : L"F3\u00a0Show World";
             }
-            shortcut.Actions(menu,extra.empty() ? nullptr : extra.c_str());
-        } else shortcut.Actions(menu, keys, info ? nullptr : L"Confirm");
+            shortcut.Actions(menu,extra.empty() ? nullptr : extra.c_str(),confirm);
+        } else shortcut.Actions(menu, keys, info ? nullptr : confirm);
     }
     ui::Notice(menu, notice, open && PendingRestart(mods) ? L"Restart pending" : nullptr, lightBackground);
 }
@@ -531,7 +541,7 @@ bool Editor::Render(const Event& e) {
         const auto& label=rows.Label(e.index);
         ui::Indicator(e.cell,Presentation::Native,false);
         return RowLabel(e.cell,e.index,label) &&
-               ui::SetText(ui::Find(e.cell,"Txt_AbilityName"),L"Open...") &&
+               ui::ActionValue(e.cell,ActionKind::Page,rows.LinkCaption(e.index),!!split.panel) &&
                ui::SetHelp(ui::Find(e.cell,"BattleSetting_Btn"),label.c_str());
     }
     if (e.kind==SetupOption && e.index<0 && mod.Contains(~e.index)) {
@@ -552,8 +562,19 @@ bool Editor::Render(const Event& e) {
         // the directory picker, toggles, and read-only package information.
         auto draw = [&](const std::wstring& value) {
             const auto label=(labelIcon ? L"        " : L"")+field.label;
-            return RowLabel(e.cell,e.index,label) &&
-                   ui::SetText(ui::Find(e.cell, "Txt_AbilityName"), value.c_str());
+            if (!RowLabel(e.cell,e.index,label)) return false;
+            if (field.column==ActionKind::None)
+                return ui::SetText(ui::Find(e.cell,"Txt_AbilityName"),value.c_str());
+            auto caption=value;
+            if (field.column==ActionKind::Page && tree.api) caption=L"Open";
+            // Keep the authored value for folder dropdowns.
+            if (field.column==ActionKind::Folder && (mod.framework || field.presentation==Presentation::Button))
+                caption=L"Browse...";
+            if (field.column==ActionKind::Apply) {
+                if (mod.framework && field.directory==-5) caption=L"Create";
+                else if (!_wcsicmp(value.c_str(),L"OK")) caption=L"Apply";
+            }
+            return ui::ActionValue(e.cell,field.column,caption,!!split.panel);
         };
         if (mod.framework || mod.readOnly) {
             return draw(field.choices[field.saved]) &&

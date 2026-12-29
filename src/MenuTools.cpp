@@ -170,6 +170,7 @@ bool MenuTools::Render(Editor& e, const Browser& browser, const Event& event) {
     int row = event.index;
     auto style = ui::RowStyle::Action;
     if (page == Filters) {
+        ui::LabelIcon(event.cell,nullptr,false); // Remove any recycled command plate.
         if (row==dividerRow) return ui::ActionRow(event.cell,row,ui::RowStyle::Heading,0,L"\u2014\u2014   View Options   \u2014\u2014");
         if (row==searchRow) return ui::ActionRow(event.cell,row,ui::RowStyle::Action,0,L"Search") &&
             ui::SetHelp(ui::Find(event.cell,"BattleSetting_Btn"),L"Search by mod name, author, or ID.");
@@ -184,7 +185,8 @@ bool MenuTools::Render(Editor& e, const Browser& browser, const Event& event) {
             help = L"Shows all installed mods without changing their load order.";
         }
         return ui::SetText(ui::Find(event.cell,"Txt_Title"),name.c_str()) &&
-               ui::SetText(ui::Find(event.cell,"Txt_AbilityName"),value.c_str()) &&
+               (row==clearRow ? ui::ActionValue(event.cell,ActionKind::Apply,value,false) :
+                   ui::SetText(ui::Find(event.cell,"Txt_AbilityName"),value.c_str())) &&
                ui::SetHelp(ui::Find(event.cell,"BattleSetting_Btn"),help.c_str());
     } else if (page == Position) {
         if (row == 0) name = L"Move Here";

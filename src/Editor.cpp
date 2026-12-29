@@ -532,7 +532,7 @@ bool Editor::Begin(int row, Mode next) {
         ? ui::Panel(gaugePanel, true, offset) && ui::Count(gauge, GaugeCells(field)) && DrawSlider()
         : ui::Panel(popup, true, offset) && ShowChoices());
     busy = false;
-    if (slider && ok && !failed) ListenForMouse(menu, !fieldMode, !fieldMode);
+    if (slider && ok && !failed) ListenForMouse(menu, !fieldMode, true);
     if (mode == Mode::Restart) Trace("MCM restart prompt row=%d all=%d", row, resetAll);
     else if (mode != Mode::Value) Trace("MCM defaults row=%d confirm=%d", row, mode == Mode::ConfirmAll);
     Trace("MCM edit row=%d index=%d ok=%d", row, edit.draft, ok && !failed);

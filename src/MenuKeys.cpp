@@ -34,8 +34,7 @@ struct Mouse {
     HWND window{};
     HHOOK hook{};
     uintptr_t menu{};
-    bool slider{},vertical{};
-    int remainder{};
+    MenuInput input;
     OrderPress press{};
     bool dragging{},searchPress{};
     int last{}, startY{};
@@ -135,7 +134,7 @@ void CALLBACK PollGauge(HWND,UINT,UINT_PTR timer,DWORD) {
     const auto mask=state.Gamepad.wButtons;
     const int step=gauge.pad.Sample((mask&XINPUT_GAMEPAD_DPAD_LEFT)!=0,
         (mask&XINPUT_GAMEPAD_DPAD_RIGHT)!=0,GetTickCount64(),
-        mouse.vertical && (mask&XINPUT_GAMEPAD_DPAD_UP),mouse.vertical && (mask&XINPUT_GAMEPAD_DPAD_DOWN));
+        mouse.input.slider && (mask&XINPUT_GAMEPAD_DPAD_UP),mouse.input.slider && (mask&XINPUT_GAMEPAD_DPAD_DOWN));
     if (step) EditorKey(gauge.menu,step==10 ? "Gamepad_DPad_Up" : step==-10 ? "Gamepad_DPad_Down" :
                         step>0 ? "Gamepad_DPad_Right" : "Gamepad_DPad_Left",false);
 }
@@ -234,9 +233,9 @@ bool ArrowJump(const MSG& msg) {
     if (msg.message != WM_KEYDOWN || msg.wParam < VK_LEFT || msg.wParam > VK_DOWN ||
         ((GetKeyState(VK_CONTROL) | GetKeyState(VK_SHIFT) | GetKeyState(VK_MENU)) & 0x8000)) return false;
     if (msg.wParam==VK_UP || msg.wParam==VK_DOWN)
-        return mouse.vertical && EditorKey(mouse.menu,msg.wParam==VK_UP ? "Up" : "Down",false);
+        return mouse.input.arrows && mouse.input.slider && EditorKey(mouse.menu,msg.wParam==VK_UP ? "Up" : "Down",false);
     const bool right = msg.wParam == VK_RIGHT;
-    return mouse.slider ? EditorKey(mouse.menu,right ? "Right" : "Left",false) : JumpOrder(mouse.menu,right);
+    return mouse.input.arrows ? EditorKey(mouse.menu,right ? "Right" : "Left",false) : JumpOrder(mouse.menu,right);
 }
 
 LRESULT CALLBACK OnMouse(int code, WPARAM action, LPARAM data) {
@@ -249,10 +248,11 @@ LRESULT CALLBACK OnMouse(int code, WPARAM action, LPARAM data) {
         else if (ArrowJump(*message) || DragOrder(*message)) message->message = WM_NULL;
         else if (message->message == WM_MBUTTONDOWN) {
             if (OpenDefaults(mouse.menu)) message->message = WM_NULL;
-        } else if (mouse.slider && message->message == WM_MOUSEWHEEL) {
-            const int distance = mouse.remainder + GET_WHEEL_DELTA_WPARAM(message->wParam);
-            mouse.remainder = distance % WHEEL_DELTA;
-            if (SliderWheel(mouse.menu, distance / WHEEL_DELTA)) message->message = WM_NULL;
+        } else if ((mouse.input.arrows || mouse.input.slider) && message->message == WM_MOUSEWHEEL) {
+            const auto keys=message->wParam;
+            const int steps=mouse.input.Wheel(GET_WHEEL_DELTA_WPARAM(keys),WHEEL_DELTA,
+                                              (GET_KEYSTATE_WPARAM(keys)&MK_SHIFT)!=0);
+            if (SliderWheel(mouse.menu,steps)) message->message=WM_NULL;
         }
     }
     return CallNextHookEx(nullptr, code, action, data);
@@ -270,7 +270,7 @@ void* OnKey(uintptr_t menu, void* reply, const void* geometry, const unsigned ch
         // If the native callback also fires, consume it without a second step.
         const bool polled=named && gauge.menu==menu &&
             (!_stricmp(key,"Gamepad_DPad_Right") || !_stricmp(key,"Gamepad_DPad_Left") ||
-             (mouse.vertical && (!_stricmp(key,"Gamepad_DPad_Up") || !_stricmp(key,"Gamepad_DPad_Down"))));
+             (mouse.input.slider && (!_stricmp(key,"Gamepad_DPad_Up") || !_stricmp(key,"Gamepad_DPad_Down"))));
         if (polled || (named && EditorKey(menu,key,repeat)) || PageKey(menu,back && name==back,repeat))
             return reinterpret_cast<Handled>(listener.keys.handled)(reply);
     }
@@ -317,13 +317,11 @@ bool OpenSteamKeyboard(uintptr_t field,bool numeric) {
     return true;
 }
 
-void ListenForMouse(uintptr_t menu, bool slider, bool vertical) {
+void ListenForMouse(uintptr_t menu, bool arrows, bool slider) {
     WatchKeyboard(menu!=0);
-    WatchGauge(slider ? menu : 0);
+    WatchGauge(arrows ? menu : 0);
     if (menu && mouse.menu == menu && mouse.hook) {
-        mouse.slider = slider;
-        mouse.vertical = vertical;
-        mouse.remainder = 0;
+        mouse.input = {arrows,slider};
         return;
     }
     if (mouse.hook) UnhookWindowsHookEx(mouse.hook);
@@ -332,7 +330,7 @@ void ListenForMouse(uintptr_t menu, bool slider, bool vertical) {
     const auto window = GameWindow();
     const auto thread = GetCurrentThreadId();
     if (window && GetWindowThreadProcessId(window, nullptr) == thread) {
-        mouse = {window, SetWindowsHookExW(WH_GETMESSAGE, OnMouse, nullptr, thread), menu, slider, vertical};
+        mouse = {window, SetWindowsHookExW(WH_GETMESSAGE, OnMouse, nullptr, thread), menu, {arrows,slider}};
     }
     if (!mouse.hook) Trace("MCM mouse shortcuts unavailable on this window thread");
 }

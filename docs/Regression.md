@@ -1915,6 +1915,9 @@ Keep older title-only results separate from checks of the current DLL.
 3. Scroll the wheel on a slider. Only the preview should change. Check
    minimum, maximum, and the one-setting case. Confirm with a left click,
    cancel with a right click. Verify the wheel navigates rows again.
+   In title and field menus, check that a wheel notch moves one step,
+   Shift + wheel moves ten, and releasing Shift restores single steps.
+   Check both directions, both limits, and normal scrolling in dropdowns.
    On a slider with hundreds of values, hold Left or Right, then use Up
    and Down for ten-step jumps. Check the number, pointer, and gauge fill
    on keyboard, D-pad, and left stick in title and field menus. Cancel,

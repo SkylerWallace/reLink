@@ -22,7 +22,23 @@ PauseBinding FindPauseAction();
 KeyBinding FindKeys(uintptr_t table);
 bool BindKeys(uintptr_t menu);
 // Middle-click resets the highlighted value on a settings page. Gauges and scrolling dropdowns borrow the wheel.
-void ListenForMouse(uintptr_t menu, bool slider = false, bool vertical = false);
+// Field menus route arrows separately, but share slider wheel handling.
+void ListenForMouse(uintptr_t menu, bool arrows = false, bool slider = false);
+struct MenuInput {
+    bool arrows{},slider{};
+    int remainder{};
+    bool coarse{};
+
+    int Wheel(int delta,int notch,bool shift) {
+        // Don't promote a partial fine scroll to a jump on precision wheels.
+        const bool jump=slider && shift;
+        if (jump!=coarse) remainder=0;
+        coarse=jump;
+        const int distance=remainder+delta;
+        remainder=distance%notch;
+        return (distance/notch)*(jump ? 10 : 1);
+    }
+};
 // Steam may acknowledge an open request without showing the desktop
 // keyboard. Retry once, only while the editor is still open.
 struct KeyboardRequest {

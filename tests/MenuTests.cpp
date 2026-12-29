@@ -148,10 +148,14 @@ bool SaveOrder(Registry&,const std::vector<size_t>& order,bool,std::wstring&) {
     return true;
 }
 bool ScheduleExit(bool restart) { assert(restart); ++restarts; return true; }
-void ListenForMouse(Obj owner, bool slider, bool vertical) {
-    assert(!vertical || slider);
+MenuInput mouseInput;
+void ListenForMouse(Obj owner, bool arrows, bool slider) {
+    mouseInput={arrows,slider};
     mouseOwner = owner;
-    wheelOwner = slider ? owner : 0;
+    wheelOwner = arrows || slider ? owner : 0;
+}
+bool ScrollWheel(int delta,bool shift=false) {
+    return SliderWheel(wheelOwner,mouseInput.Wheel(delta,120,shift));
 }
 bool RestoreAllDefaults(Mod& mod,const std::wstring& scope) noexcept {
     for (auto& field : mod.fields) if (field.Within(scope)) field.saved = field.initial;
@@ -726,6 +730,7 @@ int main() {
         Before(Category(PressCategory,0));
         Before(Category(PressOption,2));
         assert(optionCount==3 && choiceCount==6 && choiceFocus==3 && wheelOwner==menu);
+        assert(mouseInput.Wheel(120,120,true)==1); // Shift never accelerates lists.
         assert(EditorKey(menu,"Gamepad_DPad_Left",false) && choiceFocus==3); // 18
         assert(EditorKey(menu,"Gamepad_DPad_Right",false) && choiceFocus==3); // 24
         assert(settings::ui::Select(choices,4) && choiceFocus==4); // 25
@@ -954,9 +959,18 @@ int main() {
     assert(gaugeChildren==cells && gaugeRefreshes==refreshes);
     assert(EditorKey(menu,"Gamepad_LeftStick_Down",false) && row==L"245");
     assert(gaugeChildren==cells+1 && gaugeRefreshes==refreshes);
+    assert(ScrollWheel(120) && row==L"246");
+    assert(ScrollWheel(240,true) && row==L"266");
+    assert(ScrollWheel(-120,true) && row==L"256");
+    assert(ScrollWheel(-120) && row==L"255");
+    assert(ScrollWheel(-60) && row==L"255");
+    assert(ScrollWheel(-60,true) && row==L"255");
+    assert(ScrollWheel(-60,true) && row==L"245");
     assert(EditorKey(menu,"Gamepad_DPad_Up",false) && row==L"255");
     assert(SliderWheel(menu,240) && EditorKey(menu,"Up",true) && row==L"500");
+    assert(ScrollWheel(120,true) && row==L"500");
     assert(EditorKey(menu,"Down",false) && row==L"490");
+    assert(ScrollWheel(-6000,true) && row==L"0");
     assert(PageKey(menu,true,false) && commits==beforeSlider);
     assert(Before(Category(PressOption, 1)) == Action::Consume);
     assert(EditorKey(menu,"Down",false) && row==L"244");
@@ -1427,10 +1441,16 @@ int main() {
     assert(FieldKey(menu,Key::Confirm) && FieldKey(menu,Key::Up));
     assert(FieldKey(menu,Key::Confirm) && commits==previousCommits+1 && committedValue==0);
     assert(FieldKey(menu,Key::Down) && FieldKey(menu,Key::Confirm));
+    assert(wheelOwner==menu && mouseInput.slider && !mouseInput.arrows);
+    assert(ScrollWheel(120,true) && row==L"264");
+    assert(ScrollWheel(-120) && row==L"263");
+    assert(ScrollWheel(-120,true) && row==L"253");
+    assert(ScrollWheel(120) && row==L"254");
     assert(FieldKey(menu,Key::Up) && row==L"264");
     assert(FieldKey(menu,Key::Left) && row==L"263");
     assert(FieldKey(menu,Key::Down) && row==L"253");
     assert(FieldKey(menu,Key::Back) && commits==previousCommits+1);
+    assert(!wheelOwner && !ScrollWheel(120,true));
     denseSlider=false;
     assert(FieldKey(menu,Key::Back) && focus==2);
     assert(FieldKey(menu,Key::Up) && focus==0);

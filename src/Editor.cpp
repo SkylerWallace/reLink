@@ -1,4 +1,5 @@
 #include "Editor.h"
+#include "SettingsLayout.h"
 #include "NativeIcons.h"
 #include "LiveSettings.h"
 #include "Startup.h"
@@ -38,26 +39,78 @@ bool Editor::CanReset(bool all) const {
     });
 }
 
+int Editor::VisibleRows() const { return visibleSettings-(tabs.panel ? 2 : 0); }
+
 std::wstring Editor::Caption() const {
+    if (tabs.panel && parents.size()==tabDepth) return tabLinks.view.fields[tabs.active].label;
     if (Nested()) return parents.back().label;
     return inset ? L"Settings" : Current().DisplayName();
 }
 
 bool Editor::ShowPage(int key) {
     busy=true;
+    split.Clear(menu);
+    artwork.clear();
+    if (inset && !tabs.panel && WantsSplit(Current(),rows.scope)) split.Open(menu,Current(),rows.scope);
+    if (inset && header[2]) ui::Visibility(header[2],split.panel ? 2 : 3);
     std::wstring trail;
     for (const auto& parent:parents) {
         if (!trail.empty()) trail+=L"  >  ";
         trail+=parent.label;
+        if (tabs.panel && &parent==&parents[tabDepth-1]) trail+=L"  >  "+tabLinks.view.fields[tabs.active].label;
     }
     if (tree.api) Current().name=Caption();
     rows.items.clear(); // Always restore the old viewport, even for equal counts.
-    const bool ok=(!inset || ui::SetText(header[1],Nested() ? trail.c_str() : Current().description.c_str())) &&
+    if (inset) inset=96.f+(tabs.panel ? tabs.Height()+16.f : 0.f);
+    const bool ok=ui::Panel(titlePanel,true,inset) && ui::Panel(listPanel,true,inset) &&
+        (!inset || ui::SetText(header[1],Nested() ? trail.c_str() : Current().description.c_str())) &&
         ui::SetText(title,Caption().c_str()) && Relayout(key);
     busy=false;
     Trace("MCM nested depth=%zu rows=%d focus=%d ok=%d",parents.size(),rows.Count(),focused,ok);
     Hints(true);
     return ok && !failed;
+}
+
+bool Editor::SelectTab(int index) {
+    if (!visible || busy || !tabs.panel || edit.Active() || !tabLinks.view.Contains(index)) return false;
+    if (index==tabs.active) return tabs.Scroll(tabs.Reveal(index),true);
+    busy=true;
+    const int old=tabs.active;
+    if (rows.tab>=0) {
+        const auto& mod=Current();
+        if (tabs.Show(menu,tabLinks.view,index,controller,fieldMode)) {
+            if (mod.Contains(focused)) tabFocus[old]=mod.fields[focused].id;
+            rows.tab=index;
+            int target=mod.tabs[index].fields.front();
+            for (int i:mod.tabs[index].fields)
+                if (mod.fields[i].id==tabFocus[index]) target=i;
+            if (!ui::SetText(title,Caption().c_str()) || !Relayout(target)) failed=true;
+            Trace("MCM layout tab=%d row=%d",index,focused);
+        }
+        busy=false;
+        Hints(true);
+        return true;
+    }
+    pages::TreePage child;
+    if (!child.Load(tabLinks.api,tabLinks.ChildPath(index)) ||
+        !tabs.Show(menu,tabLinks.view,index,controller,fieldMode)) {
+        busy=false;
+        ui::SetText(title,L"Page unavailable");
+        return true;
+    }
+    // A switch leaves the nested branch. Remember the root row by ID so
+    // providers can reorder or remove entries between visits.
+    const auto& root=parents.size()==tabDepth ? tree : parents[tabDepth].tree;
+    const int focus=parents.size()==tabDepth ? focused : parents[tabDepth].focus;
+    if (root.view.Contains(focus)) tabFocus[old]=root.view.fields[focus].id;
+    parents.resize(tabDepth);
+    rows={};
+    tree=std::move(child);
+    int target=0;
+    for (int i=0;tree.view.Contains(i);++i)
+        if (tree.view.fields[i].id==tabFocus[index]) target=i;
+    if (!ShowPage(target)) failed=true;
+    return true;
 }
 
 bool Editor::Navigate(int key) {
@@ -68,14 +121,19 @@ bool Editor::Navigate(int key) {
     pages::TreePage child;
     if (dynamic) {
         auto api=tree.api ? tree.api : reinterpret_cast<const RF_SettingsPageV2*>(mod.provider);
-        std::wstring route=tree.path;
-        if (tree.api) {
-            if (!route.empty()) route+=L"/";
-            route+=mod.fields[key].id;
-        }
+        const auto route=tree.api ? tree.ChildPath(key) : std::wstring{};
         if (parents.size()>=8 || !child.Load(api,route)) {
             Trace("MCM unavailable child page depth=%zu",parents.size());
             return ui::SetText(title,L"Page unavailable");
+        }
+        if (child.tabs && inset && !tabs.panel && parents.size()+1<8) {
+            pages::TreePage first;
+            if (first.Load(api,child.ChildPath(0)) && tabs.Show(menu,child.view,0,controller,fieldMode)) {
+                tabDepth=parents.size()+1;
+                tabFocus.assign(child.view.fields.size(),{});
+                tabLinks=std::move(child);
+                child=std::move(first);
+            }
         }
     } else next.scope=rows.scope.empty() ? label : rows.scope+L"/"+label;
     float offset{};
@@ -90,7 +148,8 @@ bool Editor::Navigate(int key) {
 bool Editor::Change(int row,int value,bool all,bool restore) {
     if (!tree.api) {
         auto& target=joined.provider ? mods[mods[selected].menuPage] : Current();
-        const bool saved=all ? RestoreAllDefaults(target,rows.scope) : Commit(target,row,value);
+        const auto& scope=rows.tab>=0 ? target.tabs[rows.tab].id : rows.scope;
+        const bool saved=all ? RestoreAllDefaults(target,scope) : Commit(target,row,value);
         if (saved && joined.provider) UpdateJoinedView();
         return saved;
     }
@@ -162,18 +221,41 @@ bool Editor::Prepare(Obj owner, Obj options) {
 }
 
 void Editor::SliderHints() {
-    shortcut.Actions(menu,controller ?
+    std::wstring extra=controller ?
         L"<button=horz>\u00a0Adjust    <button=vert>\u00a0Jump 10" :
-        L"<button=horz>\u00a0Adjust    Shift + Mouse Wheel\u00a0Jump 10");
+        L"<button=horz>\u00a0Adjust    Shift + Mouse Wheel\u00a0Jump 10";
+    if (fieldMode) extra+=controller ? L"    LB\u00a0Show World" : L"    F3\u00a0Show World";
+    shortcut.Actions(menu,extra.c_str());
 }
 
 void Editor::SetController(bool active) {
     if (controller==active) return;
     controller=active;
-    // Only the slider has device-specific wording. Leave its preview,
-    // focus, and the other native button macros alone.
+    if (visible && tabs.panel) tabs.Prompts(controller,fieldMode);
     if (visible && !busy && edit.Active() && mode==Mode::Value && ActiveField().type==Control::Slider)
         SliderHints();
+    else if (visible && fieldMode && !busy && !edit.Active()) Hints(true);
+}
+
+bool Editor::WorldLine(std::wstring& label,std::wstring& value,std::wstring& hint) const {
+    if (!visible || !fieldMode || failed || busy || mode!=Mode::Value) return false;
+    const auto& mod=Current();
+    const auto key=edit.Active() ? edit.row : focused;
+    if (mod.framework || mod.readOnly || !mod.Contains(key)) return false;
+    const auto& f=mod.fields[key];
+    if (f.action || f.command!=Command::None || f.presentation==Presentation::Button ||
+        f.presentation==Presentation::Radio || f.presentation==Presentation::Search ||
+        f.presentation==Presentation::Text || f.presentation==Presentation::Number) return false;
+    const int choice=edit.Active() ? edit.draft : f.saved;
+    if (!f.Contains(choice)) return false;
+    label=f.label;
+    value=f.choices[choice];
+    if (edit.Active()) label+=L"  (draft)";
+    else if (f.Pending()) label+=L"  (pending restart)";
+    else if (f.apply==Apply::Restart) label+=L"  (requires restart)";
+    hint=controller ? L"LB  Show Menu      A  Confirm      B  Back" :
+                      L"F3  Show Menu      Enter  Confirm      Esc  Back";
+    return true;
 }
 
 void Editor::Hints(bool open) {
@@ -200,7 +282,15 @@ void Editor::Hints(bool open) {
         else if (edit.Active() && (mode == Mode::Value || longChoices))
             shortcut.Actions(menu, longChoices && ActiveField().choices.size()>popupRows ?
                 L"<button=vert>\u00a0Choose    <button=horz>\u00a0Jump" : L"<button=vert>\u00a0Choose");
-        else shortcut.Actions(menu, keys, info ? nullptr : L"Confirm");
+        else if (fieldMode && page && !info) {
+            std::wstring label,value,hint;
+            std::wstring extra=keys ? keys : L"";
+            if (WorldLine(label,value,hint)) {
+                if (!extra.empty()) extra+=L"    ";
+                extra+=controller ? L"LB\u00a0Show World" : L"F3\u00a0Show World";
+            }
+            shortcut.Actions(menu,extra.empty() ? nullptr : extra.c_str());
+        } else shortcut.Actions(menu, keys, info ? nullptr : L"Confirm");
     }
     ui::Notice(menu, notice, open && PendingRestart(mods) ? L"Restart pending" : nullptr, lightBackground);
 }
@@ -233,7 +323,27 @@ bool Editor::Open(int count, int index) {
     // SetItemCount and SetSelectedIndex can call back before returning.
     visible = busy = true;
     failed = false;
-    inset = ui::ShowHeader(menu, mod, header, lightBackground) ? 96.f : 0.f;
+    if (WantsSplit(mod,rows.scope)) split.Open(menu,mod,rows.scope);
+    inset = ui::ShowHeader(menu, mod, header, lightBackground,!!split.panel) ? 96.f : 0.f;
+    if (!inset) split.Clear(menu);
+    if (inset && !mod.readOnly && !mod.tabs.empty()) {
+        for (const auto& tab:mod.tabs) {
+            Field link;
+            link.id=tab.id;
+            link.label=tab.label;
+            link.labelIcon=tab.icon;
+            tabLinks.view.fields.push_back(std::move(link));
+        }
+        if (tabs.Show(menu,tabLinks.view,0,controller,fieldMode) &&
+            (!split.panel || ui::Move(split.panel,0,tabs.Height()+16.f))) {
+            inset+=tabs.Height()+16.f;
+            rows.tab=0;
+            tabFocus.resize(mod.tabs.size());
+        } else {
+            tabs.Clear();
+            tabLinks={};
+        }
+    }
     Trace("MCM page id=%ls header=%d banner=%d", mod.id.c_str(), inset > 0, header[2] != 0);
     rows.folded.clear();
     rows.Build(mod);
@@ -241,8 +351,8 @@ bool Editor::Open(int count, int index) {
     if (!rows.Count()) { busy=false; return false; }
     radioChoice=0;
     focused=rows.items.front();
-    const bool ok = scroll.Fit(list, rows.Count(), visibleSettings, ui::ScrollSide::Right) &&
-                    ui::SetText(title, !inset ? mod.DisplayName().c_str() : mod.readOnly ? L"Information" : L"Settings") &&
+    const bool ok = scroll.Fit(list, rows.Count(), VisibleRows(), ui::ScrollSide::Right) &&
+                    ui::SetText(title, inset && mod.readOnly ? L"Information" : Caption().c_str()) &&
                     ui::Panel(titlePanel, true, inset) && ui::Panel(listPanel, true, inset) &&
                     ui::Count(list, rows.Count()) && ui::Refresh(list) && ui::Select(list, 0);
     busy = false;
@@ -261,8 +371,13 @@ bool Editor::Close() {
     ListenForMouse(0);
     visible = false;
     parents.clear();
+    tabs.Clear();
+    tabLinks={};
+    tabFocus.clear();
+    tabDepth=0;
     tree={};
     shortcut.Actions(menu);
+    split.Clear(menu);
     ui::RestoreActionRows();
     ui::RemoveHeader(header);
     const bool hidden = ui::Panel(listPanel, false) && ui::Panel(titlePanel, false);
@@ -287,7 +402,7 @@ bool Editor::Relayout(int key) {
         index+=radioChoice;
     } else radioChoice=0;
     if (previous!=rows.items && (!scroll.Restore() ||
-        !scroll.Fit(list,rows.Count(),visibleSettings,ui::ScrollSide::Right) ||
+        !scroll.Fit(list,rows.Count(),VisibleRows(),ui::ScrollSide::Right) ||
         !ui::Count(list,rows.Count()))) return false;
     Artwork(focused);
     return ui::Refresh(list) && ui::Select(list,index);
@@ -295,6 +410,11 @@ bool Editor::Relayout(int key) {
 
 void Editor::Artwork(int key) {
     const auto& mod=Current();
+    if (split.panel) {
+        if (split.Update(menu,mod,key,edit.Active() && mode==Mode::Value ? edit.draft : -1)) return;
+        split.Clear(menu);
+        artwork.clear();
+    }
     const auto name=mod.Contains(key) ? mod.fields[key].preview : L"";
     if (!inset || name==artwork) return;
     artwork=name;
@@ -387,11 +507,11 @@ bool Editor::Render(const Event& e) {
         if (mode==Mode::ConfirmValue)
             _snwprintf_s(prompt,_TRUNCATE,L"Apply %s? %s",target.choices[requested].c_str(),target.help.c_str());
         else if (mode == Mode::Restart) {
-            if (resetAll) swprintf_s(prompt, L"Restore all defaults for %s? Live changes apply now. Others require restarting the game.", Nested() ? Caption().c_str() : mod.DisplayName().c_str());
+            if (resetAll) swprintf_s(prompt, L"Restore all defaults for %s? Live changes apply now. Others require restarting the game.", (Nested() || rows.tab>=0) ? Caption().c_str() : mod.DisplayName().c_str());
             else swprintf_s(prompt, L"Save %s as %s? Restart the game to apply it.", target.label.c_str(),
                             target.choices[requested].c_str());
         } else if (mode == Mode::ConfirmAll)
-            swprintf_s(prompt, L"Restore all settings for %s?", Nested() ? Caption().c_str() : mod.DisplayName().c_str());
+            swprintf_s(prompt, L"Restore all settings for %s?", (Nested() || rows.tab>=0) ? Caption().c_str() : mod.DisplayName().c_str());
 
         return ui::SetText(ui::Find(e.cell, "Txt_Name"), field.choices[e.index].c_str()) &&
                ui::SetHelp(ui::Find(e.cell, "SelectBtn"), mode == Mode::Value ? field.help.c_str() : prompt);
@@ -416,6 +536,7 @@ bool Editor::DrawSlider(int previous) {
     // has been opened. Initialize every cell once, then update only cells
     // whose lit state changed. The scroll box size is fixed while editing.
     if (previous < 0 && !ui::Refresh(gauge)) return false;
+    if (split.panel) Artwork(edit.row);
     for (int i = 0; i < GaugeCells(field); ++i) {
         if (previous >= 0 && (i < GaugePosition(field,previous)) ==
                              (i < GaugePosition(field,edit.draft))) continue;
@@ -504,7 +625,7 @@ bool Editor::Begin(int row, Mode next) {
     // visible row. Lift a tall choice list clear of the bottom help strip.
     // Confirm can arrive while the native wrap animation is still moving.
     // Keep the popup in the viewport, allowing for three units of slot padding.
-    const float lastRow = inset + (visibleSettings - 1) * rowHeight + 3.f;
+    const float lastRow = inset + (VisibleRows() - 1) * rowHeight + 3.f;
     const int displayRow = rows.Position(row);
     float y = rowHeight * displayRow + inset - scrolled;
     if (y < inset) y = inset;
@@ -528,7 +649,7 @@ bool Editor::Begin(int row, Mode next) {
     if (mode != Mode::Value) {
         auto& mod = Current();
         auto& target = mod.fields[row];
-        std::wstring prompt = mode == Mode::Directory ? libraries.question : resetAll ? L"Restore all settings for " + (Nested() ? Caption() : mod.DisplayName()) + L"?" :
+        std::wstring prompt = mode == Mode::Directory ? libraries.question : resetAll ? L"Restore all settings for " + ((Nested() || rows.tab>=0) ? Caption() : mod.DisplayName()) + L"?" :
             L"Save " + target.label + L" as " + target.choices[requested] + L"?";
         if (mode==Mode::ConfirmValue)
             prompt=target.label+L"\n"+target.choices[requested]+L"?\n"+target.help;
@@ -622,6 +743,7 @@ bool Editor::MoveChoice(int target) {
         ui::Select(choices,edit.draft-firstChoice);
     busy=false;
     Trace("MCM dropdown scroll first=%d selected=%d ok=%d",firstChoice,edit.draft,ok);
+    if (ok && split.panel && mode==Mode::Value) Artwork(edit.row);
     return ok;
 }
 
@@ -644,7 +766,8 @@ bool Editor::RefreshInput(int select) {
             f.choices.front()+L"  to  "+f.choices.back()) : L"Enter Text";
     if (f.presentation==Presentation::Search) {
         const int matches=input.map.front()==ValuePopup::Empty ? 0 : int(input.map.size());
-        if (!search.Show(menu,1250.f,searchTop,L"Search choices...",input.buffer,matches,int(f.choices.size())))
+        if (!search.Show(menu,1250.f-(split.panel ? ui::SplitPreview::popupShift : 0.f),searchTop,
+                         L"Search choices...",input.buffer,matches,int(f.choices.size())))
             label=L"Search: "+input.buffer+L"_";
     }
     const bool ok=ui::SetText(title,label.c_str()) && ShowChoices();
@@ -674,6 +797,12 @@ bool Editor::Back() {
     if (!edit.Active() && Nested()) {
         auto parent=std::move(parents.back());
         parents.pop_back();
+        if (tabs.panel && parents.size()<tabDepth) {
+            tabs.Clear();
+            tabLinks={};
+            tabFocus.clear();
+            tabDepth=0;
+        }
         rows=std::move(parent.rows);
         tree=std::move(parent.tree);
         // Returning from a child can change a parent's links or values.
@@ -808,6 +937,7 @@ void Editor::Option(const Event& native) {
         if (native.index<0 || native.index>=rows.Count()) return;
         e.index=rows.items[native.index];
     }
+    if (e.kind==SetupOption && split.panel) split.Recycle(e.cell);
     // Multiple visible radio choices share one field, save key, and reset target.
     if (e.kind>=SetupOption && e.kind<=PressOption && mod.Contains(e.index) &&
         mod.fields[e.index].presentation==Presentation::Radio) {
@@ -825,6 +955,7 @@ void Editor::Option(const Event& native) {
                 failed |= !ui::ActionRow(e.cell,native.index,ui::RowStyle::Action,0,
                     (choice==field.saved ? L"(o)   " : L"( )   ")+label,group);
             failed |= !ui::SetHelp(ui::Find(e.cell,"BattleSetting_Btn"),field.help.c_str());
+            if (split.panel && !split.FitCell(e.cell)) split.Clear(menu);
             return;
         }
         if (!busy && !edit.Active() && e.kind==PressOption) {
@@ -851,6 +982,7 @@ void Editor::Option(const Event& native) {
             failed = true;
             Trace("MCM render failure kind=%zu index=%d", e.kind, e.index);
         }
+        if (e.kind==SetupOption && split.panel && !split.FitCell(e.cell)) split.Clear(menu);
         return;
     }
     if (busy) return;
@@ -951,6 +1083,7 @@ void Editor::Option(const Event& native) {
                 return;
             }
             edit.draft = e.index;
+            if (split.panel && mode==Mode::Value) Artwork(edit.row);
             Trace("MCM preview row=%d index=%d", edit.row, edit.draft);
             if (e.kind == PressChoice) {
                 if (!Finish(true)) failed = true;
@@ -985,6 +1118,11 @@ bool Editor::Key(const char* name, bool repeat) {
     const bool right = !std::strcmp(name, "Gamepad_DPad_Right") || !std::strcmp(name, "Gamepad_LeftStick_Right");
     const bool left = !std::strcmp(name, "Gamepad_DPad_Left") || !std::strcmp(name, "Gamepad_LeftStick_Left");
     if (!edit.Active()) {
+        if (tabs.panel) {
+            const bool previous=!std::strcmp(name,"Q") || (!fieldMode && !std::strcmp(name,"Gamepad_LeftShoulder"));
+            const bool next=!std::strcmp(name,"E") || (!fieldMode && !std::strcmp(name,"Gamepad_RightShoulder"));
+            if (previous || next) return repeat || SelectTab(tabs.Step(previous ? -1 : 1));
+        }
         if (repeat) return false;
         if (!std::strcmp(name, "R") || !std::strcmp(name, "Gamepad_FaceButton_Top")) return Defaults();
         if (!std::strcmp(name, "G") || !std::strcmp(name, "Gamepad_FaceButton_Left")) return Defaults(true);

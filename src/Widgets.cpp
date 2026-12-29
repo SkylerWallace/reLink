@@ -13,7 +13,9 @@
 #include "rui_rows.h"
 #include "rui_layout.h"
 #include "Controls.h"
+#include "NativeIcons.h"
 #include "SettingArt.h"
+#include "SettingsLayout.h"
 #include "BlueprintSettings.h"
 #include "Settings.h"
 #include "rebirth_addr.h"
@@ -136,6 +138,9 @@ bool Matches(Obj method, std::initializer_list<Parameter> expected, bool script=
 }
 
 bool Compatible(Obj method, const char* type, const char* function) {
+    if (!std::strcmp(type,"Texture2D") && (!std::strcmp(function,"Blueprint_GetSizeX") ||
+        !std::strcmp(function,"Blueprint_GetSizeY")))
+        return Matches(method,{{0,4,"IntProperty"}});
     if ((!std::strcmp(type,"EndFieldAPI") && (!std::strcmp(function,"IsEnableFieldFullScreenMainMenu") ||
                                               !std::strcmp(function,"IsDuringBattle"))) ||
         (!std::strcmp(type,"EndBattleAPI") && !std::strcmp(function,"IsInBattle")) ||
@@ -1142,19 +1147,31 @@ Obj Thumbnail(Obj meta) {
     return IsA(texture,"Texture2D") ? texture : 0;
 }
 
-bool Picture(Obj menu, Obj canvas, const mcm::Mod& mod, Obj& image,const std::wstring& preview={}) {
+bool Picture(Obj menu, Obj canvas, const mcm::Mod& mod, Obj& image,const std::wstring& preview={},bool split=false) {
+    auto fit=[&](int w,int h) {
+        const auto box=mcm::PictureFit::Fit(w,h,488.f,368.f);
+        return box.width>0 && Place(canvas,image,20+box.x,18+box.y,box.width,box.height);
+    };
     if (mod.thumbnail && preview.empty()) {
         const auto texture=mod.thumbnail;
         if (!IsA(texture,"Texture2D") || mod.textureName!=Name(texture)) return false;
         Trace("MCM Blueprint thumbnail id=%ls texture=%s",mod.id.c_str(),Name(texture));
-        if (!texture) return false;
+        int w{},h{};
+        if (split) {
+            if (!Invoke(texture,"Texture2D","Blueprint_GetSizeX",&w,4) ||
+                !Invoke(texture,"Texture2D","Blueprint_GetSizeY",&h,4)) return false;
+            Trace("MCM preview texture size=%dx%d",w,h);
+            if (w<96 || h<96) return false;
+        }
         image=Spawn(menu,"EndImage");
         struct { Obj texture; uint8_t matchSize; } brush{texture,0};
         return Invoke(image,"EndImage","SetBrushFromTexture",&brush,9) &&
-               Place(canvas,image,1712,114,80,80);
+               (split ? fit(w,h) : Place(canvas,image,1712,114,80,80));
     }
     const auto data=preview.empty() ? mcm::ReadBanner(mod) : mcm::ReadArtwork(mod,preview);
     if (data.empty() || !TextureImage(menu,data.data(),static_cast<int>(data.size()),image)) return false;
+    // ReadArtwork has already bounded both big-endian PNG dimensions to 1024.
+    if (split) return fit(data[18]*256+data[19],data[22]*256+data[23]);
     const bool square=!std::memcmp(data.data()+16,data.data()+20,4);
     return Place(canvas,image,square ? 1712.f : 1536.f,114,square ? 80.f : 256.f,80);
 }
@@ -1329,7 +1346,7 @@ bool SizeGuide(Obj widget, float left, float width, float height) {
            Visibility(widget,3);
 }
 
-Obj GuideShade(Obj menu, Obj canvas) {
+Obj GuideShade(Obj menu, Obj canvas,float width=1,float height=1) {
     // Original 64x1 RGBA PNG. Black with alpha 125 * min(1,x/8,(63-x)/10).
     // Stretch one native image under the whole guide, including the margins.
     static constexpr unsigned char ramp[]{
@@ -1342,7 +1359,7 @@ Obj GuideShade(Obj menu, Obj canvas) {
     };
     Obj image{};
     if (!TextureImage(menu, ramp, sizeof ramp, image) ||
-        !Place(canvas,image,0,0,1,1)) {
+        !Place(canvas,image,0,0,width,height)) {
         Trace("MCM footer background unavailable");
         Detach(image);
     }
@@ -1612,10 +1629,10 @@ bool Indicator(Obj cell,mcm::Presentation style,bool checked,bool popup) {
     return true;
 }
 
-static bool PlaceIcon(Obj cell,Obj root,const wchar_t* path,bool label) {
-    if (!path || !IsA(root,"EndCanvasPanel")) return false;
+static Obj SpriteImage(Obj cell,const wchar_t* path) {
+    if (!path) return 0;
     Obj sprite=LoadMenuSprite(path);
-    if (!sprite) return false;
+    if (!sprite) return 0;
     Obj image=Spawn(cell,"EndImage");
     // Initialize the new image before attaching it to Slate. Resolve both
     // the brush and its object slot against this game's reflected layout.
@@ -1627,8 +1644,15 @@ static bool PlaceIcon(Obj cell,Obj root,const wchar_t* path,bool label) {
     rui::LayoutResult result{};
     if (!image || !rui::ResolveLayout(reinterpret_cast<void*>(image),layout,2,offsets,ue::live_name,&result) ||
         offsets[1]!=sizeof sprite || !offsets[0] || offsets[0]+sizeof sprite>Read<unsigned>(ClassOf(image)+structSize))
-        return false;
+        return 0;
     std::memcpy(reinterpret_cast<void*>(image+offsets[0]),&sprite,sizeof sprite);
+    return image;
+}
+
+static bool PlaceIcon(Obj cell,Obj root,const wchar_t* path,bool label) {
+    if (!IsA(root,"EndCanvasPanel")) return false;
+    Obj image=SpriteImage(cell,path);
+    if (!image) return false;
     const float size=label ? 38.f : 34.f;
     if (!Place(root,image,14.f,(48.f-size)/2,size,size)) {
         Detach(image);
@@ -1669,7 +1693,31 @@ void RemoveHeader(Obj (&widgets)[3]) {
     for (auto& widget : widgets) Detach(widget);
 }
 
-bool ShowHeader(Obj menu, const mcm::Mod& mod, Obj (&widgets)[3], bool light) {
+// EndTextBlock may clip long RML descriptions mid-word even with auto-shrink.
+// Measure once on page entry and keep complete words where possible.
+static bool HeaderText(Obj text,const std::wstring& line,float width) {
+    if (!SetText(text,line.c_str())) return false;
+    auto fits=[&]() {
+        float size[2]{};
+        return !Invoke(text,"Widget","ForceLayoutPrepass",nullptr,0) ||
+               !Invoke(text,"Widget","GetDesiredSize",size,sizeof size) || size[0]<=width;
+    };
+    if (fits()) return true;
+    size_t low=0,high=line.size();
+    while (low+1<high) {
+        const size_t mid=(low+high)/2;
+        const size_t end=mid && line[mid-1]>=0xd800 && line[mid-1]<=0xdbff ? mid-1 : mid;
+        if (!SetText(text,(line.substr(0,end)+L"...").c_str())) return false;
+        if (fits()) low=mid;
+        else high=mid;
+    }
+    const auto space=line.rfind(L' ',low);
+    if (space!=std::wstring::npos && space>low/2) low=space;
+    if (low && line[low-1]>=0xd800 && line[low-1]<=0xdbff) --low;
+    return SetText(text,(line.substr(0,low)+L"...").c_str());
+}
+
+bool ShowHeader(Obj menu, const mcm::Mod& mod, Obj (&widgets)[3], bool light,bool split) {
     WidgetBatch draw;
     const auto canvas = Find(menu, "All_Options_Top");
     const auto font = Property(Find(menu, "Txt_Title"), "Font");
@@ -1678,7 +1726,7 @@ bool ShowHeader(Obj menu, const mcm::Mod& mod, Obj (&widgets)[3], bool light) {
         Trace("MCM header canvas=%s font=%s", ClassName(canvas), ClassName(font));
         return false;
     }
-    if ((mod.banner || mod.thumbnail) && !Picture(menu, canvas, mod, widgets[2])) {
+    if (!split && (mod.banner || mod.thumbnail) && !Picture(menu, canvas, mod, widgets[2])) {
         Trace("MCM banner skipped");
         Detach(widgets[2]);
     }
@@ -1686,6 +1734,9 @@ bool ShowHeader(Obj menu, const mcm::Mod& mod, Obj (&widgets)[3], bool light) {
     if (line.empty()) line=mod.DisplayName();
     if (!mod.version.empty()) line += L"    v" + mod.version;
     if (!mod.author.empty()) line += L"    by " + mod.author;
+    const bool reserveImage=!split && (widgets[2] || std::any_of(mod.fields.begin(),mod.fields.end(),
+        [](const auto& f){return !f.preview.empty();}));
+    const float width=reserveImage ? 995.f : 1270.f;
     for (int i = 0; i < 2; ++i) {
         auto& text = widgets[i];
         text = Spawn(menu, "EndTextBlock");
@@ -1693,9 +1744,10 @@ bool ShowHeader(Obj menu, const mcm::Mod& mod, Obj (&widgets)[3], bool light) {
         Obj face = font;
         if (!Invoke(text, "EndTextBlock", "SetFont", &face, sizeof face) ||
             !Invoke(text, "EndTextBlock", "SetAllowMacro", &no, 1) ||
-            !Invoke(text, "EndTextBlock", "SetAutoShrinkText", &yes, 1) ||
-            !SetText(text, i ? mod.description.c_str() : line.c_str()) ||
-            !Place(canvas, text, 515, 110 + i * 42.f, (widgets[2] || std::any_of(mod.fields.begin(),mod.fields.end(),[](const auto& f){return !f.preview.empty();})) ? 995.f : 1270.f, 42)) {
+            !Place(canvas, text, 515, 110 + i * 42.f, width, 42) ||
+            !Invoke(text, "EndTextBlock", "SetAutoShrinkText", &no, 1) ||
+            !HeaderText(text,i ? mod.description : line,width) ||
+            !Invoke(text, "EndTextBlock", "SetAutoShrinkText", &yes, 1)) {
             Trace("MCM header could not place %s slot=%s", ClassName(text), ClassName(Property(text,"Slot")));
             RemoveHeader(widgets);
             return false;
@@ -1769,6 +1821,331 @@ Obj RowText(Obj cell, Obj panel, Obj font, float x, float width, float height) {
 }
 
 } // namespace
+
+namespace {
+Obj LayoutText(Obj menu,Obj panel,Obj font,float x,float y,float width,bool gold=false) {
+    Obj text=RowText(menu,panel,font,x,width,42);
+    if (!text || !Move(text,0,y)) {
+        Detach(text);
+        return 0;
+    }
+    StyleText(text,gold);
+    return text;
+}
+// The native panel sizes to its 1280-wide virtual rows. Narrow the entire
+// hit surface and cursor together. Give glyphs the inverse scale below.
+constexpr float listScale=.575f;
+bool FitPart(SplitPreview& layout,Obj widget,float factor,float shift=0,Obj cell=0) {
+    auto slot=Property(widget,"Slot");
+    if (!IsA(slot,canvasSlot)) return false;
+    ActionCursor::Transform transform{};
+    SplitPreview::Change saved{widget,slot,cell};
+    ActionCursor::Vector origin{};
+    RowBounds box{};
+    if (!Invoke(slot,canvasSlot,"GetLayout",&box,sizeof box) ||
+        !LayoutValue(widget,"Widget","RenderTransform",transform) ||
+        !LayoutValue(widget,"Widget","RenderTransformPivot",origin) ||
+        !std::isfinite(transform.scale.x) || !std::isfinite(transform.scale.y) ||
+        !std::isfinite(box.x) || !(box.width>0 && box.width<=1920) ||
+        box.left!=box.right || transform.shear.x || transform.shear.y || transform.angle ||
+        (!cell && (box.left!=.5f || (shift ? box.alignX!=0 : box.alignX!=.5f)))) {
+        Trace("MCM split preview unsupported slot for %s",Name(widget));
+        return false;
+    }
+    std::memcpy(saved.layout,&box,sizeof box);
+    saved.pivot[0]=origin.x;
+    saved.pivot[1]=origin.y;
+    saved.scale[0]=transform.scale.x;
+    saved.scale[1]=transform.scale.y;
+    layout.changes.push_back(saved);
+    const bool text=cell && IsA(widget,"EndTextBlock");
+    if (text) box.width*=listScale;
+    box.x+=shift;
+    if ((shift || text) && !Invoke(slot,canvasSlot,"SetLayout",&box,sizeof box)) return false;
+    if (factor==1) return true;
+    float pivot[]{0,saved.pivot[1]}, scale[]{transform.scale.x*factor,transform.scale.y};
+    return Invoke(widget,"Widget","SetRenderTransformPivot",pivot,sizeof pivot) &&
+           Invoke(widget,"Widget","SetRenderScale",scale,sizeof scale);
+}
+
+void Accent(Obj text,TextTint color,uint8_t alignment) {
+    Invoke(text,"EndTextBlock","SetColorAndOpacity",&color,sizeof color);
+    Invoke(text,"EndTextBlock","SetBottomColorAndOpacity",&color,sizeof color);
+    Invoke(text,"EndTextBlock","SetJustification",&alignment,1);
+}
+}
+
+static bool ScrollImage(Obj menu,Obj canvas,Obj& image,float width,float height,bool foreground) {
+    // A solid white texel avoids inheriting an empty stock brush.
+    static constexpr unsigned char pixel[]={
+        137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,
+        0,0,0,1,0,0,0,1,8,6,0,0,0,31,21,196,
+        137,0,0,0,11,73,68,65,84,120,156,99,248,15,4,0,
+        9,251,3,253,251,94,107,43,0,0,0,0,73,69,78,68,
+        174,66,96,130
+    };
+    float color[]{.008f,.025f,.065f,.92f};
+    if (foreground) for (float& channel:color) channel=1.f;
+    if (TextureImage(menu,pixel,sizeof pixel,image) &&
+        Invoke(image,"EndImage","SetColorAndOpacity",color,sizeof color) &&
+        Place(canvas,image,0,0,width,height)) return true;
+    Detach(image);
+    return false;
+}
+
+namespace {
+// Only one Options editor owns a strip on the UI thread. Stop the timer
+// before returning its canvas, including on a field menu dismissal.
+struct TabMotion {
+    TabStrip* strip{};
+    Obj panel{};
+    UINT_PTR timer{};
+    ULONGLONG start{};
+    float from{};
+    void Stop() {
+        if (timer) KillTimer(nullptr,timer);
+        *this={};
+    }
+};
+thread_local TabMotion motion;
+
+void CALLBACK TickTabs(HWND,UINT,UINT_PTR timer,DWORD) {
+    if (timer!=motion.timer) return;
+    auto& strip=*motion.strip;
+    WidgetBatch draw;
+    if (strip.panel!=motion.panel || !IsA(strip.panel,"EndCanvasPanel") ||
+        Property(Property(strip.clip,"Slot"),"Parent")!=strip.panel) return motion.Stop();
+    const float t=(std::min)(1.f,float(GetTickCount64()-motion.start)/155.f);
+    const float position=strip.target+(motion.from-strip.target)*(1-t)*(1-t);
+    if (!strip.Paint(position) || t>=1) motion.Stop();
+}
+}
+
+void TabStrip::Clear() {
+    if (motion.strip==this) motion.Stop();
+    Detach(panel);
+    *this={};
+}
+
+void TabStrip::Prompts(bool controller,bool field) {
+    if (!panel) return;
+    SetText(previous,controller ? (field ? L"LT" : L"LB") : L"Q");
+    SetText(next,controller ? (field ? L"RT" : L"RB") : L"E");
+}
+
+bool TabStrip::Paint(float position) {
+    offset=Clamp(position);
+    const auto pitch=Pitch(), w=pitch-6;
+    const int first=int(offset);
+    for (int slot=0;slot<=limit;++slot) {
+        const int i=first+slot;
+        auto& cell=cells[i%(limit+1)];
+        if (i>=count || i>=offset+Shown()) {
+            if (cell.root) Visibility(cell.root,2);
+            continue;
+        }
+        // Reuse the two backgrounds per slot. Only an entering item
+        // needs new text and an optional sprite, even during a long drag.
+        if (!cell.root) {
+            cell.root=Spawn(menu,"EndCanvasPanel");
+            Obj idle{};
+            if (!Place(clip,cell.root,3,0,w,height) ||
+                !TextureImage(menu,tabIdle,sizeof tabIdle,idle) || !Place(cell.root,idle,0,0,w,height) ||
+                !TextureImage(menu,tabActive,sizeof tabActive,cell.highlight) ||
+                !Place(cell.root,cell.highlight,0,0,w,height)) return false;
+        }
+        const bool selected=i==active;
+        if (cell.index!=i) {
+            Detach(cell.icon);
+            Detach(cell.label);
+            const auto& item=items[i];
+            const auto path=mcm::NativeIconPath(item.icon);
+            if (path) cell.icon=SpriteImage(menu,path);
+            if (cell.icon && !Place(cell.root,cell.icon,9,6,48,48)) Detach(cell.icon);
+            const float start=cell.icon ? 62.f : 10.f;
+            cell.label=LayoutText(menu,cell.root,font,start,9,w-start-10);
+            if (!cell.label || !HeaderText(cell.label,item.label,w-start-10)) return false;
+        }
+        if (cell.index!=i || cell.selected!=selected) {
+            if (!Visibility(cell.highlight,selected ? 3 : 2)) return false;
+            Accent(cell.label,selected ? TextTint{{1,1,1,1}} : TextTint{{.72f,.86f,1,1}},1);
+            cell.selected=selected;
+            cell.index=i;
+        }
+        if (!Move(cell.root,(i-offset)*pitch,0) || !Visibility(cell.root,3)) return false;
+    }
+    return !thumb || Move(thumb,cap+Grip().left,height+6);
+}
+
+bool TabStrip::Scroll(float position,bool animate) {
+    if (motion.strip==this) motion.Stop();
+    target=Clamp(position);
+    if (!animate || offset==target) return Paint(target);
+    if (!Paint(offset)) return false;
+    auto timer=SetTimer(nullptr,0,16,TickTabs);
+    if (!timer) return Paint(target);
+    motion={this,panel,timer,GetTickCount64(),offset};
+    return true;
+}
+
+bool TabStrip::Show(Obj owner,const mcm::Mod& links,int index,bool controller,bool field) {
+    WidgetBatch draw;
+    if (links.fields.size()<2 || !links.Contains(index)) return false;
+    if (!panel) {
+        menu=owner;
+        const auto canvas=Find(menu,"All_Options_Top");
+        font=Property(Find(menu,"Txt_Title"),"Font");
+        if (!IsA(canvas,"EndCanvasPanel") || !IsA(font,"EndFont")) return false;
+        count=int(links.fields.size());
+        for (const auto& f:links.fields) items.push_back({f.label,f.labelIcon});
+        auto fail=[&](){Clear();return false;};
+        panel=Spawn(menu,"EndCanvasPanel");
+        clip=Spawn(menu,"EndCanvasPanel");
+        uint8_t bounds=1;
+        if (!Place(canvas,panel,515,205,width,Height()) || !Place(panel,clip,cap,0,span,height) ||
+            (Maximum() && !Invoke(clip,"Widget","SetClipping",&bounds,1))) return fail();
+        previous=LayoutText(menu,panel,font,0,9,cap);
+        next=LayoutText(menu,panel,font,width-cap,9,cap);
+        if (!previous || !next) return fail();
+        Prompts(controller,field);
+        for (auto prompt:{previous,next}) Accent(prompt,{{.53f,.93f,1,1}},1);
+        if (Maximum()) {
+            Obj track{};
+            if (!ScrollImage(menu,panel,track,span,7,false) || !Move(track,cap,height+5) ||
+                !ScrollImage(menu,panel,thumb,Grip().width,5,true)) return fail();
+        }
+    }
+    const int old=active;
+    active=index;
+    if (!Scroll(Reveal(index),true)) {
+        active=old;
+        if (index==old) Clear();
+        return false;
+    }
+    Trace("MCM tabs selected=%d count=%d offset=%.2f target=%.2f bar=%d",active,count,offset,target,!!thumb);
+    return true;
+}
+
+void SplitPreview::Change::Restore() {
+    if (!IsA(widget,"Widget") || Property(widget,"Slot")!=slot) return;
+    Invoke(slot,canvasSlot,"SetLayout",layout,sizeof layout);
+    Invoke(widget,"Widget","SetRenderTransformPivot",pivot,sizeof pivot);
+    Invoke(widget,"Widget","SetRenderScale",scale,sizeof scale);
+}
+
+void SplitPreview::Recycle(Obj cell) {
+    // Restore while this row still owns its old icons and text. Only keep
+    // records for mounted cells, even after repeated edits or scrolling.
+    if (!cell) return;
+    changes.erase(std::remove_if(changes.begin(),changes.end(),[cell](Change& part) {
+        if (part.cell!=cell) return false;
+        part.Restore();
+        return true;
+    }),changes.end());
+}
+
+void SplitPreview::Clear(Obj) {
+    for (auto& old:changes) old.Restore();
+    Detach(panel);
+    *this={};
+}
+
+bool SplitPreview::Open(Obj menu,const mcm::Mod& mod,const std::wstring& scope) {
+    WidgetBatch draw;
+    const auto canvas=Find(menu,"All_Options_Top");
+    const auto font=Property(Find(menu,"Txt_Title"),"Font");
+    if (!IsA(canvas,"EndCanvasPanel") || !IsA(font,"EndFont")) return false;
+    auto fail=[&](){
+        Trace("MCM split preview unavailable mod=%ls",mod.id.c_str());
+        Clear(menu);
+        return false;
+    };
+    panel=Spawn(menu,"EndCanvasPanel");
+    Obj frame{};
+    if (!Place(canvas,panel,1282,209,528,528) ||
+        !TextureImage(menu,previewFrame,sizeof previewFrame,frame) ||
+        !Place(panel,frame,0,0,528,528)) return fail();
+    if (mod.thumbnail || (mod.layout==mcm::PageLayout::Split && mod.banner)) {
+        if (!Picture(menu,panel,mod,picture,{},true)) Detach(picture);
+    }
+    if (!picture && mod.layout!=mcm::PageLayout::Split) {
+        bool usable=false;
+        for (const auto& f:mod.fields) {
+            if (f.page==scope && !f.preview.empty() && !mcm::ReadArtwork(mod,f.preview).empty()) {
+                usable=true;
+                break;
+            }
+        }
+        if (!usable) return fail();
+        if (mod.banner && !mod.thumbnail && !Picture(menu,panel,mod,picture,{},true)) Detach(picture);
+    }
+    label=LayoutText(menu,panel,font,24,460,304);
+    value=LayoutText(menu,panel,font,340,460,164);
+    before=LayoutText(menu,panel,font,212,460,180);
+    help=LayoutText(menu,panel,font,20,390,488);
+    empty=LayoutText(menu,panel,font,28,180,472);
+    if (!label || !value || !before || !help || !empty ||
+        !FitPart(*this,Find(menu,"Options_List"),listScale) ||
+        !FitPart(*this,Find(menu,"Options_SelectList"),1,-popupShift) ||
+        !FitPart(*this,Find(menu,"Options_Gauge"),1,-540)) return fail();
+    Accent(label,{{.05f,.91f,1,1}},0);
+    Accent(value,{{.23f,1,.81f,1}},2);
+    Accent(before,{{.83f,.93f,1,1}},2);
+    Accent(help,{{1,1,1,1}},1);
+    Accent(empty,{{.8f,.96f,1,1}},1);
+    Trace("MCM split preview mod=%ls picture=%d",mod.id.c_str(),!!picture);
+    return true;
+}
+
+bool SplitPreview::Update(Obj menu,const mcm::Mod& mod,int index,int draft) {
+    WidgetBatch draw;
+    const auto* f=mod.Contains(index) ? &mod.fields[index] : nullptr;
+    const auto name=f ? f->preview : std::wstring{};
+    if (source!=name) {
+        Detach(picture);
+        source=name;
+        if (!name.empty() && !Picture(menu,panel,mod,picture,name,true)) Detach(picture);
+        if (!picture && (mod.banner || mod.thumbnail) && !Picture(menu,panel,mod,picture,{},true)) Detach(picture);
+    }
+    const auto choice=draft>=0 ? draft : f ? f->saved : -1;
+    const bool compare=f && f->Contains(f->saved) && f->Contains(choice) && choice!=f->saved;
+    const auto title=f ? f->label : mod.DisplayName();
+    const auto caption=picture ? mod.DisplayName() : f ? f->help : mod.description;
+    const auto previous=compare ? f->choices[f->saved]+L"  \u2192" : L"";
+    return HeaderText(label,title,compare ? 186.f : 300.f) &&
+        HeaderText(value,f && f->Contains(choice) ? f->choices[choice] : L"",compare ? 105.f : 158.f) &&
+        HeaderText(before,previous,174.f) && HeaderText(help,caption,480.f) &&
+        HeaderText(empty,picture ? L"" : mod.DisplayName(),460.f);
+}
+
+void WorldStrip::Clear(Obj options) {
+    if (panel) {
+        Invoke(options,"Widget","SetRenderOpacity",&opacity,sizeof opacity);
+        Detach(panel);
+    }
+    *this={};
+}
+
+bool WorldStrip::Show(Obj command,Obj options,const std::wstring& title,const std::wstring& setting,
+                      const std::wstring& keys) {
+    WidgetBatch draw;
+    if (!panel) {
+        const auto root=Property(Property(command,"WidgetTree"),"RootWidget");
+        const auto font=Property(Find(options,"Txt_Title"),"Font");
+        if (!IsA(root,"EndCanvasPanel") || !IsA(font,"EndFont") ||
+            !LayoutValue(options,"Widget","RenderOpacity",opacity) || !(opacity>0 && opacity<=1)) return false;
+        // Build the strip as a sibling. Fade Options only after every child is ready.
+        panel=Spawn(options,"EndCanvasPanel");
+        if (!Place(root,panel,16,842,950,108) || !GuideShade(options,panel,950,108)) return false;
+        label=LayoutText(options,panel,font,92,4,476);
+        value=LayoutText(options,panel,font,588,4,238,true);
+        hint=LayoutText(options,panel,font,92,51,734);
+        if (!label || !value || !hint) return false;
+    }
+    float hidden{};
+    return SetText(label,title.c_str()) && SetText(value,setting.c_str()) && SetText(hint,keys.c_str()) &&
+           Invoke(options,"Widget","SetRenderOpacity",&hidden,sizeof hidden);
+}
 
 void SearchBar::Clear() {
     Detach(panel);
@@ -1965,6 +2342,20 @@ struct NativeActionRow {
 
 thread_local std::vector<NativeActionRow> actionRows;
 thread_local int actionFocus = -1;
+}
+
+bool SplitPreview::FitCell(Obj cell) {
+    WidgetBatch draw;
+    auto fit=[&](Obj text) { return FitPart(*this,text,1/listScale,0,cell); };
+    for (const auto& mark:marks) {
+        if (mark.cell!=cell || mark.key==dividerMark) continue;
+        const bool wide=mark.key==3 || mark.key==4;
+        if (!FitPart(*this,mark.image,1/listScale,wide ? -32.f : 0.f,cell)) return false;
+    }
+    for (const auto& row:actionRows) {
+        if (row.cell==cell) return fit(row.label) && fit(row.number) && fit(row.marker);
+    }
+    return fit(Find(cell,"Txt_Title")) && fit(Find(cell,"Txt_AbilityName"));
 }
 
 // Read the painted rectangle only at pointer-down. A list can recycle the
@@ -2212,23 +2603,7 @@ struct PartyBar {
         if (Attached(track)) Detach(track);
         *this={};
     }
-    bool Draw(Obj& image,float width,float height,bool foreground) {
-        // A solid white texel avoids inheriting an empty stock brush.
-        static constexpr unsigned char pixel[]={
-            137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,
-            0,0,0,1,0,0,0,1,8,6,0,0,0,31,21,196,
-            137,0,0,0,11,73,68,65,84,120,156,99,248,15,4,0,
-            9,251,3,253,251,94,107,43,0,0,0,0,73,69,78,68,
-            174,66,96,130
-        };
-        float color[]{.008f,.025f,.065f,.92f};
-        if (foreground) for (float& channel:color) channel=1.f;
-        if (TextureImage(menu,pixel,sizeof pixel,image) &&
-            Invoke(image,"EndImage","SetColorAndOpacity",color,sizeof color) &&
-            Place(canvas,image,0,0,width,height)) return true;
-        Detach(image);
-        return false;
-    }
+
     bool Update() {
         int current{},visible{};
         uint8_t visibility{};
@@ -2246,15 +2621,15 @@ struct PartyBar {
         rui::Geometry box{};
         if (!Invoke(list,"Widget","GetCachedGeometry",&box,sizeof box)) return false;
         const float width=box.size.x-24.f;
-        const auto grip=MeasurePartyThumb(width,visible,count,offset,maximum);
+        const auto grip=MeasureScrollThumb(width,visible,count,offset,maximum);
         if (!grip.width || !(box.size.y>0 && box.size.y<1024)) return ++attempts<100;
         attempts=0;
         // Use render translations so the decorations never enlarge the
         // auto-sized canvas. Leave room below the leader badge.
         const float x=box.position.x+12.f, y=box.position.y+box.size.y+18.f;
         if (!thumb) {
-            if (!Draw(track,width,7,false) || !Move(track,x,y) ||
-                !Draw(thumb,grip.width,5,true)) return false;
+            if (!ScrollImage(menu,canvas,track,width,7,false) || !Move(track,x,y) ||
+                !ScrollImage(menu,canvas,thumb,grip.width,5,true)) return false;
             Trace("UI party bar %s track=%.1f thumb=%.1f y=%.1f max=%.1f",
                   events[event].name,width,grip.width,y,maximum);
         }

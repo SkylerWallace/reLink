@@ -55,6 +55,12 @@ verify the native action or controller input path, use **Options → Mods**.
 - The field browser uses the running mod list and reads current settings
   from connected providers each time it opens. Open regular Options to
   rescan packages on disk.
+- For a toggle, slider, or simple dropdown, press **F3** or **LB** to
+  **Show World**. The active setting and its value stay visible. The
+  game HUD can appear again while reLink retains control of navigation.
+  Press the same button to return. Opening an unsupported control or
+  confirmation restores the full menu. A draft changes the displayed
+  value only. Confirm to apply a live change, or use Back to cancel.
 - Use the D-pad or arrows to move, A or Enter to select and confirm, and
   B or Esc to cancel a draft or go back. In this overlay, the wheel changes
   the highlighted row, left-click confirms the highlighted selection, and
@@ -74,6 +80,16 @@ browser. Starred entries come first, with each group in alphabetical order.
 The lower-left description explains the selection. The lower-right strip
 shows available actions with the game's current button icons. A read-only
 page shows **Information** and has no edit or reset shortcuts.
+
+On pages with tabs, use **Q** and **E** or click a tab in Options. Use
+**LB** and **RB** in Options or **LT** and **RT** in the field, where
+**LB** still controls Show World. Finish or cancel an edit before switching.
+If the tabs overflow, drag the horizontal scrollbar or roll the mouse wheel
+over the tabs to browse without switching sections. Click a tab to open it.
+Button navigation scrolls just enough to bring the selected tab into view.
+Each tab remembers its selected row while you browse the page. Back goes up
+one level, then leaves the tabs when you reach the top of that section.
+
 Open **Search & Filter** or **View Settings**. Start typing in the first row
 to filter the Mods list by name, author, or ID. The bar shows the number of
 matches. Select × to clear the text. Back returns to the filtered list.

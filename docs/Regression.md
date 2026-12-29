@@ -1866,6 +1866,56 @@ or changing devices never adds a second MCM entry.
 
 ### Live field settings
 
+#### Tabbed settings
+
+1. Open a title Options provider with text-only links and another with
+   more than five illustrated links. Check selection, icon fallback, label
+   fit, wrapping, direct clicks, Q/E, and controller shoulders. Check that
+   the 60-unit tabs leave room for the list title and that the horizontal
+   scrollbar appears only for more than five tabs. Drag partway across
+   the track, click a partially visible tab, and scroll with the wheel.
+   The thumb should follow the visible range. Scrolling alone must keep
+   the current page and row selected. Advance across the visible edge
+   and check that the strip slides by just one tab.
+2. Enter a nested page, switch away, and return. Check root selection by
+   ID after a reorder. Cancel a draft, type Q and E in a search, and check
+   that neither action changes tabs. Leave the section and verify the
+   original link, list height, and stock navigation.
+3. Check a mixed page, a single link, an unavailable first child, and an
+   older host using ordinary links. In the field check triggers and LB
+   separately, including simultaneous input with a direction.
+
+#### RML layout overrides
+
+Run BlueprintConfigTests and MenuTests. In an isolated Steam 1.005 title
+profile, install [GetLeid.json](GetLeid.json) under
+`End/Binaries/Win64/reLink/Layouts`. Open the verified Get Lei'd 1.0.1
+page. Check three Cloud rows and two rows on each of the five other tabs.
+Scroll to Yuffie and verify that the thumbnail stays visible while the
+preview tracks focus. Toggle the last setting, leave the page, reopen it,
+and restore the original value. Cancel Restore All and verify that Back
+returns directly to the selected mod. Confirm that stock Options recovers.
+
+#### Split Preview and Show World
+
+1. On an isolated Steam 1.005 tree, open the independent provider's
+   Get Lei'd page in title Options. Check the source image, aspect ratio,
+   setting name, and value on both the first and last rows. Confirm a
+   toggle, restore the value, go Back, and verify the browser selection
+   and the next stock category.
+2. Exercise a JSON page with a valid focus PNG, a missing file, and
+   a banner. Compare auto, list, and split. Check a nested page with
+   no image and a long dropdown. Reopen after scrolling and cancel a
+   slider draft. The preview must follow focus without changing the
+   underlying selection, saving a draft, or leaving stale art.
+3. In free roam open live settings and press F3 or LB on a supported
+   control. Check the compact value, restored HUD, character input
+   isolation, and device prompts. Move the slider, use the wheel,
+   cancel, commit, and return to the list. Verify confirmation dialogs
+   and forced closure restore the correct HUD and input state.
+
+#### Existing field behavior
+
 Run LiveSettingsTests and MenuTests. On Steam 1.005 use a copied save.
 Check title Options and normal System Options before and after the shortcut.
 

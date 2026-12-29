@@ -166,6 +166,18 @@ can also generate a page when the player opens it.
 
 ### Artwork
 
+The optional top-level `layout` property controls where artwork appears.
+
+| Value | Behavior |
+| --- | --- |
+| `"auto"` (default) | Use Split Preview for a page with usable setting artwork or a supported legacy thumbnail. A banner alone stays in the header. |
+| `"list"` | Keep the mod browser on the left and show artwork in the header. |
+| `"split"` | Keep the mod browser visible and show setting details in a framed panel to the right, even without artwork. |
+
+Split Preview follows the focused setting. Back restores the browser.
+The settings list retains its own cursor, scroll position, and edit controls.
+If the native preview panel is unavailable, the ordinary list still works.
+
 Add `"banner": true` at page level and a sibling banner.png. For a
 different image while a setting has focus, add `"preview": "zoom.png"`
 to that row. Filenames support letters A–Z, digits, underscores, and

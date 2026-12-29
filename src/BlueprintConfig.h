@@ -28,6 +28,7 @@ bool IsBlueprintConfig(const Mod& mod) noexcept;
 void BlueprintSummary(Mod& mod,const BlueprintData& data);
 void RefreshFieldBlueprint(Mod& mod);
 bool CommitBlueprintConfig(Mod& mod, int row, int index) noexcept;
-bool ResetBlueprintConfig(Mod& mod) noexcept;
+void ApplyBlueprintLayout(Mod& mod,const std::wstring& plugin) noexcept;
+bool ResetBlueprintConfig(Mod& mod,const std::wstring& scope={}) noexcept;
 void DropBlueprintConfigs(void* module) noexcept;
 }

@@ -5,6 +5,7 @@
 #include <vector>
 #include "BlueprintEvents.h"
 #include "CommandLookup.h"
+#include "Overflow.h"
 
 namespace settings::report { struct FrameSample; }
 namespace settings::mcm { struct Mod; enum class Presentation; }
@@ -139,6 +140,72 @@ struct Bounds {
         return px >= x && px < x + width && py >= y && py < y + height;
     }
 };
+// The native Options list retains selection while the strip changes pages.
+struct TabStrip {
+    static constexpr float width=1296.f, cap=60.f, span=width-2*cap, height=60.f;
+    static constexpr int limit=5;
+    Obj menu{},panel{},previous{},next{},clip{},thumb{},font{};
+    int count{},active{};
+    float offset{},target{};
+    struct Item { std::wstring label,icon; };
+    std::vector<Item> items;
+    struct Cell {
+        Obj root{},highlight{},label{},icon{};
+        int index=-1;
+        bool selected{};
+    };
+    // A fractional position can show a partial tab at both edges.
+    Cell cells[limit+1]{};
+    int Shown() const { return count<limit ? count : limit; }
+    int Maximum() const { return count-Shown(); }
+    float Pitch() const { return span/Shown(); }
+    float Height() const { return height+(Maximum() ? 16.f : 0.f); }
+    ScrollThumb Grip() const { return MeasureScrollThumb(span,Shown(),count,offset,float(Maximum())); }
+    float Clamp(float value) const { return value<=0 ? 0 : value>=Maximum() ? float(Maximum()) : value; }
+    float Reveal(int index) const {
+        if (index<offset) return float(index);
+        if (index+1>offset+Shown()) return float(index+1-Shown());
+        return offset;
+    }
+    float FromGrip(float left) const {
+        return Clamp(left*Maximum()/(span-Grip().width));
+    }
+    int Step(int delta) const { return (active+delta+count)%count; }
+    int Hit(float x) const {
+        if (!count || x<0 || x>=width) return -1;
+        if (x<cap || x>=width-cap) return Step(x<cap ? -1 : 1);
+        const int index=int(offset+(x-cap)/Pitch());
+        return index<count ? index : count-1;
+    }
+    bool Paint(float position);
+    bool Scroll(float position,bool animate);
+    bool Show(Obj menu,const mcm::Mod& links,int index,bool controller,bool field);
+    void Prompts(bool controller,bool field);
+    void Clear();
+};
+struct SplitPreview {
+    struct Change {
+        Obj widget{},slot{},cell{};
+        float layout[10]{},scale[2]{},pivot[2]{};
+        void Restore();
+    };
+    std::vector<Change> changes;
+    Obj panel{},picture{},label{},value{},help{},before{},empty{};
+    static constexpr float popupShift=620.f;
+    void Recycle(Obj cell);
+    bool FitCell(Obj cell);
+    std::wstring source;
+    bool Open(Obj menu,const mcm::Mod& mod,const std::wstring& scope);
+    bool Update(Obj menu,const mcm::Mod& mod,int index,int draft);
+    void Clear(Obj menu);
+};
+struct WorldStrip {
+    Obj panel{},label{},value{},hint{};
+    float opacity{};
+    bool Show(Obj command,Obj options,const std::wstring& title,const std::wstring& setting,
+              const std::wstring& keys);
+    void Clear(Obj options);
+};
 bool PaintedBounds(Obj widget, Bounds& bounds);
 void TrackTitle(Obj cell=0, const std::wstring& full={});
 void RecycleTitle(Obj cell);
@@ -168,7 +235,7 @@ bool Count(Obj scroller, int value);
 bool Refresh(Obj scroller);
 bool Select(Obj scroller, int index);
 bool EditorReady();
-bool ShowHeader(Obj menu, const mcm::Mod& mod, Obj (&widgets)[3], bool light);
+bool ShowHeader(Obj menu, const mcm::Mod& mod, Obj (&widgets)[3], bool light,bool split);
 bool LabelIcon(Obj cell,const wchar_t* path,bool divider=false);
 bool ChoiceIcon(Obj cell,const wchar_t* path);
 bool Indicator(Obj cell,mcm::Presentation style,bool checked,bool popup=false);

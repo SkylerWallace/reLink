@@ -68,6 +68,12 @@ struct OrderPress {
 struct Pointer {
     float x, y, width, height;
 };
+struct TabDrag {
+    uintptr_t panel{};
+    float grab{};
+};
+enum class TabInput { Press, Drag, Wheel };
+bool TabPointer(uintptr_t menu, Pointer point, TabInput input, TabDrag& drag, float delta=0);
 bool PressSearch(uintptr_t menu, Pointer point);
 bool MiddleBrowser(uintptr_t menu, Pointer point);
 bool PressOrder(uintptr_t menu, Pointer point, bool middle, OrderPress& press);

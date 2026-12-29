@@ -324,6 +324,45 @@ work, edit a draft, label it clearly, and put Apply and Discard actions on
 the base page. The provider owns its draft, validation, persistence, and
 handoff to any worker. Reopen the branch to refresh external changes.
 
+### Tabs for sibling pages
+
+Use `RF_TabbedSettingsPage` to present a set of links as tabs. The same
+links work in the ordinary list on older hosts. Choose the pages that
+request tabs by path. Supply stable IDs, labels, and help text through
+the usual `RF_NODE_LINK` rows. For example, a root with links named
+Audio, Display, and Interface can open `audio`, `display`, and `ui`.
+
+```cpp
+// settings is a static RF_SettingsPageV2 with a working link tree.
+static const RF_TabbedSettingsPage sections=[] {
+    RF_TabbedSettingsPage page{{settings, nullptr},
+        [](const wchar_t* path) -> int { return !*path; }};
+    page.base.base.base.size=sizeof(page);
+    return page;
+}();
+// In startup code with an RF_RegisterPage callback
+return registerPage(&sections.base.base.base) || registerPage(&settings.base);
+```
+
+For optional icons, replace `nullptr` with the row style callback below.
+Text-only and illustrated links can share a strip. A sprite that cannot
+load leaves its label in place. Invalid icon keys still fail validation.
+An existing styled provider can wrap its static descriptor and try the
+original styled registration if the host declines the larger size.
+
+The strip needs at least two links and no values or scoped Reset All on
+the link page. Each destination must describe a nonempty page. Omit links
+to unavailable destinations. The host opens the first tab and keeps one
+strip visible through its descendants. Other link pages within that branch
+stay lists. Destinations are described on demand. Switching discards the
+old navigation branch and remembers its top-level selection by row ID.
+Back at a tab root returns to the page that opened the strip.
+
+The host fits up to five tabs across the strip. Longer sets scroll
+horizontally. Emit all links in display order without dividing them into
+pages. Scrolling the strip alone leaves the current destination and its
+settings in place.
+
 ### Native row icons and mixed live settings
 
 Wrap the V2 page in `RF_StyledSettingsPage`, set `base.base.size` to

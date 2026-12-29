@@ -75,6 +75,15 @@ Json Read(const Path& path, bool optional = false) {
     return ParseJson(bytes);
 }
 
+PageLayout ReadLayout(const Json& data) {
+    if (!data.contains("layout")) return PageLayout::Auto;
+    const auto layout=JsonText(data.at("layout"));
+    if (layout==L"split") return PageLayout::Split;
+    if (layout==L"list") return PageLayout::List;
+    if (layout==L"auto") return PageLayout::Auto;
+    throw std::runtime_error("invalid settings layout");
+}
+
 std::wstring Text(const std::wstring& value, size_t limit) {
     if (value.empty() || value.size() > limit || value[0] == L'$' ||
         std::any_of(value.begin(), value.end(), [](wchar_t c) { return c < 32 || c == L'<'; }))
@@ -683,6 +692,7 @@ Mod ParseManifest(const Path& manifest, Document& document, AuthorReview* offlin
     if (next.name.empty() || next.description.empty()) throw std::runtime_error("missing metadata");
     // The only artwork source is a fixed sibling file. Never interpret paths or URLs.
     next.banner = data.value("banner", false);
+    next.layout=ReadLayout(data);
     const bool managed = !legacy && data.contains("management");
     const auto empty = Json::array();
     const auto& fields = data.contains("settings") ? AsArray(data.at("settings")) : empty;
@@ -1319,10 +1329,61 @@ bool Commit(Mod& mod, int row, int index) noexcept {
     return mod.Contains(row) && mod.fields[row].command == Command::None && mod.fields[row].Contains(index) && Save(mod, &mod.fields[row], index);
 }
 
+// Only called after registration validated the plugin basename and bound live fields.
+void ApplyBlueprintLayout(Mod& mod,const std::wstring& plugin) noexcept {
+    mod.tabs.clear();
+    mod.layout=PageLayout::Auto;
+    try {
+        const auto dir=names::Directory(GameBin(),L"Layouts");
+        const auto file=dir/(plugin+L".json");
+        if (names::Missing(file)) return;
+        CheckDataPath(dir,false);
+        const auto data=Read(file);
+        author::Keys(AsObject(data),{L"schema",L"plugin",L"layout",L"tabs"});
+        if (JsonNumber(data.at("schema"))!=1 || JsonText(data.at("plugin"))!=plugin)
+            throw std::runtime_error("layout target or schema mismatch");
+        const auto layout=ReadLayout(data);
+        std::vector<LayoutTab> tabs;
+        if (data.contains("tabs")) {
+            const auto& specs=AsArray(data.at("tabs"));
+            if (specs.size()<2 || specs.size()>mod.fields.size())
+                throw std::runtime_error("invalid tab count");
+            std::map<std::wstring,int> remaining;
+            for (int i=0;mod.Contains(i);++i) remaining.emplace(mod.fields[i].id,i);
+            for (const auto& spec:specs) {
+                author::Keys(AsObject(spec),{L"id",L"label",L"icon",L"settings"});
+                LayoutTab tab;
+                tab.id=Identifier(JsonText(spec.at("id")));
+                if (std::any_of(tabs.begin(),tabs.end(),[&](const auto& t){return t.id==tab.id;}))
+                    throw std::runtime_error("duplicate tab");
+                tab.label=Text(JsonText(spec.at("label")),32);
+                if (spec.contains("icon")) {
+                    tab.icon=JsonText(spec.at("icon"));
+                    if (!NativeIconPath(tab.icon)) throw std::runtime_error("invalid tab icon");
+                }
+                for (const auto& key:AsArray(spec.at("settings"))) {
+                    const auto found=remaining.find(JsonText(key));
+                    if (found==remaining.end()) throw std::runtime_error("unknown or repeated setting");
+                    tab.fields.push_back(found->second);
+                    remaining.erase(found);
+                }
+                if (tab.fields.empty()) throw std::runtime_error("empty tab");
+                tabs.push_back(std::move(tab));
+            }
+            if (!remaining.empty()) throw std::runtime_error("unmapped settings");
+        }
+        mod.tabs=std::move(tabs);
+        mod.layout=layout;
+        Trace("MCM layout plugin=%ls tabs=%zu",plugin.c_str(),mod.tabs.size());
+    } catch (const std::exception& e) {
+        Trace("MCM ignored layout plugin=%ls reason=%s",plugin.c_str(),e.what());
+    } catch (...) { Trace("MCM ignored layout plugin=%ls",plugin.c_str()); }
+}
+
 bool RestoreAllDefaults(Mod& mod,const std::wstring& scope) noexcept {
-    if (!scope.empty() && (mod.provider || IsBlueprintConfig(mod))) return false;
+    if (!scope.empty() && mod.provider) return false;
     if (mod.provider) return pages::Save(mod,-1,0,[](std::wstring&){ return std::wstring{}; });
-    if (IsBlueprintConfig(mod)) return ResetBlueprintConfig(mod);
+    if (IsBlueprintConfig(mod)) return ResetBlueprintConfig(mod,scope);
     return (!mod.Managed() || mod.manager.first) && Save(mod, nullptr, 0,scope);
 }
 }

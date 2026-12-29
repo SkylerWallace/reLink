@@ -12,6 +12,7 @@ struct SettingRows {
     static constexpr int linkBase=-10000;
     static constexpr int divider=linkBase+1;
     std::wstring scope;
+    int tab{-1};
     std::vector<std::wstring> links;
     bool Link(int key) const { return key<=linkBase && size_t(linkBase-key)<links.size(); }
     const std::wstring& Label(int key) const { return links[linkBase-key]; }
@@ -26,6 +27,10 @@ struct SettingRows {
     void Build(const Mod& mod) {
         items.clear();
         links.clear();
+        if (tab>=0 && size_t(tab)<mod.tabs.size()) {
+            items=mod.tabs[tab].fields;
+            return;
+        }
         const int enabled=mod.Managed() && scope.empty() ? int(mod.manager.first) : -1;
         if (enabled>=0) items.push_back(enabled);
         // A V2 page exposes preferences first, then commands. Keep the

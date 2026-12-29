@@ -6,7 +6,7 @@
 #include <cstdio>
 using namespace settings::live;
 namespace {
-bool battle{};
+bool battle{},worldAllowed=true,worldReady=true,hudHidden{},indexHidden{};
 int opens{},closes{},readDepth{},widgetDepth{},checks{};
 Key last{};
 bool fromController{};
@@ -34,6 +34,9 @@ bool ToolText(uintptr_t,wchar_t) { return false; }
 PauseBinding FindPauseAction() { return {}; }
 namespace startup { bool Safe() noexcept { return false; } }
 bool OpenFieldOptions(uintptr_t) { ++opens; return true; }
+bool FieldWorldLine(uintptr_t,std::wstring& title,std::wstring& value,std::wstring& hint) {
+    title=L"Volume"; value=L"7"; hint=L"Show Menu"; return worldAllowed;
+}
 void CloseFieldOptions(uintptr_t) { ++closes; }
 bool FieldKey(uintptr_t,Key key,bool controller) { last=key; fromController=controller; return key!=Key::Back; }
 }
@@ -51,8 +54,13 @@ bool Invoke(Obj,const char*,const char* function,void* args,unsigned) {
 }
 bool CreateFieldOptions(Obj,Obj& widget) { widget=2; return true; }
 void RemoveFieldOptions(Obj& widget) { widget=0; }
-void IndexFieldHud(bool,bool) {}
-void FieldHud(Obj,Obj,bool) {}
+void IndexFieldHud(bool,bool hide) { indexHidden=hide; }
+void FieldHud(Obj,Obj,bool hide) { hudHidden=hide; }
+bool WorldStrip::Show(Obj,Obj,const std::wstring&,const std::wstring&,const std::wstring&) {
+    panel=42;
+    return worldReady;
+}
+void WorldStrip::Clear(Obj) { panel=0; }
 Obj Find(Obj,const char*) { return 3; }
 bool PaintedBounds(Obj,Bounds& bounds) { bounds.width=bounds.height=1; return true; }
 
@@ -71,6 +79,10 @@ void BackgroundController() {
     assert(MouseButton(WM_LBUTTONUP)==Key::None && MouseButton(WM_RBUTTONUP)==Key::None);
     assert(Keyboard(VK_RETURN)==Key::Confirm && Keyboard(VK_ESCAPE)==Key::Back);
     assert(Keyboard('R')==Key::View && Keyboard('G')==Key::Reset);
+    assert(Keyboard('Q')==Key::PreviousTab && Keyboard('E')==Key::NextTab);
+    assert(Button(previousTab)==Key::PreviousTab && Button(nextTab)==Key::NextTab);
+    assert(Button(previousTab|nextTab)==Key::None);
+    assert(Button(previousTab|XINPUT_GAMEPAD_DPAD_DOWN)==Key::Down);
     readPad=ReadPlayer;
     uint64_t name=99;
     binding={1,uintptr_t(Request),uintptr_t(&name),uintptr_t(IsDown)};
@@ -105,6 +117,25 @@ void BackgroundController() {
     assert(!FieldPause() && hud.wantOpen);
     hud.Tick();
     assert(hud.showing && capturePad && opens==1 && !hud.wantOpen);
+    assert(Button(XINPUT_GAMEPAD_LEFT_SHOULDER)==Key::World && Keyboard(VK_F3)==Key::World);
+    hud.layout=1;
+    hud.Tick();
+    assert(hudHidden);
+    hud.Press(Key::World,false);
+    hud.Tick();
+    assert(hud.strip.panel && !hudHidden && !indexHidden && capturePad);
+    hud.Press(Key::World,true);
+    assert(!hud.strip.panel && hudHidden);
+    worldReady=false;
+    hud.Press(Key::World,false);
+    assert(!hud.strip.panel && hudHidden);
+    worldReady=true;
+    hud.Press(Key::World,false);
+    worldAllowed=false;
+    hud.Tick();
+    assert(!hud.strip.panel && hudHidden);
+    worldAllowed=true;
+    last=Key::None;
     assert(!poll(XINPUT_GAMEPAD_START).wButtons);
     hud.Tick();
     assert(hud.showing);

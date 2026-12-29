@@ -144,6 +144,33 @@ void Demo(const wchar_t* exe, bool resume) {
         return Mod{};
     };
     assert(fieldPage().live && fieldPage().fields[0].saved==0);
+    const auto layout=GameBin()/L"reLink/Layouts/Demo.json";
+    fs::create_directories(layout.parent_path());
+    assert(!fs::exists(layout));
+    auto overridePage=[&](const char* plugin,const char* last,const char* icon="native:U_Icon_Chara_00") {
+        std::ofstream(layout)<<R"({"schema":1,"layout":"split","plugin":")"<<plugin
+            <<R"(","tabs":[{"id":"a","label":"First","icon":")"<<icon
+            <<R"(","settings":["Speed","Switch"]},{"id":"b","label":"Second","settings":)"
+            <<last<<R"(}]})";
+        return Page();
+    };
+    auto fallback=[](const Mod& mod) {
+        assert(mod.live && mod.tabs.empty() && mod.layout==PageLayout::Auto && mod.fields.size()==4);
+    };
+    constexpr auto rest=R"(["Message","Count"])";
+    fallback(overridePage("Other",rest));
+    fallback(overridePage("Demo",rest,"../icon.png"));
+    fallback(overridePage("Demo",R"(["Count"])"));
+    fallback(overridePage("Demo",R"(["Message","Count","Speed"])"));
+    fallback(overridePage("Demo",R"(["Message","unknown"])"));
+    std::ofstream(layout)<<"{";
+    fallback(Page());
+    std::ofstream(layout)<<R"({"schema":1,"plugin":"Demo","layout":"list"})";
+    assert(Page().layout==PageLayout::List);
+    auto mapped=overridePage("Demo",rest);
+    assert(mapped.layout==PageLayout::Split && mapped.tabs.size()==2 &&
+           mapped.tabs[0].fields==std::vector<int>({2,0}) && mapped.fields[0].id==L"Switch");
+    assert(fieldPage().tabs.size()==2 && !RestoreAllDefaults(mapped,L"unknown") && !actor.writes);
     actor.state[0].number=1;
     assert(fieldPage().fields[0].saved==1);
     actor.state[0].number=0;
@@ -202,6 +229,11 @@ void Demo(const wchar_t* exe, bool resume) {
     assert(actor.state[2].decimal==2.5f && !wcscmp(actor.state[3].text,messages[1].text));
     assert(!Commit(page,0,1)); // stale registration
     page=Page();
+    before=actor.writes;
+    assert(RestoreAllDefaults(page,L"a") && actor.writes==before+1);
+    assert(actor.state[0].number==1 && actor.state[2].decimal==5 &&
+           actor.state[1].number==-2 && !wcscmp(actor.state[3].text,messages[1].text));
+    assert(fs::remove(layout) && Page().tabs.empty());
     before=actor.writes;
     assert(RestoreAllDefaults(page) && actor.writes==before+1);
     assert(actor.state[0].number==1 && actor.state[1].number==37 &&

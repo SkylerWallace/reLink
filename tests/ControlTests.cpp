@@ -2,6 +2,7 @@
 #include "Profiles.h"
 #include "Controls.h"
 #include "SettingRows.h"
+#include "SettingsLayout.h"
 #include "Ini.h"
 #include <cassert>
 #include <filesystem>
@@ -47,6 +48,25 @@ int main(int argc, char** argv) {
     Write("reLink.json",controls);
     Mod demo;
     assert(Load(demo) && demo.fields.size()==8);
+    assert(!WantsSplit(demo,L""));
+    demo.thumbnail=123;
+    assert(WantsSplit(demo,L""));
+    demo.layout=PageLayout::List;
+    assert(!WantsSplit(demo,L""));
+    demo.thumbnail=0;
+    demo.layout=PageLayout::Auto;
+    demo.fields[0].preview=L"zoom.png";
+    demo.fields[0].page=L"Camera";
+    assert(!WantsSplit(demo,L"") && WantsSplit(demo,L"Camera"));
+    auto fit=PictureFit::Fit(512,160,320,320);
+    assert(fit.width==320 && fit.height==100 && fit.x==0 && fit.y==110);
+    assert(!PictureFit::Fit(0,160,320,320).width);
+    auto split=controls;
+    split.insert(1,R"("layout":"split",)");
+    Write("reLink.json",split);
+    assert(Load(demo) && demo.layout==PageLayout::Split && WantsSplit(demo,L""));
+    Write("reLink.json",controls);
+    assert(Load(demo) && !WantsSplit(demo,L""));
     auto& f=demo.fields;
     assert(f[0].presentation==Presentation::Checkbox && f[1].presentation==Presentation::Switch);
     assert(f[2].presentation==Presentation::Radio && f[3].decimal && f[3].choices.size()==31);

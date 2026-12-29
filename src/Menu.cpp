@@ -553,6 +553,40 @@ bool ToolText(Obj menu, wchar_t c) {
     return handled;
 }
 
+bool TabPointer(Obj menu,Pointer point,TabInput input,TabDrag& drag,float delta) {
+    auto& tabs=editor.tabs;
+    if (!tabs.panel || menu!=screen.menu || !screen.view.open || screen.updating || screen.prompt ||
+        screen.utility || tools.page || editor.busy || point.width<=0 || point.height<=0) return false;
+    const bool dragging=input==TabInput::Drag;
+    if (dragging && drag.panel!=tabs.panel) return false;
+    ui::Bounds surface,strip;
+    if (!ui::PaintedBounds(menu,surface) || !ui::PaintedBounds(tabs.panel,strip)) return false;
+    const float px=surface.x+point.x*surface.width/point.width;
+    const float py=surface.y+point.y*surface.height/point.height;
+    if (!dragging && !strip.Contains(px,py)) return false;
+    if (editor.edit.Active() || ui::InDialog(menu)) return input!=TabInput::Wheel;
+    ui::WidgetBatch draw;
+    const float x=(px-strip.x)*tabs.width/strip.width;
+    const float y=(py-strip.y)*tabs.Height()/strip.height;
+    if (input==TabInput::Wheel) {
+        if (!tabs.Maximum()) return false;
+        tabs.Scroll(tabs.target+delta,true);
+    } else if (dragging || (tabs.Maximum() && y>=tabs.height)) {
+        const float along=x-tabs.cap;
+        if (!dragging) {
+            if (along<0 || along>tabs.span) return true;
+            auto grip=tabs.Grip();
+            drag.panel=tabs.panel;
+            drag.grab=along>=grip.left && along<grip.left+grip.width ? along-grip.left : grip.width/2;
+        }
+        tabs.Scroll(tabs.FromGrip(along-drag.grab),false);
+    } else {
+        editor.SelectTab(tabs.Hit(x));
+        if (editor.failed && !editor.busy) LeaveSettings();
+    }
+    return true;
+}
+
 bool PressSearch(Obj menu, Pointer point) {
     if (!editor.search.panel || !ToolTyping(menu) || point.width<=0 || point.height<=0) return false;
     ui::Bounds surface,bar;
@@ -820,6 +854,8 @@ bool OpenFieldOptions(Obj menu) {
 
 void CloseFieldOptions(Obj menu) {
     if (menu && screen.menu==menu) {
+        editor.split.Clear(menu);
+        editor.tabs.Clear();
         ui::TrackTitle();
         ListenForMouse(0);
         ui::RestoreActionRows();
@@ -834,12 +870,22 @@ void CloseFieldOptions(Obj menu) {
     if (prepared.owner==menu) prepared={};
 }
 
+bool FieldWorldLine(Obj menu,std::wstring& caption,std::wstring& value,std::wstring& hint) {
+    return menu && screen.menu==menu && screen.view.open && !screen.updating &&
+           editor.WorldLine(caption,value,hint);
+}
+
 bool FieldKey(Obj menu,live::Key key,bool controller) {
     using live::Key;
     if (!menu || screen.menu!=menu || !screen.view.open || !Current()) return false;
     if (screen.updating || editor.busy || tools.busy) return true;
     ui::WidgetBatch draw;
     editor.SetController(controller);
+    if (key==Key::World) return true;
+    if (key==Key::PreviousTab || key==Key::NextTab) {
+        if (editor.tabs.panel) EditorKey(menu,key==Key::PreviousTab ? "Q" : "E",false);
+        return true;
+    }
     if (key==Key::Back) {
         if (!editor.visible && !tools.page) return false;
         PageKey(menu,true,false);

@@ -16,6 +16,7 @@ enum class Control { Toggle, Slider, Dropdown };
 enum class Presentation { Native, Checkbox, Switch, Radio, Number, Text, Search, Button };
 
 enum class Apply { Stored, Live, Restart };
+enum class PageLayout { Auto, List, Split };
 struct Binding {
     std::wstring file, section, key;
     bool ini{}, explicitFile{};
@@ -156,11 +157,18 @@ struct Management {
     size_t first{};
 };
 
+// A view over a live provider snapshot. Never reorder its storage or ABI rows.
+struct LayoutTab {
+    std::wstring id,label,icon;
+    std::vector<int> fields;
+};
+
 struct Mod {
     std::wstring folder, id, name, description, version, author, icon;
     uintptr_t thumbnail{}; // Weak texture, revalidated at render time.
     std::string textureName;
     bool banner{}, readOnly{}, live{}, restart{};
+    PageLayout layout{};
     std::wstring manifest, dataFolder;
     std::vector<Field> fields;
     Management manager;
@@ -177,6 +185,7 @@ struct Mod {
     bool isolated{}, isolationLock{};
     std::function<int(Mod&, std::vector<Mod>&, int)> inspect;
     std::vector<std::wstring> findings;
+    std::vector<LayoutTab> tabs;
     const std::wstring& DisplayName() const { return menuName.empty() ? name : menuName; }
     bool Managed() const { return manager.type != Package::External; }
     bool FailedStartup() const {

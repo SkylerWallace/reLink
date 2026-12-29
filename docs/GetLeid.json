@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "plugin": "GetLeid",
+  "layout": "split",
+  "tabs": [
+    {
+      "id": "cloud",
+      "label": "Cloud",
+      "icon": "native:U_Icon_Chara_00",
+      "settings": [
+        "lei_cloud",
+        "lei_cloud_alt",
+        "crown_cloud"
+      ]
+    },
+    {
+      "id": "barret",
+      "label": "Barret",
+      "icon": "native:U_Icon_Chara_01",
+      "settings": [
+        "lei_barret",
+        "crown_barret"
+      ]
+    },
+    {
+      "id": "tifa",
+      "label": "Tifa",
+      "icon": "native:U_Icon_Chara_02",
+      "settings": [
+        "lei_tifa",
+        "crown_tifa"
+      ]
+    },
+    {
+      "id": "aerith",
+      "label": "Aerith",
+      "icon": "native:U_Icon_Chara_03",
+      "settings": [
+        "lei_aerith",
+        "crown_aerith"
+      ]
+    },
+    {
+      "id": "red",
+      "label": "Red XIII",
+      "icon": "native:U_Icon_Chara_04",
+      "settings": [
+        "lei_red",
+        "crown_red"
+      ]
+    },
+    {
+      "id": "yuffie",
+      "label": "Yuffie",
+      "icon": "native:U_Icon_Chara_05",
+      "settings": [
+        "lei_yuffie",
+        "crown_yuffie"
+      ]
+    }
+  ]
+}

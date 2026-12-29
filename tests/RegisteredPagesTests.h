@@ -79,6 +79,26 @@ inline void Check() {
     assert(tree.view.fields[0].dividerBefore && tree.view.fields[0].presentation==Presentation::Switch);
     assert(!tree.Load(&styled.base,L"@"));
     for (auto invalid : {L"-",L"%",L"~"}) assert(!tree.Load(&styled.base,invalid));
+    RF_TabbedSettingsPage tabbed{styled,[](const wchar_t*){return 1;}};
+    auto& api=tabbed.base.base;
+    api.base.size=sizeof(tabbed);
+    api.describe=[](const wchar_t* path,RF_EmitRow emit,void* ctx) -> int {
+        RF_TreeRow a{L"audio",L"Sound",L"Levels",RF_NODE_LINK};
+        RF_TreeRow b{L"display",L"Display",L"Graphics",RF_NODE_LINK};
+        if (*path==L'm') b={L"toggle",L"Enabled",L"Enable",RF_NODE_CHECK,2,choices};
+        emit(ctx,&a);
+        if (*path!=L's') emit(ctx,&b);
+        return RF_TREE_OK;
+    };
+    assert(pages::Descriptor(&api.base) && tree.Load(&api,L"") && tree.tabs);
+    assert(tree.ChildPath(0)==L"audio" && !tree.view.fields.front().labelIcon.empty());
+    tabbed.base.style=nullptr;
+    assert(tree.Load(&api,L"config") && tree.tabs && tree.ChildPath(1)==L"config/display");
+    assert(tree.view.fields.front().labelIcon.empty());
+    assert(tree.Load(&api,L"mixed") && !tree.tabs);
+    assert(tree.Load(&api,L"single") && !tree.tabs);
+    tabbed.tabs=nullptr;
+    assert(!pages::Descriptor(&api.base));
     styled.style=nullptr;
     assert(!pages::Descriptor(&styled.base.base));
     auto check=fields[0];

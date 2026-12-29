@@ -33,6 +33,7 @@ std::atomic<bool> capturePad{},keyboardPad{};
 // All XInput buttons fit in a WORD. Distinguish a neutral sample from
 // a paused input stream when the game stops polling in the background.
 constexpr unsigned noSample=0x10000;
+constexpr unsigned previousTab=0x20000, nextTab=0x40000;
 std::atomic<unsigned> buttons{noSample};
 
 // PauseMenu is owned by the game. Only isolate input while browsing, then
@@ -53,7 +54,9 @@ DWORD WINAPI FieldPad(DWORD index,XINPUT_STATE* state) noexcept {
     const bool active=typing || capturePad.load();
     auto& pad=state->Gamepad;
     if (active) {
-        auto mask=pad.wButtons;
+        unsigned mask=pad.wButtons;
+        if (pad.bLeftTrigger>128) mask|=previousTab;
+        if (pad.bRightTrigger>128) mask|=nextTab;
         if (pad.sThumbLY>18000) mask|=XINPUT_GAMEPAD_DPAD_UP;
         if (pad.sThumbLY<-18000) mask|=XINPUT_GAMEPAD_DPAD_DOWN;
         if (pad.sThumbLX>18000) mask|=XINPUT_GAMEPAD_DPAD_RIGHT;
@@ -139,12 +142,16 @@ Key Button(unsigned mask) {
     if (mask&XINPUT_GAMEPAD_B) return Key::Back;
     if (mask&XINPUT_GAMEPAD_A) return Key::Confirm;
     if (mask&XINPUT_GAMEPAD_RIGHT_THUMB) return Key::Keyboard;
+    if (mask&XINPUT_GAMEPAD_LEFT_SHOULDER) return Key::World;
     if (mask&XINPUT_GAMEPAD_X) return Key::Reset;
     if (mask&XINPUT_GAMEPAD_Y) return Key::View;
     if (mask&XINPUT_GAMEPAD_DPAD_UP) return Key::Up;
     if (mask&XINPUT_GAMEPAD_DPAD_DOWN) return Key::Down;
     if (mask&XINPUT_GAMEPAD_DPAD_LEFT) return Key::Left;
     if (mask&XINPUT_GAMEPAD_DPAD_RIGHT) return Key::Right;
+    const auto triggers=mask&(previousTab|nextTab);
+    if (triggers==previousTab) return Key::PreviousTab;
+    if (triggers==nextTab) return Key::NextTab;
     return Key::None;
 }
 
@@ -153,6 +160,9 @@ Key Keyboard(WPARAM key) {
         case VK_ESCAPE: return Key::Back;
         case VK_RETURN: return Key::Confirm;
         case VK_F2: return Key::Keyboard;
+        case VK_F3: return Key::World;
+        case 'Q': return Key::PreviousTab;
+        case 'E': return Key::NextTab;
         case 'G': return Key::Reset;
         case 'R':
         case VK_TAB: return Key::View;
@@ -175,6 +185,30 @@ struct FieldSession {
     uint64_t layout{},check{};
     bool busy{},eligible{},showing{},wantOpen{};
     Pause pause;
+    WorldStrip strip;
+    std::wstring title,value,hint;
+    void RestoreMenu() {
+        strip.Clear(options);
+        if (showing && !layout) FieldHud(owner,options,true);
+        Trace("Live settings Show World off");
+    }
+    void RefreshStrip(bool opening=false) {
+        if (!showing || layout || (!opening && !strip.panel)) return;
+        std::wstring nextTitle,nextValue,nextHint;
+        if (!mcm::FieldWorldLine(options,nextTitle,nextValue,nextHint)) {
+            if (strip.panel) RestoreMenu();
+            return;
+        }
+        if (!opening && title==nextTitle && value==nextValue && hint==nextHint) return;
+        title=std::move(nextTitle);
+        value=std::move(nextValue);
+        hint=std::move(nextHint);
+        if (opening) FieldHud(owner,options,false);
+        if (!strip.Show(owner,options,title,value,hint)) {
+            Trace("Live settings Show World unavailable");
+            RestoreMenu();
+        } else if (opening) Trace("Live settings Show World on");
+    }
     bool Available() {
         // Share reflection lookups across this poll only. Read field, menu,
         // and battle state again on every check, even with the menu closed.
@@ -193,6 +227,7 @@ struct FieldSession {
         if (showing) {
             showing=false;
             capturePad=false;
+            if (strip.panel) strip.Clear(options);
             mcm::CloseFieldOptions(options);
             FieldHud(owner,options,false);
             RemoveFieldOptions(options);
@@ -225,7 +260,10 @@ struct FieldSession {
     }
     void Press(Key key,bool controller) {
         if (!showing || key==Key::None) return;
-        if (!Available() || key==Key::Close || !mcm::FieldKey(options,key,controller)) Close();
+        if (!Available() || key==Key::Close) return Close();
+        if (key==Key::World && strip.panel) return RestoreMenu();
+        if (!mcm::FieldKey(options,key,controller)) return Close();
+        RefreshStrip(key==Key::World);
     }
     void Tick() {
         const auto now=GetTickCount64();
@@ -236,7 +274,7 @@ struct FieldSession {
             eligible=Available();
             if (!eligible) return Close();
         }
-        if (eligible) IndexFieldHud(!wasAvailable,showing && !layout);
+        if (eligible) IndexFieldHud(!wasAvailable,showing && !layout && !strip.panel);
         if (wantOpen) Open();
         if (!showing) return;
         if (layout && now>=layout) {
@@ -252,6 +290,8 @@ struct FieldSession {
             Trace("Live settings HUD %.2fms",std::chrono::duration<double,std::milli>(
                   std::chrono::steady_clock::now()-before).count());
         }
+        // Mouse-wheel slider updates can arrive outside the field key path.
+        if (strip.panel) RefreshStrip();
         const auto sample=buttons.exchange(noSample);
         if (sample==noSample) return;
         const auto key=Button(sample);

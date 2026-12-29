@@ -375,7 +375,7 @@ int UnregisterProvider(uint64_t token) noexcept {
     return 0;
 }
 
-bool Save(Mod& mod, int row, int index, bool reset) noexcept {
+bool Save(Mod& mod, int row, int index, bool reset,const std::wstring& scope={}) noexcept {
     try {
         Transaction transaction;
         if (mod.readOnly || !mod.live || mod.Managed() || !IsBlueprintConfig(mod)) return false;
@@ -383,7 +383,15 @@ bool Save(Mod& mod, int row, int index, bool reset) noexcept {
         if (mod.manifest!=std::to_wstring(p.token) || mod.folder!=p.folder ||
             mod.dataFolder!=p.preview || !Unchanged(p) || !Matches(mod.fields,ReadLive(p))) return false;
         Mod next=mod;
-        if (reset) {
+        if (reset && !scope.empty()) {
+            const auto tab=std::find_if(mod.tabs.begin(),mod.tabs.end(),
+                [&](const LayoutTab& t){return t.id==scope;});
+            if (tab==mod.tabs.end()) return false;
+            for (int i:tab->fields) {
+                auto& f=next.fields.at(i);
+                f.active=f.saved=f.initial;
+            }
+        } else if (reset) {
             for (auto& f : next.fields) f.active=f.saved=f.initial;
         } else {
             if (!mod.Contains(row) || !mod.fields[row].Contains(index)) return false;
@@ -434,6 +442,7 @@ void BindPage(Mod& mod,const Provider& p) {
     next.manifest=std::to_wstring(p.token);
     next.readOnly=false;
     next.live=true;
+    ApplyBlueprintLayout(next,p.plugin);
     mod=std::move(next);
 }
 }
@@ -445,6 +454,8 @@ void RefreshFieldBlueprint(Mod& mod) {
     if (!mod.readOnly) {
         mod.readOnly=true;
         mod.live=false;
+        mod.tabs.clear();
+        mod.layout=PageLayout::Auto;
         mod.fields={{L"",L"Package type",L"No live provider connected.",
                      Control::Dropdown,{L"Unreal plugin"}}};
     }
@@ -479,8 +490,8 @@ bool CommitBlueprintConfig(Mod& mod, int row, int index) noexcept {
     return Save(mod,row,index,false);
 }
 
-bool ResetBlueprintConfig(Mod& mod) noexcept {
-    return Save(mod,0,0,true);
+bool ResetBlueprintConfig(Mod& mod,const std::wstring& scope) noexcept {
+    return Save(mod,0,0,true,scope);
 }
 
 void DropBlueprintConfigs(void* module) noexcept {

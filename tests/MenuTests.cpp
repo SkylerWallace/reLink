@@ -169,7 +169,33 @@ static int floatingAttempts{};
 bool OpenSteamKeyboard(uintptr_t,bool) { ++floatingAttempts; return floatingAvailable; }
 bool BindKeys(Obj) { return input; }
 static int fieldReads{};
-static bool modern{},nested{},longList{},radioTest{};
+static bool modern{},nested{},longList{},radioTest{},tabTest{},overflowTabs{};
+static bool layoutTest{},missingStrip{};
+static const RF_TabbedSettingsPage tabProvider=[] {
+    RF_TabbedSettingsPage page{};
+    auto& api=page.base.base;
+    api.base.size=sizeof(page);
+    api.base.version=RF_SETTINGS_PAGE_V2;
+    api.base.id=L"test";
+    api.base.preferences=3;
+    api.treeLabel=L"Sections";
+    page.tabs=[](const wchar_t* path)->int{return !*path;};
+    api.describe=[](const wchar_t* path,RF_EmitRow emit,void* context)->int {
+        static const wchar_t* labels[]={L"Low",L"High"};
+        RF_TreeRow first{L"audio",L"Audio",L"Open",RF_NODE_LINK};
+        RF_TreeRow second{L"display",L"Display",L"Open",RF_NODE_LINK};
+        if (*path) first={L"volume",L"Volume",L"Adjust",RF_NODE_CHOICE,2,labels};
+        emit(context,&first);
+        if (!*path || !wcscmp(path,L"audio")) emit(context,&second);
+        if (!*path && overflowTabs) for (int i=2;i<9;++i) {
+            auto name=L"section"+std::to_wstring(i);
+            RF_TreeRow extra{name.c_str(),name.c_str(),L"Open",RF_NODE_LINK};
+            emit(context,&extra);
+        }
+        return RF_TREE_OK;
+    };
+    return page;
+}();
 Registry FieldMods() { ++fieldReads; return DiscoverMods(); }
 Registry DiscoverMods(bool) noexcept {
     if (browserTest) {
@@ -240,9 +266,15 @@ Registry DiscoverMods(bool) noexcept {
         mod.fields[2].page=L"Gear/Colors";
     }
     mod.readOnly = inventory;
+    if (tabTest) mod.provider=&tabProvider.base.base.base;
+    if (layoutTest) {
+        mod.thumbnail=42;
+        mod.tabs={{L"first",L"First",L"",{2,0}},{L"second",L"Second",L"",{1}}};
+    }
     if (fieldFixture) {
         mod.fields.front().apply=Apply::Live;
         mod.id = L"example.field";
+        mod.thumbnail=42;
     }
     if (restartMode) mod.fields[1].apply = Apply::Restart;
     const auto templates = mod.fields;
@@ -360,7 +392,33 @@ bool SetCategoryImage(Obj, Obj icon, int index, int, const wchar_t* path) {
     slot = index;
     return true;
 }
-bool ShowHeader(Obj, const mcm::Mod& mod, Obj (&widgets)[3], bool light) {
+bool splitVisible{};
+void TabStrip::Clear() { *this={}; }
+void TabStrip::Prompts(bool,bool) {}
+bool TabStrip::Scroll(float position,bool) { offset=target=Clamp(position);return true; }
+bool TabStrip::Show(Obj,const mcm::Mod& links,int index,bool,bool) {
+    if (mcm::missingStrip) return false;
+    panel=997;
+    count=int(links.fields.size());
+    active=index;
+    return true;
+}
+void SplitPreview::Recycle(Obj) {}
+bool SplitPreview::FitCell(Obj) { return true; }
+int splitIndex=-1,splitDraft=-1;
+bool SplitPreview::Open(Obj,const mcm::Mod&,const std::wstring&) {
+    assert(!splitVisible);
+    panel=98;
+    splitVisible=true;
+    return true;
+}
+void SplitPreview::Clear(Obj) { panel=0; splitVisible=false; }
+bool SplitPreview::Update(Obj,const mcm::Mod&,int index,int draft) {
+    splitIndex=index;
+    splitDraft=draft;
+    return true;
+}
+bool ShowHeader(Obj, const mcm::Mod& mod, Obj (&widgets)[3], bool light,bool) {
     assert(light == (origin == mcm::Origin::System));
     assert(!widgets[0] && !headerCount);
     activeName = mod.name;
@@ -391,6 +449,7 @@ int actionFocus = -1, ranks[64]{};
 bool failComposition{};
 bool PaintedBounds(Obj widget, Bounds& bounds) {
     if (widget==998) bounds={100,50,620,44,1};
+    else if (widget==997) bounds={100,100,1296,overflowTabs ? 76.f : 60.f,1};
     else if (widget == list) bounds = {200,100,600,14*65,1.25f};
     else if (widget == menu) bounds = {0,0,1500,1200,1.25f};
     else if (widget == options) bounds = {200,100,600,12 * 65,1.25f};
@@ -737,6 +796,74 @@ int main() {
     assert(PageKey(menu,true,false) && optionCount==7);
     assert(PageKey(menu,true,false));
     nested=false;
+    {
+        settings::ui::TabStrip strip;
+        strip.count=9;
+        strip.offset=4;
+        strip.active=8;
+        assert(strip.Hit(-1)==-1 && strip.Hit(0)==7 && strip.Hit(strip.width-1)==0);
+        assert(strip.Hit(strip.cap+1)==4 && strip.Hit(strip.width-strip.cap-1)==8);
+        assert(strip.Height()==76 && strip.Maximum()==4);
+        assert(strip.Reveal(4)==4 && strip.Reveal(3)==3 && strip.Reveal(0)==0);
+        assert(strip.FromGrip(1500)==4 && strip.FromGrip(-20)==0);
+        strip.offset=0;
+        assert(strip.Reveal(4)==0 && strip.Reveal(5)==1 && strip.Reveal(8)==4);
+        strip.offset=1.5f;
+        assert(strip.Hit(strip.cap+1)==1 && strip.Hit(strip.width-strip.cap-1)==6);
+        assert(std::abs(strip.FromGrip(strip.Grip().left)-1.5f)<.001f);
+        strip.count=3;
+        strip.offset=0;
+        assert(strip.Maximum()==0 && strip.Grip().width==0 && strip.Height()==60);
+        tabTest=true;
+        Begin(7);
+        assert(Before(Category(PressCategory,7))==Action::Open);
+        Before(Category(PressCategory,0));
+        assert(optionCount==4);
+        Before(Category(PressOption,3));
+        assert(optionCount==2 && panelY==172);
+        TabDrag drag;
+        assert(!TabPointer(menu,{420,120,1500,1200},TabInput::Wheel,drag,-1));
+        assert(TabPointer(menu,{1160,130,1500,1200},TabInput::Press,drag) && optionCount==1);
+        assert(TabPointer(menu,{390,130,1500,1200},TabInput::Press,drag) && optionCount==2);
+        Before(Category(PressOption,1));
+        assert(optionCount==1);
+        assert(EditorKey(menu,"E",false) && optionCount==1);
+        assert(EditorKey(menu,"E",true) && optionCount==1);
+        assert(EditorKey(menu,"Gamepad_LeftShoulder",false) && optionCount==2 && optionFocus==1);
+        Before(Category(PressOption,0));
+        assert(!EditorKey(menu,"Q",false) && optionCount==2);
+        assert(PageKey(menu,true,false) && optionCount==2);
+        assert(EditorKey(menu,"Q",false) && optionCount==1);
+        assert(PageKey(menu,true,false) && optionCount==4 && optionFocus==3 && panelY==96);
+        assert(!EditorKey(menu,"E",false));
+        overflowTabs=true;
+        Before(Category(PressOption,3));
+        assert(optionCount==2 && panelY==188);
+        assert(TabPointer(menu,{360,169,1500,1200},TabInput::Press,drag) && drag.panel);
+        assert(TabPointer(menu,{1200,169,1500,1200},TabInput::Drag,drag) && optionCount==2);
+        assert(TabPointer(menu,{180,125,1500,1200},TabInput::Press,drag) && optionCount==1);
+        assert(TabPointer(menu,{380,133,1500,1200},TabInput::Wheel,drag,-4) && optionCount==1);
+        assert(TabPointer(menu,{180,125,1500,1200},TabInput::Press,drag) && optionCount==2);
+        assert(PageKey(menu,true,false) && optionCount==4);
+        overflowTabs=false;
+        assert(PageKey(menu,true,false) && PageKey(menu,true,false));
+        tabTest=false;
+        layoutTest=true;
+        Begin(7);
+        assert(Before(Category(PressCategory,7))==Action::Open);
+        Before(Category(PressCategory,0));
+        assert(optionCount==2 && panelY==172 && settings::ui::splitVisible && settings::ui::splitIndex==2);
+        Before(Category(SelectOption,1));
+        assert(settings::ui::splitIndex==0);
+        assert(EditorKey(menu,"E",false) && optionCount==1 && settings::ui::splitIndex==1);
+        assert(EditorKey(menu,"Q",false) && optionFocus==1 && settings::ui::splitIndex==0);
+        assert(PageKey(menu,true,false) && !settings::ui::splitVisible);
+        missingStrip=true;
+        Before(Category(PressCategory,0));
+        assert(optionCount==3 && panelY==96 && settings::ui::splitVisible);
+        assert(PageKey(menu,true,false) && PageKey(menu,true,false));
+        missingStrip=layoutTest=false;
+    }
     {
         const int savedCommits=commits;
         browserTestWidgets=longList=true;
@@ -1454,6 +1581,10 @@ int main() {
     assert(guide.find(L"Unfavorite") != std::wstring::npos);
     assert(FieldKey(menu,Key::Reset) && savedFavorites.empty());
     assert(FieldKey(menu,Key::Confirm) && optionCount==3);
+    std::wstring worldLabel,worldValue,worldKeys;
+    assert(settings::ui::splitVisible && settings::ui::splitIndex==0);
+    assert(FieldWorldLine(menu,worldLabel,worldValue,worldKeys) && worldLabel==L"Hints" && worldValue==L"On");
+    assert(guide.find(L"Show World")!=guide.npos);
     const int previousCommits=commits;
     assert(FieldKey(menu,Key::Confirm) && FieldKey(menu,Key::Up));
     assert(FieldKey(menu,Key::Back) && commits==previousCommits);
@@ -1468,6 +1599,9 @@ int main() {
     assert(ScrollWheel(-120,true) && row==L"253");
     assert(ScrollWheel(120) && row==L"254");
     assert(FieldKey(menu,Key::Up,true) && row==L"264");
+    assert(settings::ui::splitIndex==1 && settings::ui::splitDraft==264);
+    assert(FieldWorldLine(menu,worldLabel,worldValue,worldKeys) && worldValue==L"264" &&
+           worldLabel.find(L"draft")!=worldLabel.npos);
     assert(guide.find(L"<button=vert>")!=guide.npos);
     assert(FieldKey(menu,Key::Left) && row==L"263");
     assert(guide.find(L"Shift + Mouse Wheel")!=guide.npos);
@@ -1476,6 +1610,8 @@ int main() {
     assert(!wheelOwner && !ScrollWheel(120,true));
     denseSlider=false;
     assert(FieldKey(menu,Key::Back) && focus==2);
+    assert(!FieldWorldLine(menu,worldLabel,worldValue,worldKeys));
+    assert(!settings::ui::splitVisible);
     assert(FieldKey(menu,Key::Up) && focus==0);
     assert(FieldKey(menu,Key::Down) && focus==2);
     assert(FieldKey(menu,Key::Up) && focus==0);

@@ -49,8 +49,8 @@ constexpr bool PartyBarHidden(int visibility,int always) {
     return visibility==2 && always==0;
 }
 
-struct PartyThumb { float width{},left{}; };
-inline PartyThumb MeasurePartyThumb(float track,int visible,int count,float offset,float maximum) {
+struct ScrollThumb { float width{},left{}; };
+inline ScrollThumb MeasureScrollThumb(float track,int visible,int count,float offset,float maximum) {
     if (!(track>=32 && track<=4096) || visible<=0 || count<=visible || count>65535 ||
         !std::isfinite(offset) || !std::isfinite(maximum) || maximum<=0) return {};
     const float scaled=track*visible/count;

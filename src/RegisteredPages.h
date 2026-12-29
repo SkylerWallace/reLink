@@ -31,7 +31,9 @@ inline bool Descriptor(const RF_SettingsPage* p) {
     if (!p) return false;
     if (p->version==RF_SETTINGS_PAGE_V1) return p->size==sizeof(*p);
     if (p->version!=RF_SETTINGS_PAGE_V2) return false;
-    if (p->size==sizeof(RF_StyledSettingsPage)) {
+    if (p->size==sizeof(RF_TabbedSettingsPage)) {
+        if (!reinterpret_cast<const RF_TabbedSettingsPage*>(p)->tabs) return false;
+    } else if (p->size==sizeof(RF_StyledSettingsPage)) {
         if (!reinterpret_cast<const RF_StyledSettingsPage*>(p)->style) return false;
     } else if (p->size!=sizeof(RF_SettingsPageV2)) return false;
     const auto tree=reinterpret_cast<const RF_SettingsPageV2*>(p);

@@ -36,6 +36,7 @@ struct Mouse {
     uintptr_t menu{};
     MenuInput input;
     OrderPress press{};
+    TabDrag tabDrag{};
     bool dragging{},searchPress{};
     int last{}, startY{};
     POINT cursor{};
@@ -178,8 +179,24 @@ bool DragOrder(const MSG& msg) {
     auto& press = mouse.press;
     if (msg.message == WM_CANCELMODE || msg.message == WM_KILLFOCUS || msg.message == WM_RBUTTONDOWN) {
         press = {};
+        mouse.tabDrag={};
         mouse.searchPress=false;
         return false;
+    }
+    const bool wheel=msg.message==WM_MOUSEWHEEL || msg.message==WM_MOUSEHWHEEL;
+    if (msg.message==WM_LBUTTONDOWN) mouse.tabDrag={};
+    if (mouse.tabDrag.panel && msg.message==WM_MOUSEMOVE && !(msg.wParam&MK_LBUTTON))
+        mouse.tabDrag={};
+    if (wheel || (mouse.tabDrag.panel && (msg.message==WM_MOUSEMOVE || msg.message==WM_LBUTTONUP))) {
+        POINT cursor=msg.pt;
+        RECT area{};
+        const auto delta=float(GET_WHEEL_DELTA_WPARAM(msg.wParam))/WHEEL_DELTA;
+        const bool handled=ScreenToClient(mouse.window,&cursor) && GetClientRect(mouse.window,&area) &&
+            TabPointer(mouse.menu,{float(cursor.x),float(cursor.y),float(area.right),float(area.bottom)},
+                       wheel ? TabInput::Wheel : TabInput::Drag,mouse.tabDrag,
+                       msg.message==WM_MOUSEHWHEEL ? delta : -delta);
+        if (msg.message==WM_LBUTTONUP || (!wheel && !handled)) mouse.tabDrag={};
+        if (handled || wheel) return handled;
     }
     if (msg.message==WM_LBUTTONUP && mouse.searchPress) {
         mouse.searchPress=false;
@@ -196,8 +213,9 @@ bool DragOrder(const MSG& msg) {
             ui::OrderDialogClick(mouse.menu,point.x/point.width,point.y/point.height);
             return false; // the game still owns the window and its close animation
         }
-        if (!middle && PressSearch(mouse.menu,point)) {
-            mouse.searchPress=true;
+        if (!middle && (PressSearch(mouse.menu,point) ||
+            TabPointer(mouse.menu,point,TabInput::Press,mouse.tabDrag))) {
+            mouse.searchPress=!mouse.tabDrag.panel;
             return true;
         }
         if (middle && MiddleBrowser(mouse.menu,point)) return true;
@@ -254,6 +272,10 @@ LRESULT CALLBACK OnMouse(int code, WPARAM action, LPARAM data) {
             KeyboardMouseInput(mouse.menu);
         if (TypeInTool(*message)) message->message=WM_NULL;
         else if (keyboard.active && message->message==WM_KEYDOWN && message->wParam!=VK_PACKET)
+            message->message=WM_NULL;
+        else if (msg==WM_KEYDOWN && (message->wParam=='Q' || message->wParam=='E') &&
+                 !((GetKeyState(VK_CONTROL)|GetKeyState(VK_MENU)|GetKeyState(VK_SHIFT)) & 0x8000) &&
+                 EditorKey(mouse.menu,message->wParam=='Q' ? "Q" : "E",(message->lParam&(1LL<<30))!=0))
             message->message=WM_NULL;
         else if (ArrowJump(*message) || DragOrder(*message)) message->message = WM_NULL;
         else if (message->message == WM_MBUTTONDOWN) {

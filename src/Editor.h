@@ -16,6 +16,10 @@ struct Editor {
     int selected{};
     uintptr_t header[3]{}, notice{};
     ui::Footer shortcut;
+    ui::SplitPreview split;
+    ui::TabStrip tabs;
+    bool SelectTab(int index);
+    bool WorldLine(std::wstring& label,std::wstring& value,std::wstring& hint) const;
     ui::SearchBar search;
     bool ClearSearch();
     bool lightBackground{},fieldMode{};
@@ -50,6 +54,10 @@ private:
     report::FrameSample reportStart;
     SettingRows rows;
     pages::TreePage tree;
+    pages::TreePage tabLinks;
+    size_t tabDepth{};
+    std::vector<std::wstring> tabFocus;
+    int VisibleRows() const;
     struct Parent {
         SettingRows rows;
         pages::TreePage tree;

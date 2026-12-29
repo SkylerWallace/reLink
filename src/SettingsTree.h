@@ -1,6 +1,7 @@
 #pragma once
 #include "RegisteredPages.h"
 #include "NativeIcons.h"
+#include <algorithm>
 #include <utility>
 
 namespace settings::mcm::pages {
@@ -10,7 +11,11 @@ struct TreePage {
     const RF_SettingsPageV2* api{};
     std::wstring path;
     Mod view;
-    bool reset{};
+    bool reset{},tabs{};
+
+    std::wstring ChildPath(int index) const {
+        return (path.empty() ? path : path+L"/")+view.fields[index].id;
+    }
 
     bool Load(const RF_SettingsPageV2* provider, const std::wstring& route) {
         TreePage next;
@@ -22,6 +27,10 @@ struct TreePage {
         if (!(flags & RF_TREE_OK) || (flags & ~knownFlags) || next.invalid || next.view.fields.empty())
             return false;
         next.reset = (flags & RF_TREE_RESET) != 0;
+        if (provider->base.size==sizeof(RF_TabbedSettingsPage) && !next.reset &&
+            next.view.fields.size()>1 && std::all_of(next.view.fields.begin(),next.view.fields.end(),
+                [](const Field& f){return f.action;}))
+            next.tabs=reinterpret_cast<const RF_TabbedSettingsPage*>(provider)->tabs(route.c_str())!=0;
         *this = std::move(next);
         return true;
     }
@@ -62,11 +71,11 @@ private:
         } else if (!CopyChoices(row, field)) {
             return false;
         }
-        if (api->base.size==sizeof(RF_StyledSettingsPage)) {
+        if (api->base.size==sizeof(RF_StyledSettingsPage) || api->base.size==sizeof(RF_TabbedSettingsPage)) {
             const auto styled=reinterpret_cast<const RF_StyledSettingsPage*>(api);
             RF_RowStyle style{};
-            if (!styled->style) return false;
-            styled->style(path.c_str(),row.id,&style);
+            if (styled->style) styled->style(path.c_str(),row.id,&style);
+            else if (api->base.size==sizeof(RF_StyledSettingsPage)) return false;
             if (style.flags & ~(RF_ROW_LIVE | RF_ROW_DIVIDER_BEFORE | RF_ROW_SWITCH)) return false;
             if (style.flags & RF_ROW_SWITCH) {
                 if (row.kind!=RF_NODE_CHECK) return false;

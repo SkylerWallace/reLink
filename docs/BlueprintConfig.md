@@ -179,6 +179,41 @@ valid. The mod needs no new files. This does not extract arbitrary images
 from archives or enable unapproved clients. Automatic writes through the
 independent legacy provider remain limited to its Boolean contract.
 
+## Layout overrides for existing RML mods
+
+Copy [GetLeid.json](GetLeid.json) to
+`End/Binaries/Win64/reLink/Layouts/GetLeid.json` and open **Options → Mods →
+Get Lei'd**. The example groups the 13 settings from version 1.0.1 into six
+tabs. Each tab uses the mod's existing thumbnail in Split Preview. Use Q/E,
+the shoulder buttons, or the mouse to switch tabs. Restore All applies to
+the selected tab. Back returns to the mod browser.
+
+Overrides are optional reLink files. They apply to a live Blueprint config
+provider, including a verified Reunion client. They cannot enable a plugin,
+change its accepted values, or make a read-only page editable. Keep the
+override outside the original plugin. Remove it and reopen Options to
+restore the original presentation. Artwork still selects Split Preview
+automatically when available.
+
+To create an override, name the UTF-8 file `<plugin>.json` (up to 64 KiB).
+Use schema 1 and the provider's exact plugin name. For example, to keep
+all settings together and turn off Split Preview, use
+
+```json
+{"schema": 1, "plugin": "GetLeid", "layout": "list"}
+```
+
+- `layout` accepts `auto` (default), `list`, or `split`. Omit `tabs` for one list.
+- Supply two or more tabs in display order. Give each a unique `id`,
+  a `label` of up to 32 characters, and a nonempty `settings` array.
+  An optional `icon` can use any supported `native:` key.
+- List each exact, case-sensitive setting ID once across all tabs. Array
+  order controls display order. The provider retains its original field
+  order, labels, defaults, and storage. reLink never infers tabs from names.
+- If the document is invalid or settings no longer match, reLink logs
+  the problem and ignores the entire override. If the tab strip cannot
+  be drawn, the full settings list remains available.
+
 ## Controls and persistence
 
 | Declared type | Native control | Provider supplies |

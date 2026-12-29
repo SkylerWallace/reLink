@@ -1,9 +1,10 @@
 #pragma once
 #include <cstdint>
+#include <string>
 
 namespace settings::live {
 constexpr uint64_t holdMs=550;
-enum class Key { None, Up, Down, Left, Right, Confirm, Back, View, Reset, Keyboard, Close };
+enum class Key { None, Up, Down, Left, Right, Confirm, Back, View, Reset, Keyboard, Close, World, PreviousTab, NextTab };
 
 enum class Gesture { None, Pause, Open };
 
@@ -38,4 +39,5 @@ namespace settings::mcm {
 bool OpenFieldOptions(uintptr_t menu);
 void CloseFieldOptions(uintptr_t menu);
 bool FieldKey(uintptr_t menu,live::Key key,bool controller=false);
+bool FieldWorldLine(uintptr_t menu,std::wstring& label,std::wstring& value,std::wstring& hint);
 }

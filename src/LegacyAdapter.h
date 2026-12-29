@@ -8,7 +8,8 @@ struct Adapter {
     Rule rule;
 };
 
-std::vector<Adapter> Adapters(const fs::path& bin);
+std::vector<Adapter> Adapters(const fs::path& bin, const Vortex* receipts = nullptr,
+                              std::vector<Finding>* findings = nullptr);
 bool HasCompilerEntry(const fs::path& file);
 bool HasAsiEntry(const fs::path& file);
 bool IsProxy(const std::wstring& name);

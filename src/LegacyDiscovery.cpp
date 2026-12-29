@@ -104,7 +104,8 @@ struct Scanner {
     std::vector<Candidate> files;
     size_t remaining = 4096;
     uintmax_t bytes = 64 * 1024 * 1024;
-    bool incomplete{};
+    // Extra display work must never change adapter eligibility.
+    bool incomplete{}, detailsIncomplete{};
     const Vortex* inventory{};
     std::vector<Candidate> extras;
     LoaderOptions options;
@@ -112,7 +113,7 @@ struct Scanner {
     // Supplemental findings never enter the rule, collision, or adapter sets.
     void Component(const fs::path& path, const String& label, Location location, const String& kind) {
         if (!inventory || !inventory->Identify(path)) return;
-        if (extras.size() >= 512) { incomplete = true; return; }
+        if (extras.size() >= 512) { detailsIncomplete = true; return; }
         extras.push_back({path,label,location,nullptr,kind});
     }
 
@@ -236,7 +237,7 @@ struct Scanner {
         for (auto& [size,group]:bySize) if (group.size()>1) {
             std::map<String,Candidate*> seen;
             for (auto f:group) {
-                if (!Fingerprint(*f,size)) { incomplete=true; continue; }
+                if (!Fingerprint(*f,size)) { detailsIncomplete=true; continue; }
                 auto [it,first]=seen.emplace(f->digest,f);
                 if (!first) it->second->repeated=f->repeated=true;
             }
@@ -323,7 +324,7 @@ void Report(const Scanner& scan, std::vector<Finding>& result, const fs::path& b
     std::vector<PackageGroup> packages;
     std::map<const VortexPackage*,size_t> positions;
     auto append = [&](const Candidate& file, String name, String status, String detail) {
-        if (adapters) return;
+        if (!scan.inventory) return;
         auto label = Safe(file.label);
         if (auto package = vortex.Identify(file.path)) {
             const auto [it, inserted] = positions.emplace(package, packages.size());
@@ -463,7 +464,8 @@ void Report(const Scanner& scan, std::vector<Finding>& result, const fs::path& b
     }
 }
 
-std::vector<Finding> Collect(const fs::path& bin, std::vector<Adapter>* adapters, const Vortex* receipts) {
+std::vector<Finding> Collect(const fs::path& bin, std::vector<Adapter>* adapters, const Vortex* receipts,
+                             bool includeFindings) {
     std::vector<Finding> result;
     try {
         if (!Same(bin.filename().wstring(),L"Win64") ||
@@ -471,14 +473,14 @@ std::vector<Finding> Collect(const fs::path& bin, std::vector<Adapter>* adapters
             !Same(bin.parent_path().parent_path().filename().wstring(),L"End")) return {};
         CheckDataPath(bin,false);
         const auto rules = Database(bin,result);
-        if (adapters && std::none_of(rules.begin(),rules.end(),[](const Rule& rule) {
+        if (!includeFindings && std::none_of(rules.begin(),rules.end(),[](const Rule& rule) {
                 return rule.initializeAsi;
             })) return {};
         for (auto& warning : result) warning.detail = Safe(warning.detail);
         std::optional<Vortex> local;
         if (!receipts) receipts = &local.emplace(bin);
         Scanner scan{rules};
-        if (!adapters) scan.inventory = receipts;
+        if (includeFindings) scan.inventory = receipts;
         const auto end = bin.parent_path().parent_path();
         scan.External(bin);
         if (Plain(bin/L"ue4ss",true)) {
@@ -506,8 +508,9 @@ std::vector<Finding> Collect(const fs::path& bin, std::vector<Adapter>* adapters
         scan.Compare(clients);
         for (size_t i=0;i<clients.size();++i)
             candidates[i]->duplicate=clients[i].duplicate || clients[i].uncertain;
-        if (!adapters) scan.RepeatedPlugins();
-        if (scan.incomplete) result.push_back({L"Legacy inventory",L"Incomplete",L"Folder inaccessible or scan limit reached."});
+        if (includeFindings) scan.RepeatedPlugins();
+        if (scan.incomplete || scan.detailsIncomplete)
+            result.push_back({L"Legacy inventory",L"Incomplete",L"Folder inaccessible or scan limit reached."});
         std::sort(scan.extras.begin(),scan.extras.end(),[](const auto& a,const auto& b){ return a.label < b.label; });
         Report(scan,result,bin,adapters,*receipts);
     } catch (...) {
@@ -553,18 +556,20 @@ std::string LoaderReport(const fs::path& bin) noexcept {
             ++count;
         }
         if (!count) out << "None found in scanned folders.\r\n";
-        if (scan.incomplete) out << "Incomplete inventory.\r\n";
+        if (scan.incomplete || scan.detailsIncomplete) out << "Incomplete inventory.\r\n";
         return out.str();
     } catch (...) { return "Loader inventory unavailable.\r\n"; }
 }
 
 std::vector<Finding> Inspect(const fs::path& bin, const Vortex* receipts) noexcept {
-    return Collect(bin,nullptr,receipts);
+    return Collect(bin,nullptr,receipts,true);
 }
 
-std::vector<Adapter> Adapters(const fs::path& bin) {
+std::vector<Adapter> Adapters(const fs::path& bin, const Vortex* receipts,
+                              std::vector<Finding>* findings) {
     std::vector<Adapter> result;
-    Collect(bin,&result,nullptr);
+    auto rows=Collect(bin,&result,receipts,findings!=nullptr);
+    if (findings) *findings=std::move(rows);
     return result;
 }
 }

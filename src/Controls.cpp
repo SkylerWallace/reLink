@@ -1030,7 +1030,8 @@ Registry ScanRoots(DiscoveryReport& report) {
             Trace("MCM skipped %ls (invalid manifest or values)", folder.filename().c_str());
         }
     }
-    for (const auto& adapter : legacy::Adapters(bin)) {
+    auto findings = report.legacyFiles ? &*report.legacyFiles : nullptr;
+    for (const auto& adapter : legacy::Adapters(bin, &vortex, findings)) {
         try {
             auto mod = Adapted(adapter);
             ++counts[mod.id];
@@ -1081,7 +1082,6 @@ Registry ScanRoots(DiscoveryReport& report) {
     });
     for (auto& mod : mods) for (auto& field : mod.fields) field.active = field.saved;
     ActiveArchives(mods, GameBin());
-    if (report.legacyFiles) report.legacyFiles = legacy::Inspect(bin, &vortex);
     return mods;
 }
 

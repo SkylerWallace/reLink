@@ -77,13 +77,28 @@ void Run() {
         fs::create_directories(other.parent_path());
         fs::copy_file(client,other);
         assert(DiscoverMods().empty() && !GetModuleHandleW(other.c_str()));
-        const auto rows=legacy::Inspect(bin);
+        const auto direct=legacy::Inspect(bin);
+        assert(std::any_of(direct.begin(),direct.end(),[](const auto& f){ return f.status==L"Duplicate ASI"; }));
+        assert(DiscoverMods(true).empty());
+        const auto& rows=CurrentDiscovery().legacyFiles.value();
         assert(std::any_of(rows.begin(),rows.end(),[](const auto& f){ return f.status==L"Duplicate ASI"; }));
         // Same size is only a filter. Different bytes must leave the adapter eligible.
         Write(other,std::string(fs::file_size(client),'x'));
         assert(DiscoverMods().size()==1);
+        assert(DiscoverMods(true).size()==1);
+        const auto& changed=CurrentDiscovery().legacyFiles.value();
+        assert(std::none_of(changed.begin(),changed.end(),[](const auto& f){ return f.status==L"Duplicate ASI"; }));
         fs::remove(other);
     }
+    // Unrelated oversized ASIs limit the display scan only.
+    for (auto name:{"one.asi","two.asi"}) {
+        Write(bin/name,"x");
+        fs::resize_file(bin/name,33*1024*1024);
+    }
+    assert(DiscoverMods(true).size()==1);
+    const auto& partial=CurrentDiscovery().legacyFiles.value();
+    assert(std::any_of(partial.begin(),partial.end(),[](const auto& f){ return f.status==L"Incomplete"; }));
+    for (auto name:{"one.asi","two.asi"}) fs::remove(bin/name);
     Write(rules/"duplicate.json",def);
     assert(DiscoverMods().empty());
     fs::remove(rules/"duplicate.json");

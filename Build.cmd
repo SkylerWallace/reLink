@@ -89,6 +89,14 @@ mkdir "%COMPAT_TEST%" || exit /b 1
 cl %FLAGS% /LD ..\tests\LegacyExample.cpp /link /OUT:LegacyExample.asi || exit /b 1
 cl %FLAGS% ..\tests\CompatibilityTests.cpp %MANAGEMENT% /Fe:"%COMPAT_TEST%\CompatibilityTests.exe" || exit /b 1
 "%COMPAT_TEST%\CompatibilityTests.exe" || exit /b 1
+set "LOADER_TEST=%CONTROL_TEST%\Loader\End\Binaries\Win64"
+mkdir "%LOADER_TEST%" || exit /b 1
+cl %FLAGS% /LD ..\tests\LoaderFixture.cpp /link /OUT:Marker.dll || exit /b 1
+cl %FLAGS% /LD /DTEST_MISSING_IMPORT ..\tests\LoaderFixture.cpp LegacyExample.lib /link /OUT:Missing.dll || exit /b 1
+cl %FLAGS% /LD /DTEST_REJECT ..\tests\LoaderFixture.cpp /link /OUT:Reject.dll || exit /b 1
+cl %FLAGS% ..\tests\LoaderTests.cpp %MANAGEMENT% /Fe:LoaderTests.exe || exit /b 1
+copy /y LoaderTests.exe "%LOADER_TEST%\" >nul || exit /b 1
+"%LOADER_TEST%\LoaderTests.exe" || exit /b 1
 set "PRELOADED_TEST=%CONTROL_TEST%\Preloaded\End\Binaries\Win64"
 mkdir "%PRELOADED_TEST%" || exit /b 1
 copy /y "%COMPAT_TEST%\CompatibilityTests.exe" "%PRELOADED_TEST%\" >nul || exit /b 1

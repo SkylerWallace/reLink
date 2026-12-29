@@ -225,7 +225,7 @@ void ReportEvents(std::ostream& out, const fs::path& path) {
             };
             const bool boot=matches({"Archive discovery ","Archive routes ","Archive adapter ",
                 "Archive pre-mount ","Archive loader ","Archive phase callback ",
-                "MCM missed startup phase ","MCM startup ","MCM plugin id=","MCM plugin unavailable ",
+                "MCM missed startup phase ","MCM DLL load failed ","MCM startup ","MCM plugin id=","MCM plugin unavailable ",
                 "MCM editor ","EndStartMenu ","Game restart parent=","Restart handoff failed.",
                 "Recovery automatic ","Recovery marker ","Recovery checkpoint ","Recovery title ",
                 "Recovery restart","Recovery tracking "});

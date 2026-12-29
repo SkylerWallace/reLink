@@ -78,9 +78,10 @@ int RegisterDualPage(const RF_SettingsPage* page) {
     return pages::Register(page,true);
 }
 
-bool StartDual(const Mod& mod, HMODULE dll) {
+bool StartDual(const Mod& mod, HMODULE dll, std::wstring* issue) {
     auto start=reinterpret_cast<RF_StartDualFn>(GetProcAddress(dll,"RF_StartDual"));
     HMODULE self{};
+    if (!start && issue) *issue=L"Inactive. Missing RF_StartDual export. Check the mod version";
     if (!start || startingDual || mod.manager.phase!=RF_PRE_MOUNT || mod.manager.hot ||
         !GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                             reinterpret_cast<LPCWSTR>(&RegisterDualPage),&self) || self==dll) return false;
@@ -97,6 +98,19 @@ bool StartDual(const Mod& mod, HMODULE dll) {
         DropBlueprintConfigs(dll);
     }
     return ok;
+}
+
+std::wstring LoadFailure(DWORD code) {
+    const wchar_t* reason=L"Could not load the DLL. Check the mod requirements";
+    switch (code) {
+    case ERROR_MOD_NOT_FOUND: reason=L"Module or dependency missing. Check required files"; break;
+    case ERROR_BAD_EXE_FORMAT: reason=L"Invalid binary format. Check for a damaged file or a non-x64 build"; break;
+    case ERROR_PROC_NOT_FOUND: reason=L"Required procedure missing. Check dependency versions"; break;
+    case ERROR_DLL_INIT_FAILED: reason=L"DLL initialization failed. Check the mod log"; break;
+    case ERROR_ACCESS_DENIED: reason=L"Access denied. Check file permissions"; break;
+    case ERROR_SXS_CANT_GEN_ACTCTX: reason=L"Side-by-side configuration error. Check runtime requirements"; break;
+    }
+    return L"Inactive. " + std::wstring(reason) + L" (Windows " + std::to_wstring(code) + L")";
 }
 
 // Game-thread only. Keep modules resident even after RF_Stop. No library
@@ -161,7 +175,9 @@ bool Switch(const Mod& mod, bool enable, std::wstring* issue = nullptr) {
                 p.module = LoadLibraryExW(dll.c_str(), nullptr,
                     LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
                 if (!p.module) {
-                    if (issue) *issue = L"Inactive. Windows could not load the DLL. Check required files and dependencies";
+                    const DWORD code=GetLastError();
+                    if (issue) *issue=LoadFailure(code);
+                    Trace("MCM DLL load failed id=%ls phase=%u error=%lu",mod.id.c_str(),mod.manager.phase,code);
                     return false;
                 }
                 if (GetModuleHandleW(dll.c_str()) != p.module)
@@ -179,11 +195,15 @@ bool Switch(const Mod& mod, bool enable, std::wstring* issue = nullptr) {
                 // Windows has called DllMain. The DLL owns any asynchronous initialization.
                 Trace("MCM loadLibrary loaded id=%ls file=%ls", mod.id.c_str(), mod.manager.loadBinary.c_str());
             } else if (dual) {
-                if (!StartDual(mod,p.module)) return false;
+                if (!StartDual(mod,p.module,issue)) {
+                    if (issue && issue->empty()) *issue=L"Inactive. RF_StartDual failed. Check the mod and framework versions";
+                    return false;
+                }
             } else if (mod.manager.initializeAsi) {
                 // Explicit startup-only ABI. Do not guess at UE4SS, proxy, or
                 // DllMain-only entry points. The module remains resident.
                 auto init = reinterpret_cast<void(*)()>(GetProcAddress(p.module, "InitializeASI"));
+                if (!init && issue) *issue=L"Inactive. Missing InitializeASI export. Check the ASI adapter";
                 if (!init || mod.manager.hot || mod.manager.phase != RF_GAME_READY) return false;
                 init();
             } else if (mod.manager.phase == RF_PRE_MOUNT) {
@@ -191,10 +211,18 @@ bool Switch(const Mod& mod, bool enable, std::wstring* issue = nullptr) {
                 bool ok{};
                 try { ok = p.preMount && p.preMount(RF_GetArchives(RF_ARCHIVES_V1)) == 1; }
                 catch (...) { ok = false; }
-                if (!ok) { archives::Rollback(mark); DropBlueprintConfigs(p.module); return false; }
+                if (!ok) {
+                    if (issue) *issue=p.preMount ? L"Inactive. RF_PreMount failed. Check the mod log" :
+                        L"Inactive. Missing RF_PreMount export. Check the mod version";
+                    archives::Rollback(mark);
+                    DropBlueprintConfigs(p.module);
+                    return false;
+                }
             } else {
                 PluginContext context(mod);
                 if (!p.start || !p.stop || p.start(RF_GetAPI(RF_V1)) != 1) {
+                    if (issue) *issue=!p.start ? L"Inactive. Missing RF_Start export" :
+                        !p.stop ? L"Inactive. Missing RF_Stop export" : L"Inactive. RF_Start failed. Check the mod log";
                     DropStartupListeners(mod.id);
                     DropBlueprintConfigs(p.module);
                     return false;
@@ -472,7 +500,7 @@ void StartPhase(uint32_t phase) noexcept {
                 if (issue.empty()) issue = L"Inactive. Startup failed. Check the mod version and requirements or disable it";
                 startup::Failed();
                 enabled.active = 0;
-                Trace("MCM plugin unavailable id=%ls", m.id.c_str());
+                Trace("MCM plugin unavailable id=%ls phase=%u reason=%.128ls", m.id.c_str(), phase, issue.c_str());
             }
             CacheManagement(m);
         }

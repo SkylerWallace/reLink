@@ -22,7 +22,7 @@ PauseBinding FindPauseAction();
 KeyBinding FindKeys(uintptr_t table);
 bool BindKeys(uintptr_t menu);
 // Middle-click resets the highlighted value on a settings page. Gauges and scrolling dropdowns borrow the wheel.
-void ListenForMouse(uintptr_t menu, bool slider = false);
+void ListenForMouse(uintptr_t menu, bool slider = false, bool vertical = false);
 // Steam may acknowledge an open request without showing the desktop
 // keyboard. Retry once, only while the editor is still open.
 struct KeyboardRequest {

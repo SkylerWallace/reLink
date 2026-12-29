@@ -34,7 +34,7 @@ struct Mouse {
     HWND window{};
     HHOOK hook{};
     uintptr_t menu{};
-    bool slider{};
+    bool slider{},vertical{};
     int remainder{};
     OrderPress press{};
     bool dragging{},searchPress{};
@@ -134,8 +134,10 @@ void CALLBACK PollGauge(HWND,UINT,UINT_PTR timer,DWORD) {
     }
     const auto mask=state.Gamepad.wButtons;
     const int step=gauge.pad.Sample((mask&XINPUT_GAMEPAD_DPAD_LEFT)!=0,
-        (mask&XINPUT_GAMEPAD_DPAD_RIGHT)!=0,GetTickCount64());
-    if (step) EditorKey(gauge.menu,step>0 ? "Gamepad_DPad_Right" : "Gamepad_DPad_Left",false);
+        (mask&XINPUT_GAMEPAD_DPAD_RIGHT)!=0,GetTickCount64(),
+        mouse.vertical && (mask&XINPUT_GAMEPAD_DPAD_UP),mouse.vertical && (mask&XINPUT_GAMEPAD_DPAD_DOWN));
+    if (step) EditorKey(gauge.menu,step==10 ? "Gamepad_DPad_Up" : step==-10 ? "Gamepad_DPad_Down" :
+                        step>0 ? "Gamepad_DPad_Right" : "Gamepad_DPad_Left",false);
 }
 
 void WatchGauge(uintptr_t menu) {
@@ -149,7 +151,7 @@ void WatchGauge(uintptr_t menu) {
         const auto timer=SetTimer(nullptr,0,16,PollGauge);
         if (timer) gauge={menu,timer,read,{}};
     }
-    Trace("MCM horizontal D-pad polling=%d",gauge.timer!=0);
+    Trace("MCM D-pad polling=%d",gauge.timer!=0);
 }
 
 // Only translate printable key presses while our own input row is active.
@@ -227,10 +229,12 @@ bool DragOrder(const MSG& msg) {
 }
 
 // Options can consume horizontal arrows before the reflected key callback.
-// Handle unmodified arrows only on a scrolling list, active gauge, or held order row.
+// Only an open slider owns vertical arrows. Lists still use them for navigation.
 bool ArrowJump(const MSG& msg) {
-    if (msg.message != WM_KEYDOWN || (msg.wParam != VK_LEFT && msg.wParam != VK_RIGHT) ||
+    if (msg.message != WM_KEYDOWN || msg.wParam < VK_LEFT || msg.wParam > VK_DOWN ||
         ((GetKeyState(VK_CONTROL) | GetKeyState(VK_SHIFT) | GetKeyState(VK_MENU)) & 0x8000)) return false;
+    if (msg.wParam==VK_UP || msg.wParam==VK_DOWN)
+        return mouse.vertical && EditorKey(mouse.menu,msg.wParam==VK_UP ? "Up" : "Down",false);
     const bool right = msg.wParam == VK_RIGHT;
     return mouse.slider ? EditorKey(mouse.menu,right ? "Right" : "Left",false) : JumpOrder(mouse.menu,right);
 }
@@ -265,7 +269,8 @@ void* OnKey(uintptr_t menu, void* reply, const void* geometry, const unsigned ch
             rebirth_addr::live_name(uint32_t(name),uint32_t(name>>32),key,sizeof key);
         // If the native callback also fires, consume it without a second step.
         const bool polled=named && gauge.menu==menu &&
-            (!_stricmp(key,"Gamepad_DPad_Right") || !_stricmp(key,"Gamepad_DPad_Left"));
+            (!_stricmp(key,"Gamepad_DPad_Right") || !_stricmp(key,"Gamepad_DPad_Left") ||
+             (mouse.vertical && (!_stricmp(key,"Gamepad_DPad_Up") || !_stricmp(key,"Gamepad_DPad_Down"))));
         if (polled || (named && EditorKey(menu,key,repeat)) || PageKey(menu,back && name==back,repeat))
             return reinterpret_cast<Handled>(listener.keys.handled)(reply);
     }
@@ -312,11 +317,12 @@ bool OpenSteamKeyboard(uintptr_t field,bool numeric) {
     return true;
 }
 
-void ListenForMouse(uintptr_t menu, bool slider) {
+void ListenForMouse(uintptr_t menu, bool slider, bool vertical) {
     WatchKeyboard(menu!=0);
     WatchGauge(slider ? menu : 0);
     if (menu && mouse.menu == menu && mouse.hook) {
         mouse.slider = slider;
+        mouse.vertical = vertical;
         mouse.remainder = 0;
         return;
     }
@@ -326,7 +332,7 @@ void ListenForMouse(uintptr_t menu, bool slider) {
     const auto window = GameWindow();
     const auto thread = GetCurrentThreadId();
     if (window && GetWindowThreadProcessId(window, nullptr) == thread) {
-        mouse = {window, SetWindowsHookExW(WH_GETMESSAGE, OnMouse, nullptr, thread), menu, slider};
+        mouse = {window, SetWindowsHookExW(WH_GETMESSAGE, OnMouse, nullptr, thread), menu, slider, vertical};
     }
     if (!mouse.hook) Trace("MCM mouse shortcuts unavailable on this window thread");
 }

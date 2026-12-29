@@ -182,7 +182,7 @@ void Editor::Hints(bool open) {
                 L"<button=vert>\u00a0Choose    <button=R3>\u00a0Steam Keyboard");
         else if (edit.Active() && (mode == Mode::Value || longChoices))
             shortcut.Actions(menu, ActiveField().type == Control::Slider ?
-                L"<button=horz>\u00a0Adjust" : longChoices && ActiveField().choices.size()>popupRows ?
+                L"<button=horz>\u00a0Adjust    <button=vert>\u00a0Jump 10" : longChoices && ActiveField().choices.size()>popupRows ?
                 L"<button=vert>\u00a0Choose    <button=horz>\u00a0Jump" : L"<button=vert>\u00a0Choose");
         else shortcut.Actions(menu, keys, info ? nullptr : L"Confirm");
     }
@@ -532,7 +532,7 @@ bool Editor::Begin(int row, Mode next) {
         ? ui::Panel(gaugePanel, true, offset) && ui::Count(gauge, GaugeCells(field)) && DrawSlider()
         : ui::Panel(popup, true, offset) && ShowChoices());
     busy = false;
-    if (slider && ok && !failed) ListenForMouse(menu, !fieldMode);
+    if (slider && ok && !failed) ListenForMouse(menu, !fieldMode, !fieldMode);
     if (mode == Mode::Restart) Trace("MCM restart prompt row=%d all=%d", row, resetAll);
     else if (mode != Mode::Value) Trace("MCM defaults row=%d confirm=%d", row, mode == Mode::ConfirmAll);
     Trace("MCM edit row=%d index=%d ok=%d", row, edit.draft, ok && !failed);
@@ -981,6 +981,10 @@ bool Editor::Key(const char* name, bool repeat) {
     }
     if (ActiveField().type != Control::Slider) return false;
     if (side) return Adjust(side);
+    if (!std::strcmp(name,"Up") || !std::strcmp(name,"Gamepad_DPad_Up") ||
+        !std::strcmp(name,"Gamepad_LeftStick_Up")) return Adjust(10);
+    if (!std::strcmp(name,"Down") || !std::strcmp(name,"Gamepad_DPad_Down") ||
+        !std::strcmp(name,"Gamepad_LeftStick_Down")) return Adjust(-10);
     if (!std::strcmp(name, "Gamepad_FaceButton_Bottom")) {
         if (!repeat && !Finish(true)) failed = true;
         return true;
@@ -992,7 +996,7 @@ bool Editor::FieldKey(int move,int side,bool enter) {
     if (edit.Active()) {
         const auto& field=ActiveField();
         if (enter) return Finish(true);
-        if (field.type==Control::Slider) return !side || Adjust(side);
+        if (field.type==Control::Slider) return (!move && !side) || Adjust(move ? -10*move : side);
         if (!move && !side) return true;
         if (longChoices) return MoveChoice(edit.draft+(move ? move : side*popupRows));
         edit.draft=live::Step(edit.draft,int(field.choices.size()),move ? move : side);

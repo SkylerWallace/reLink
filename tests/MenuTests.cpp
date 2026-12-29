@@ -148,7 +148,8 @@ bool SaveOrder(Registry&,const std::vector<size_t>& order,bool,std::wstring&) {
     return true;
 }
 bool ScheduleExit(bool restart) { assert(restart); ++restarts; return true; }
-void ListenForMouse(Obj owner, bool slider) {
+void ListenForMouse(Obj owner, bool slider, bool vertical) {
+    assert(!vertical || slider);
     mouseOwner = owner;
     wheelOwner = slider ? owner : 0;
 }
@@ -470,6 +471,11 @@ int main() {
         assert(slider.Sample(true,false,340)==-1);
         assert(slider.Sample(false,false,350)==0);
         assert(slider.Sample(true,false,360)==-1);
+        assert(slider.Sample(false,false,370,true,false)==10);
+        assert(slider.Sample(false,false,400,true,false)==0);
+        assert(slider.Sample(false,false,700,true,false)==10);
+        assert(slider.Sample(true,false,730,true,false)==0);
+        assert(slider.Sample(false,false,750,false,true)==-10);
     }
     {
         using namespace settings::mcm;
@@ -940,12 +946,21 @@ int main() {
     assert(Before(Category(PressCategory, 0)) == Action::Consume);
     assert(!EditorKey(menu,"Up",false));
     assert(Before(Category(PressOption, 1)) == Action::Consume && gaugeCount==10);
+    assert(guide.find(L"Jump 10")!=std::wstring::npos);
     const int refreshes=gaugeRefreshes, cells=gaugeChildren, beforeSlider=commits;
     assert(EditorKey(menu,"Right",false) && row==L"255");
+    assert(EditorKey(menu,"Up",false) && row==L"265");
+    assert(EditorKey(menu,"Gamepad_DPad_Down",false) && row==L"255");
     assert(gaugeChildren==cells && gaugeRefreshes==refreshes);
-    assert(SliderWheel(menu,-10) && row==L"245");
+    assert(EditorKey(menu,"Gamepad_LeftStick_Down",false) && row==L"245");
     assert(gaugeChildren==cells+1 && gaugeRefreshes==refreshes);
+    assert(EditorKey(menu,"Gamepad_DPad_Up",false) && row==L"255");
+    assert(SliderWheel(menu,240) && EditorKey(menu,"Up",true) && row==L"500");
+    assert(EditorKey(menu,"Down",false) && row==L"490");
     assert(PageKey(menu,true,false) && commits==beforeSlider);
+    assert(Before(Category(PressOption, 1)) == Action::Consume);
+    assert(EditorKey(menu,"Down",false) && row==L"244");
+    assert(Before(Category(PressOption, 1)) == Action::Consume && committedValue==244);
     assert(PageKey(menu,true,false) && PageKey(menu,true,false));
     denseSlider=false;
     ++menu;
@@ -1391,6 +1406,7 @@ int main() {
     ++menu;
     origin=Origin::System;
     fieldFixture=true;
+    denseSlider=true;
     browserTest=groupedTest=browserTestWidgets=inventory=restartMode=false;
     fieldCount=3;
     modCount=1;
@@ -1410,6 +1426,12 @@ int main() {
     assert(FieldKey(menu,Key::Back) && commits==previousCommits);
     assert(FieldKey(menu,Key::Confirm) && FieldKey(menu,Key::Up));
     assert(FieldKey(menu,Key::Confirm) && commits==previousCommits+1 && committedValue==0);
+    assert(FieldKey(menu,Key::Down) && FieldKey(menu,Key::Confirm));
+    assert(FieldKey(menu,Key::Up) && row==L"264");
+    assert(FieldKey(menu,Key::Left) && row==L"263");
+    assert(FieldKey(menu,Key::Down) && row==L"253");
+    assert(FieldKey(menu,Key::Back) && commits==previousCommits+1);
+    denseSlider=false;
     assert(FieldKey(menu,Key::Back) && focus==2);
     assert(FieldKey(menu,Key::Up) && focus==0);
     assert(FieldKey(menu,Key::Down) && focus==2);

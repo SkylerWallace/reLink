@@ -1915,6 +1915,11 @@ Keep older title-only results separate from checks of the current DLL.
 3. Scroll the wheel on a slider. Only the preview should change. Check
    minimum, maximum, and the one-setting case. Confirm with a left click,
    cancel with a right click. Verify the wheel navigates rows again.
+   On a slider with hundreds of values, hold Left or Right, then use Up
+   and Down for ten-step jumps. Check the number, pointer, and gauge fill
+   on keyboard, D-pad, and left stick in title and field menus. Cancel,
+   reopen, save, and check decimal spacing after reopening. Verify that a
+   V2 page shows its tree link between preferences and action buttons.
 4. Switch from D-pad to stick, keyboard, and mouse in the same session.
    A held Confirm must not save twice. Back should unwind one level at a time.
    Check that stock Reset All does nothing in MCM. Exit to System and repeat.

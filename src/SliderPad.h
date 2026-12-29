@@ -9,14 +9,15 @@ struct SliderPad {
     uint64_t next{};
     bool ready{};
 
-    int Sample(bool left,bool right,uint64_t now) {
-        if (!left && !right) {
+    int Sample(bool left,bool right,uint64_t now,bool up=false,bool down=false) {
+        if (!left && !right && !up && !down) {
             ready=true;
             direction=0;
             return 0;
         }
-        if (!ready || left==right) return 0;
-        const int step=right ? 1 : -1;
+        // Ignore diagonals so a fine adjustment cannot become a jump.
+        if (!ready || int(left)+right+up+down!=1) return 0;
+        const int step=up ? 10 : down ? -10 : right ? 1 : -1;
         if (direction!=step) {
             direction=step;
             next=now+330;

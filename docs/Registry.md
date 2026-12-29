@@ -97,9 +97,12 @@ Version, author, icon, and banner are optional.
 
 | Device | Move through lists and choices | Change an open slider | Open or save | Cancel or go back |
 | --- | --- | --- | --- | --- |
-| Keyboard | Up/down | A/D | Enter | Esc |
+| Keyboard | Up/down | Left/right for one step, up/down for ten | Enter | Esc |
 | Mouse | Wheel | Wheel up increases, down decreases | Left-click | Right-click |
-| Controller | D-pad or left stick up/down | D-pad or left stick left/right | Confirm | Back |
+| Controller | D-pad or left stick up/down | Left/right for one step, up/down for ten on either control | Confirm | Back |
+
+On an open slider, Up increases the value and Down decreases it. Jumps
+stop at either end. Confirm saves the preview and Back cancels it.
 
 The mouse acts on the highlighted item. Use the wheel to select it first.
 Mouse input follows the game's focus model and does not support dragging

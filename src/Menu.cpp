@@ -172,7 +172,6 @@ void RootHints() {
             L"<button=square>\u00a0Unfavorite" : L"<button=square>\u00a0Favorite";
     }
     const bool jump = screen.view.Count() > 14;
-    if (jump) hint = std::wstring(L"<button=horz>\u00a0Jump 10") + (hint.empty() ? L"" : L"    ") + hint;
     const wchar_t* confirm = L"Confirm";
     if (index == Browser::Empty && screen.view.total) confirm = L"Clear Filters";
     editor.shortcut.Actions(editor.menu, hint.empty() ? nullptr : hint.c_str(), confirm);

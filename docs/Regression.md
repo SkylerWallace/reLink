@@ -48,6 +48,12 @@ still require a keyboard, a native controller, and an XInput fallback device.
 
 ### Compatibility tools and hands-free field testing
 
+On the Compatibility overview, check warning, blocked, client, and legacy
+rows. Verify that GameplayEnhancement_EnemyDensity_P fits in full when space
+allows. Highlight a much longer name for half a second and watch for its
+unique suffix. Move away, scroll the row offscreen, and return. Only the
+focused name should move, and its status should stay still.
+
 In a private Steam 1.005 copy, compare a plain Paks folder with at least
 two enabled archives against a copy with an extra matching UTOC index in
 an unmanaged End/Mods subfolder. Open the Conflict Inspector, check source
@@ -1580,6 +1586,11 @@ Changing Booth and the controller right stick.
   right margin, shading, native mouse and controller icons, and white
   or gold header contrast. The lower-left description should explain
   the highlighted item without framework navigation instructions.
+- Over bright scenery, check the mod name, description, and Mod Settings
+  divider. Highlight each Shader Injector row. Check the lower-left help,
+  scheduled status, popup dismissal, and cleanup on Back. Open the editor
+  with a controller and check both stick glyphs, the distinct right stick
+  click, and the spacing of all seven actions on Xbox and PlayStation.
 - Open an editable page, an information page, and a managed mod with
   only Enabled. Verify Reset and Reset All appear only for eligible
   preferences. Cancel a choice and a reset prompt. Reopen the page and
@@ -1588,7 +1599,7 @@ Changing Booth and the controller right stick.
   Filter to zero results. Clear Filters must restore the list without
   changing any mod's activation or order.
 - Check inactive, single-entry, and mixed phases. Move a row and undo.
-  Confirm that Position, Jump 10, Place, Undo, and Review match the
+  Confirm that Position, Place, Undo, and Review match the
   current state. Check dependency boundaries and the apply dialog.
 - Hold Pause in free roam. Test Live Only, All Mods, mouse confirmation
   of the highlighted item, cancel, combat dismissal, and HUD restoration.
@@ -2099,6 +2110,9 @@ returns directly to the selected mod. Confirm that stock Options recovers.
 - Check Information > Conflict Inspector, its detail page, Isolation Mode,
   and the return path. Long paths should collapse the oldest ancestors
   first, preserving the current page in both native and mod headers.
+  Check long filename-derived names in the group and detail rows. Names
+  that fit should be complete. Highlight an overflowing name for half a
+  second, read the scrolling suffix, and move away to stop the ticker.
 - In Load Order, verify Blueprint clients follow registration order, stay
   out of saved ranks, and cannot be dragged. Check cancellation, paused
   dependents, and re-enabling Modded Command Menu. Check a client-only
@@ -2111,6 +2125,10 @@ returns directly to the selected mod. Confirm that stock Options recovers.
   Only the destination viewport should be populated. Repeat with wide
   mod names and shared icons, then check single-row navigation, Jump 10,
   filtering, and the stock Options categories after leaving Mods.
+  With background controller input enabled in the game, unfocus the
+  window. Check that the D-pad still jumps left and right, that releasing
+  stops repeats, and that the list guide omits Jump 10. Keep keyboard,
+  mouse, and slider changes confined to the foreground window.
 
 #### Client switches, artwork, and labels
 

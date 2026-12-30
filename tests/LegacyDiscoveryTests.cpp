@@ -143,6 +143,9 @@ void Run() {
     assert(FinishLibraries(false));
     assert(!Has(Inspect(bin),L"dinput8.dll",L"Proxy name clash"));
     assert(!Has(Inspect(bin),L"Fixture",L"Multiple copies"));
+    const auto pluginName=L"LongLegacyPluginWithAnIdentifyingSuffix.uplugin";
+    Put(end / "Mods/LongLegacyPluginWithAnIdentifyingSuffix" / pluginName,"{}");
+    assert(Has(Inspect(bin),pluginName,L"Unlisted"));
     Put(end / "Mods/PartyModMenu/PartyModMenu.uplugin","{}");
     assert(Has(Inspect(bin),L"PartyModMenu.uplugin",L"Unknown build"));
     Put(end / "Content/Paks/~mods/StoryStepsCore_P.utoc","unverified");

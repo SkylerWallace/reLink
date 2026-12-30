@@ -32,6 +32,7 @@ Origin origin = Origin::Title;
 constexpr Obj list = 2, options = 3, heading = 4, cell = 5;
 int count, focus, writes, modCount = 1, headerCount, slot, scrollRows;
 bool restartMode{}, inventory{}, nativeDialogs{};
+constexpr auto warningName=L"GameplayEnhancement_EnemyDensity_P_Alternate_Version_With_A_Distinct_Suffix_To_Show_On_Focus";
 settings::ui::Answer answer{};
 void Reply(int choice) {
     const auto done = answer;
@@ -298,6 +299,7 @@ Registry DiscoverMods(bool) noexcept {
         mod.fields[2].page=L"Gear/Colors";
     }
     mod.readOnly = inventory;
+    if (inventory) mod.fields[0].label=warningName;
     if (tabTest) mod.provider=&tabProvider.base.base.base;
     if (cacheTest) {
         static const RF_PageField rebuild{L"rebuild",nullptr,nullptr,RF_PAGE_REBUILD_SHADER_CACHE};
@@ -394,6 +396,12 @@ bool SearchBar::Show(Obj owner,float,float,const wchar_t* hint,const std::wstrin
 }
 void SearchBar::Clear() { panel=0; matches=eligible=-1; searchText.clear(); }
 DresscodeState InspectDresscode(Obj) { return DresscodeState::NoReunion; }
+std::wstring fieldHelp;
+void FieldHelp::Show(Obj,const std::wstring& value) {
+    assert(fieldFixture);
+    fieldHelp=value;
+}
+void FieldHelp::Clear() { fieldHelp.clear(); }
 void Footer::Show(Obj, const wchar_t* keys) { ++footerWrites; guide = label = keys; }
 void Footer::Clear() { guide.clear(); label.clear(); }
 std::wstring noticeText;
@@ -514,7 +522,7 @@ bool SplitPreview::Update(Obj,const mcm::Mod&,int index,int draft) {
     splitDraft=draft;
     return true;
 }
-bool ShowHeader(Obj, const mcm::Mod& mod, Obj (&widgets)[3], bool light,bool) {
+bool ShowHeader(Obj, const mcm::Mod& mod, Obj (&widgets)[4], bool light,bool) {
     assert(light == (origin == mcm::Origin::System));
     assert(!widgets[0] && !headerCount);
     activeName = mod.name;
@@ -536,7 +544,7 @@ bool ActionValue(Obj widget,mcm::ActionKind kind,const std::wstring& captionText
 void VortexBadge(Obj) {}
 bool Indicator(Obj,mcm::Presentation,bool,bool) { return true; }
 void Preview(Obj,const mcm::Mod&,Obj&,const std::wstring&) {}
-void RemoveHeader(Obj (&widgets)[3]) {
+void RemoveHeader(Obj (&widgets)[4]) {
     assert(widgets[0] == 99 && headerCount == 1);
     --headerCount;
     widgets[0] = 0;
@@ -781,6 +789,8 @@ int main() {
     assert(buttons.Hit(200,150) == -1);
     using settings::ui::FooterLayout;
     const auto single = FooterLayout::Fit(100), pair = FooterLayout::Fit(300);
+    assert(FooterLayout::Fit(1320,true).width==1320 && FooterLayout::Fit(1320).width==970);
+    assert(FooterLayout::Fit(3000,true).StripLeft()>0);
     assert(single.Left() > pair.Left() && single.StripLeft() > pair.StripLeft());
     for (auto layout : {single, pair, FooterLayout::Fit(0), FooterLayout::Fit(2000)}) {
         assert(layout.Left() + layout.width * layout.scale == 1860.f);
@@ -897,7 +907,11 @@ int main() {
     assert(helpText == L"Tips");
     settings::ui::shortenLabel=true;
     Before(Category(SetupOption,0));
-    assert(!settings::ui::tracked.empty());
+    assert(settings::ui::tracked==L"Hints");
+    Before(Category(SelectOption,1));
+    assert(settings::ui::tracked.empty());
+    Before(Category(SelectOption,0));
+    assert(settings::ui::tracked==L"Hints");
     settings::ui::shortenLabel=false;
     Before(Category(SetupOption,0));
     assert(settings::ui::tracked.empty());
@@ -1524,6 +1538,12 @@ int main() {
     Begin(7);
     assert(Before(Category(PressCategory, 7)) == Action::Open);
     assert(Before(Category(PressCategory, 0)) == Action::Consume);
+    settings::ui::shortenLabel=true;
+    Before(Category(SetupOption,0));
+    assert(settings::ui::tracked==warningName);
+    settings::ui::shortenLabel=false;
+    Before(Category(SetupOption,0));
+    assert(settings::ui::tracked.empty() && rowLabel==warningName);
     assert(Before(Category(PressOption, 0)) == Action::Consume && !OpenDefaults(menu));
     assert(guide == L"<button=cancel>\u00a0Back");
     assert(PageKey(menu, true, false) && !mouseOwner && PageKey(menu, true, false));
@@ -1717,6 +1737,7 @@ int main() {
     assert(focus == 4);
     settings::ui::Select(list,3);
     assert(focus == 2);
+    assert(guide.find(L"Jump 10")==guide.npos);
     assert(EditorKey(menu,"Right",false) && focus == 13);
     assert(EditorKey(menu,"Gamepad_DPad_Left",false) && focus == 2);
     assert(EditorKey(menu,"Left",false) && focus == 0);
@@ -1954,16 +1975,20 @@ int main() {
     assert(guide.find(L"Unfavorite") != std::wstring::npos);
     assert(FieldKey(menu,Key::Reset) && savedFavorites.empty());
     assert(FieldKey(menu,Key::Confirm) && optionCount==3);
+    assert(settings::ui::fieldHelp==L"Tips");
     std::wstring worldLabel,worldValue,worldKeys;
     assert(settings::ui::splitVisible && settings::ui::splitIndex==0);
     assert(FieldWorldLine(menu,worldLabel,worldValue,worldKeys) && worldLabel==L"Hints" && worldValue==L"On");
     assert(guide.find(L"Show World")!=guide.npos);
     const int previousCommits=commits;
     assert(FieldKey(menu,Key::Confirm) && FieldKey(menu,Key::Up));
+    assert(settings::ui::fieldHelp.empty());
     assert(FieldKey(menu,Key::Back) && commits==previousCommits);
+    assert(settings::ui::fieldHelp==L"Tips");
     assert(FieldKey(menu,Key::Confirm) && FieldKey(menu,Key::Up));
     assert(FieldKey(menu,Key::Confirm) && commits==previousCommits+1 && committedValue==0);
-    assert(FieldKey(menu,Key::Down,true) && FieldKey(menu,Key::Confirm,true));
+    assert(FieldKey(menu,Key::Down,true) && settings::ui::fieldHelp==L"Slider");
+    assert(FieldKey(menu,Key::Confirm,true) && settings::ui::fieldHelp.empty());
     assert(wheelOwner==menu && mouseInput.slider && !mouseInput.arrows);
     assert(guide.find(L"<button=vert>")!=guide.npos && guide.find(L"Shift")==guide.npos);
     assert(ScrollWheel(120,true) && row==L"264");
@@ -1984,7 +2009,7 @@ int main() {
     denseSlider=false;
     assert(FieldKey(menu,Key::Back) && focus==2);
     assert(!FieldWorldLine(menu,worldLabel,worldValue,worldKeys));
-    assert(!settings::ui::splitVisible);
+    assert(!settings::ui::splitVisible && settings::ui::fieldHelp.empty());
     assert(FieldKey(menu,Key::Up) && focus==0);
     assert(FieldKey(menu,Key::Down) && focus==2);
     assert(FieldKey(menu,Key::Up) && focus==0);

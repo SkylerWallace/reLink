@@ -55,6 +55,13 @@ inline std::wstring Expanded(const Mod& mod) {
     return {};
 }
 
+// Restore only known filename abbreviations. The native row measures the
+// full label and gives the focused ticker the same text when it overflows.
+inline std::wstring FullName(const Mod& mod) {
+    auto full=labels::Expanded(mod);
+    return full.empty() ? mod.DisplayName() : full;
+}
+
 inline std::wstring Fold(std::wstring text) {
     for (auto& c : text) c = wchar_t(std::towlower(c));
     return text;

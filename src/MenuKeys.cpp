@@ -134,12 +134,17 @@ bool ReadXInput(unsigned& mask) {
 }
 
 bool SampleGauge(unsigned key=0, bool repeat=false) {
-    if (ui::OverlayActive() || keyboard.active || GetForegroundWindow() != mouse.window) {
+    const bool foreground=mouse.window && GetForegroundWindow()==mouse.window;
+    if (ui::OverlayActive() || ui::BindingActive() || keyboard.active ||
+        (!foreground && (mouse.input.slider || (mouse.window && IsIconic(mouse.window))))) {
         gauge.pad={};
         return true;
     }
     int step{};
-    if (!gauge.pad.Sample(ui::NativePadDirections,ReadXInput,mouse.input.slider,GetTickCount64(),
+    // When unfocused, follow only directions delivered to the game. Do
+    // not poll another application's controller or change slider values.
+    if (!gauge.pad.Sample(ui::NativePadDirections,foreground ? ReadXInput : ui::GamePadDirections,
+                          mouse.input.slider,GetTickCount64(),
                           step,key,repeat)) return false;
     if (step) EditorKey(gauge.menu,step==10 ? "Gamepad_DPad_Up" : step==-10 ? "Gamepad_DPad_Down" :
                         step>0 ? "Gamepad_DPad_Right" : "Gamepad_DPad_Left",false);

@@ -39,6 +39,7 @@ ReadPad readPad{};
 std::atomic<bool> capturePad{},keyboardPad{};
 std::atomic<bool> bindingPad{};
 std::atomic<int> fallbackButtons{};
+std::atomic<ULONGLONG> fallbackSample{};
 hotkeys::Edges shortcuts;
 
 int PhysicalButtons(const XINPUT_GAMEPAD& pad) {
@@ -227,6 +228,7 @@ DWORD WINAPI FieldPad(DWORD index,XINPUT_STATE* state) noexcept {
     const auto result=readPad(index,state);
     if (index || !state) return result;
     fallbackButtons=result==ERROR_SUCCESS ? PhysicalButtons(state->Gamepad) : 0;
+    fallbackSample=GetTickCount64();
     // Leave hardware samples intact upstream when Slate owns suppression.
     if (nativeCapture && Capturing() && NativeAvailable()) return result;
     thread_local WORD heldButtons{};
@@ -698,6 +700,12 @@ void PrepareNativePad() {
     });
 }
 
+bool GamePadDirections(unsigned& mask) {
+    // A stale sample is neutral so a lost release cannot keep paging.
+    mask=GetTickCount64()-fallbackSample.load()<150 ? fallbackButtons.load()&0xf : 0;
+    return true;
+}
+
 bool NativePadDirections(unsigned& mask) {
     if (!NativeAvailable() || !native.Recent(GetTickCount64())) return false;
     mask=native.pad.wButtons&0xf;
@@ -849,9 +857,9 @@ static void CALLBACK UpdateOverlay(HWND,UINT,UINT_PTR timer,DWORD) {
         }
         if (guide.controller) {
             guide.footer.ShowOn(menu,guide.editorOwner ? guide.editorOwner : guide.field ? hud.owner : 0,
-                L"Left Stick\u00a0Move    <button=L2>\u00a0Precision    Right Stick\u00a0Scroll    "
-                L"<button=R3>\u00a0Middle-click    "
-                L"<button=decide>\u00a0Select / Drag    <button=square>\u00a0Right-click    <button=cancel>\u00a0Release Cursor");
+                L"<button=LS>\u00a0Move   <button=L2>\u00a0Slow   <button=RS>\u00a0Scroll   "
+                L"<button=R3>\u00a0Middle-click   <button=decide>\u00a0Click/Drag   "
+                L"<button=square>\u00a0Right-click   <button=cancel>\u00a0Release",true);
         }
         if (guide.field) hud.Close();
         guide.opened=true;

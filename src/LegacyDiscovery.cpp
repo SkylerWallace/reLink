@@ -385,15 +385,6 @@ bool Eligible(const Candidate& file, const Scanner& scan, const fs::path& bin, c
     return HasAsiEntry(file.path);
 }
 
-String ShortLabel(String name) {
-    if (name.size() > 28) {
-        name.resize(25);
-        if (name.back() >= 0xd800 && name.back() <= 0xdbff) name.pop_back();
-        name += L"...";
-    }
-    return Safe(name);
-}
-
 struct PackageGroup {
     const VortexPackage* package;
     std::vector<Finding> components;
@@ -412,14 +403,14 @@ void Report(const Scanner& scan, std::vector<Finding>& result, const fs::path& b
             if (inserted) packages.push_back({package,{}});
             auto& group = packages[it->second];
             if (!file.rule && Same(file.path.extension().wstring(),L".uplugin"))
-                group.pluginLabel = ShortLabel(file.path.stem().wstring());
+                group.pluginLabel = Safe(file.path.stem().wstring());
             if (!file.rule && (Same(name,L"main.lua") || Same(name,L"main.dll"))) {
                 const auto folder = file.path.parent_path().parent_path().filename().wstring();
                 name = folder + (Same(name,L"main.lua") ? L" Lua" : L" DLL");
             }
-            group.components.push_back({ShortLabel(name),status,label + L"  " + detail});
+            group.components.push_back({Safe(name),status,label + L"  " + detail});
         } else {
-            result.push_back({ShortLabel(name),status,detail + L"  " + label});
+            result.push_back({Safe(name),status,detail + L"  " + label});
         }
     };
     std::map<String,size_t> installed, copies;
@@ -516,7 +507,7 @@ void Report(const Scanner& scan, std::vector<Finding>& result, const fs::path& b
     // Some downloads share a title like "Version 1.005". Use the plugin
     // stem for colliding single-plugin rows. Leave ownership and IDs alone.
     std::map<String,size_t> titles;
-    for (const auto& group : packages) ++titles[ShortLabel(group.package->name)];
+    for (const auto& group : packages) ++titles[Safe(group.package->name)];
     for (const auto& group : packages) {
         const auto& package = *group.package;
         // A one-file deployment should cost one of the native page's 128
@@ -525,7 +516,7 @@ void Report(const Scanner& scan, std::vector<Finding>& result, const fs::path& b
             auto item = group.components.front();
             if (item.status == L"PAK" || item.status == L"IoStore index" ||
                 item.status == L"Lua entry" || item.status == L"DLL" || item.status == L"Unlisted") {
-                item.label = ShortLabel(package.name);
+                item.label = Safe(package.name);
                 if (titles.at(item.label) > 1 && !group.pluginLabel.empty())
                     item.label = group.pluginLabel;
                 item.status = L"Managed by Vortex";
@@ -534,12 +525,12 @@ void Report(const Scanner& scan, std::vector<Finding>& result, const fs::path& b
             result.push_back(std::move(item));
             continue;
         }
-        result.push_back({ShortLabel(package.name),L"Managed by Vortex",package.Description() +
+        result.push_back({Safe(package.name),L"Managed by Vortex",package.Description() +
             L". Hardlink matches: " + std::to_wstring(group.components.size()) +
             L". Change deployment in Vortex. Activation unknown."});
         for (auto item : group.components) {
-            item.label = ShortLabel(L"  " + item.label);
-            item.detail = L"Vortex: " + ShortLabel(package.name) + L". " + item.detail;
+            item.label.insert(0,L"  ");
+            item.detail = L"Vortex: " + Safe(package.name) + L". " + item.detail;
             result.push_back(std::move(item));
         }
     }

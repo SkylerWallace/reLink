@@ -144,7 +144,7 @@ that change if it deployed the DLL. Highlight a locked switch for details.
    outstanding moves before toggling.
 3. **Pick Up** lifts a mod and fades the surrounding rows. A mod alone
    in its phase has no other position. Move within the range shown at the
-   lower left. Use **Jump 10** for longer moves or **Position** for an exact
+   lower left. Press Left or Right to move ten places or use **Position** for an exact
    rank within the phase. Locked rows show dependency limits.
    **Place** stages the move. **Undo** returns the row to its original rank.
    Drag a row with the mouse or click to lift and click again to place.

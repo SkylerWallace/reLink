@@ -1,5 +1,6 @@
 #pragma once
 #include "Isolation.h"
+#include "MenuNames.h"
 #include <memory>
 
 namespace settings::mcm::compatibility {
@@ -7,9 +8,13 @@ using Text=std::wstring;
 using Rows=std::vector<Field>;
 using Owners=std::map<uint64_t,std::set<Text>>;
 
-inline Text Label(Text value,size_t limit=32) {
+inline Text Label(Text value,size_t limit=0) {
     for (auto& c:value) if (c<32 || c==L'<' || c==L'>' || c==L'$') c=L' ';
-    if (value.size()>limit) value=value.substr(0,limit-3)+L"...";
+    if (limit && value.size()>limit) {
+        value.resize(limit-3);
+        if (value.back()>=0xd800 && value.back()<=0xdbff) value.pop_back();
+        value+=L"...";
+    }
     return value;
 }
 inline Field Row(Text label,Text value,Text help,Text action={}) {
@@ -69,7 +74,7 @@ public:
             auto dir=folders.find(Key(p));
             if (dir!=folders.end()) { i=dir->second; break; }
         }
-        auto file=Label(path.filename().wstring(),96);
+        auto file=Label(path.filename().wstring());
         if (i==mods.size()) return {{},file,file,L"Unmanaged"};
         const auto& m=mods[i];
         const bool loose=m.manager.automatic.loose;
@@ -78,7 +83,7 @@ public:
         const Text status=m.isolated ? L"Paused" : !m.fields[m.manager.first].saved ? L"Disabled" :
             blocked ? L"Blocked" : !rank ? L"Plugin controlled" :
             loose && !ordered ? L"Game priority" : L"Planned #"+std::to_wstring(rank);
-        return {m.id,m.DisplayName(),file,status,rank,loose,blocked};
+        return {m.id,labels::FullName(m),file,status,rank,loose,blocked};
     }
 
     std::vector<Group> Build(const Owners& owners,const Registry& mods,const Plan& plan,Mod& page) const {
@@ -139,7 +144,7 @@ struct Tools {
     }
     static Text Name(const Registry& mods,const Text& id) {
         const auto i=Find(mods,id);
-        return i<0 ? id : mods[i].DisplayName();
+        return i<0 ? id : labels::FullName(mods[i]);
     }
     void List(Rows& rows,Rows& items) {
         if (offset>=items.size()) offset=0;
@@ -155,12 +160,12 @@ struct Tools {
                 L"Installed IoStore archives. Shared package IDs alone do not prove incompatibility.",L"home"));
             auto plan=Resolve(mods);
             for (size_t i=0;i<mods.size();++i) if (!plan.errors[i].empty() && !mods[i].internal)
-                items.push_back(Row(mods[i].DisplayName(),L"Blocked",plan.errors[i],L"open:"+mods[i].id));
+                items.push_back(Row(labels::FullName(mods[i]),L"Blocked",plan.errors[i],L"open:"+mods[i].id));
             for (size_t i=0;i<groups.size();++i) {
                 const auto& g=groups[i];
                 const auto& a=g.sources[0];
                 const auto& b=g.sources[1];
-                auto label=Label(a.name,14)+L" + "+Label(b.name,14);
+                auto label=a.name+L" + "+b.name;
                 items.push_back(Row(label,g.status,a.name+L" and "+b.name+L". "+std::to_wstring(g.packages.size())+L" shared. "+g.help,L"group:"+std::to_wstring(i)));
             }
             if (items.empty()) rows.push_back(Row(L"No overlaps detected",L"Scanned files only",
@@ -211,7 +216,7 @@ struct Tools {
             const auto eligible=isolation::Eligible(mods);
             for (const auto& m:mods) if (m.Managed() && !m.internal && m.fields[m.manager.first].saved) {
                 const bool locked=!eligible.count(m.id);
-                items.push_back(Row(m.DisplayName(),locked ? L"Protected" : keep.count(m.id) ? L"Keep enabled" : L"Candidate",
+                items.push_back(Row(labels::FullName(m),locked ? L"Protected" : keep.count(m.id) ? L"Keep enabled" : L"Candidate",
                     locked ? L"Required, blocked, or controlled outside this test." : m.name+L". Confirm to switch between testing and keeping enabled.",
                     locked ? L"" : L"pin:"+m.id));
             }

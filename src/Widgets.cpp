@@ -1500,7 +1500,7 @@ void Footer::Show(Obj menu, const wchar_t* keys) {
 
 static bool MakeOptionsWidget(Obj context,Obj& widget);
 
-void Footer::ShowOn(Obj menu, Obj field, const wchar_t* keys) {
+void Footer::ShowOn(Obj menu, Obj field, const wchar_t* keys,bool cursor) {
     // Keep the native brush for the current Mods visit. Selection changes
     // only replace the text and resize the strip when the action changes.
     if (label == keys) return;
@@ -1543,7 +1543,7 @@ void Footer::ShowOn(Obj menu, Obj field, const wchar_t* keys) {
         Invoke(text,"Widget","ForceLayoutPrepass",nullptr,0))
         Invoke(text,"Widget","GetDesiredSize",desired,sizeof desired);
     Invoke(text,type,"SetAutoShrinkText",&yes,1);
-    const auto layout = FooterLayout::Fit(desired[0]);
+    const auto layout = FooterLayout::Fit(desired[0],cursor);
     if (!SizeGuide(text,layout.Left(),layout.width,42)) return Clear();
     if (shade && !SizeGuide(shade,layout.StripLeft(),1920.f-layout.StripLeft(),34)) Detach(shade);
     label = keys;
@@ -1748,7 +1748,7 @@ bool LabelIcon(Obj cell,const wchar_t* path,bool divider) {
     return path && PlaceIcon(cell,Find(cell,"All_BattleSetting_Btn"),path,true);
 }
 
-void RemoveHeader(Obj (&widgets)[3]) {
+void RemoveHeader(Obj (&widgets)[4]) {
     for (auto& item:marks) item.Remove();
     marks.clear();
     for (auto& widget : widgets) Detach(widget);
@@ -1788,7 +1788,25 @@ std::wstring HeaderTitle(const mcm::Mod& mod) {
     return line;
 }
 
-bool ShowHeader(Obj menu, const mcm::Mod& mod, Obj (&widgets)[3], bool light,bool split) {
+static bool SolidImage(Obj menu,Obj canvas,Obj& image,float width,float height,bool foreground=false,float x=0,float y=0) {
+    // A solid white texel avoids inheriting an empty stock brush.
+    static constexpr unsigned char pixel[]={
+        137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,
+        0,0,0,1,0,0,0,1,8,6,0,0,0,31,21,196,
+        137,0,0,0,11,73,68,65,84,120,156,99,248,15,4,0,
+        9,251,3,253,251,94,107,43,0,0,0,0,73,69,78,68,
+        174,66,96,130
+    };
+    float color[]{.008f,.025f,.065f,.92f};
+    if (foreground) for (float& channel:color) channel=1.f;
+    if (TextureImage(menu,pixel,sizeof pixel,image) &&
+        Invoke(image,"EndImage","SetColorAndOpacity",color,sizeof color) &&
+        Place(canvas,image,x,y,width,height)) return true;
+    Detach(image);
+    return false;
+}
+
+bool ShowHeader(Obj menu, const mcm::Mod& mod, Obj (&widgets)[4], bool light,bool split) {
     WidgetBatch draw;
     const auto canvas = Find(menu, "All_Options_Top");
     const auto font = Property(Find(menu, "Txt_Title"), "Font");
@@ -1805,6 +1823,9 @@ bool ShowHeader(Obj menu, const mcm::Mod& mod, Obj (&widgets)[3], bool light,boo
     const bool reserveImage=!split && (widgets[2] || std::any_of(mod.fields.begin(),mod.fields.end(),
         [](const auto& f){return !f.preview.empty();}));
     const float width=reserveImage ? 995.f : 1270.f;
+    // Add the backing before the text, clear of any banner and the tab strip.
+    if (light && !SolidImage(menu,canvas,widgets[3],width+26,92,false,502,104))
+        Trace("MCM header backing unavailable");
     for (int i = 0; i < 2; ++i) {
         auto& text = widgets[i];
         text = Spawn(menu, "EndTextBlock");
@@ -2012,24 +2033,6 @@ bool ActionValue(Obj cell,mcm::ActionKind kind,const std::wstring& caption,bool 
     return true;
 }
 
-static bool ScrollImage(Obj menu,Obj canvas,Obj& image,float width,float height,bool foreground) {
-    // A solid white texel avoids inheriting an empty stock brush.
-    static constexpr unsigned char pixel[]={
-        137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,
-        0,0,0,1,0,0,0,1,8,6,0,0,0,31,21,196,
-        137,0,0,0,11,73,68,65,84,120,156,99,248,15,4,0,
-        9,251,3,253,251,94,107,43,0,0,0,0,73,69,78,68,
-        174,66,96,130
-    };
-    float color[]{.008f,.025f,.065f,.92f};
-    if (foreground) for (float& channel:color) channel=1.f;
-    if (TextureImage(menu,pixel,sizeof pixel,image) &&
-        Invoke(image,"EndImage","SetColorAndOpacity",color,sizeof color) &&
-        Place(canvas,image,0,0,width,height)) return true;
-    Detach(image);
-    return false;
-}
-
 namespace {
 // Only one Options editor owns a strip on the UI thread. Stop the timer
 // before returning its canvas, including on a field menu dismissal.
@@ -2160,8 +2163,8 @@ bool TabStrip::Show(Obj owner,const mcm::Mod& links,int index,bool controller,bo
         Prompts(controller,field);
         if (Maximum()) {
             Obj track{};
-            if (!ScrollImage(menu,panel,track,span,7,false) || !Move(track,cap,height+5) ||
-                !ScrollImage(menu,panel,thumb,Grip().width,5,true)) return fail();
+            if (!SolidImage(menu,panel,track,span,7,false) || !Move(track,cap,height+5) ||
+                !SolidImage(menu,panel,thumb,Grip().width,5,true)) return fail();
         }
     }
     const int old=active;
@@ -2314,6 +2317,44 @@ bool SplitPreview::Update(Obj menu,const mcm::Mod& mod,int index,int draft) {
         HeaderText(value,f && f->Contains(choice) ? f->choices[choice] : L"",compare ? 105.f : 158.f) &&
         HeaderText(before,previous,174.f) && HeaderText(help,caption,480.f) &&
         HeaderText(empty,picture ? L"" : mod.DisplayName(),460.f);
+}
+
+void FieldHelp::Clear() {
+    Detach(panel);
+    *this={};
+}
+
+void FieldHelp::Show(Obj menu,const std::wstring& help) {
+    if (help==label) return;
+    if (help.empty()) {
+        if (panel) Visibility(panel,2);
+        label.clear();
+        return;
+    }
+    WidgetBatch draw;
+    // Native field Options has no stock help strip. Stay left of the widest
+    // normal footer, below the list, and outside the game's hit testing.
+    if (!panel) {
+        auto canvas=Find(menu,"All_Options_Top");
+        auto font=Property(Find(menu,"Txt_Title"),"Font");
+        if (!IsA(canvas,"EndCanvasPanel") || !IsA(font,"EndFont")) return;
+        panel=Spawn(menu,"EndCanvasPanel");
+        Obj shade{};
+        if (!Place(canvas,panel,48,958,880,92) || !SolidImage(menu,panel,shade,880,92)) return Clear();
+        first=LayoutText(menu,panel,font,16,0,848);
+        second=LayoutText(menu,panel,font,16,41,848);
+        if (!first || !second) return Clear();
+    }
+    auto line=help;
+    for (auto& c:line) if (c<L' ') c=L' ';
+    // Balance long descriptions across two native, auto-fitting text blocks.
+    auto split=line.size()>60 ? line.rfind(L' ',line.size()/2) : line.npos;
+    if (split==0 || split==line.npos) split=line.size();
+    const bool two=split<line.size();
+    if (!SetText(first,line.substr(0,split).c_str()) || !Move(first,0,two ? 0.f : 20.f) ||
+        !SetText(second,two ? line.c_str()+split+1 : L"") || !Visibility(panel,3)) return Clear();
+    label=help;
+    Trace("MCM field help lines=%d",two ? 2 : 1);
 }
 
 void WorldStrip::Clear(Obj options) {
@@ -2482,7 +2523,7 @@ struct NativeActionRow {
 
     bool Paint(RowStyle next, bool select) {
         const bool held = next == RowStyle::Held;
-        select = (select || held) && next != RowStyle::Heading;
+        select = (select || held) && next != RowStyle::Heading && next != RowStyle::BackedHeading;
         if (style == next && focused == select) return true;
         if (!Visibility(marker,select ? 3 : 2)) return false;
         if (style != next) {
@@ -2894,8 +2935,8 @@ struct PartyBar {
         // auto-sized canvas. Leave room below the leader badge.
         const float x=box.position.x+12.f, y=box.position.y+box.size.y+18.f;
         if (!thumb) {
-            if (!ScrollImage(menu,canvas,track,width,7,false) || !Move(track,x,y) ||
-                !ScrollImage(menu,canvas,thumb,grip.width,5,true)) return false;
+            if (!SolidImage(menu,canvas,track,width,7,false) || !Move(track,x,y) ||
+                !SolidImage(menu,canvas,thumb,grip.width,5,true)) return false;
             Trace("UI party bar %s track=%.1f thumb=%.1f y=%.1f max=%.1f",
                   events[event].name,width,grip.width,y,maximum);
         }

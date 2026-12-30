@@ -76,7 +76,9 @@ bool Invoke(Obj,const char*,const char* function,void* args,unsigned) {
 }
 bool CreateFieldOptions(Obj,Obj& widget) { widget=2; return true; }
 void RemoveFieldOptions(Obj& widget) { widget=0; }
-void Footer::ShowOn(Obj menu,Obj field,const wchar_t* keys) {
+void Footer::ShowOn(Obj menu,Obj field,const wchar_t* keys,bool cursor) {
+    assert(cursor && wcsstr(keys,L"<button=LS>\u00a0Move") && wcsstr(keys,L"<button=RS>\u00a0Scroll"));
+    assert(wcsstr(keys,L"<button=R3>\u00a0Middle-click") && !wcsstr(keys,L"Stick"));
     if (menu) assert(field==1);
     else assert(field==1 || field==91);
     assert(wcsstr(keys,L"<button=cancel>") && wcsstr(keys,L"<button=decide>"));
@@ -112,6 +114,12 @@ void NativeControllerTests() {
     assert(!down(1) && !up(1)); // Partial installation is pass-through.
     nativeReady=true;
     unsigned mask{};
+    fallbackButtons=XINPUT_GAMEPAD_DPAD_RIGHT | XINPUT_GAMEPAD_A;
+    fallbackSample=GetTickCount64();
+    assert(GamePadDirections(mask) && mask==XINPUT_GAMEPAD_DPAD_RIGHT);
+    fallbackSample=GetTickCount64()-200;
+    assert(GamePadDirections(mask) && !mask);
+    fallbackButtons=0;
     assert(!NativePadDirections(mask));
     assert(!down(3) && NativePadDirections(mask) && mask==XINPUT_GAMEPAD_DPAD_LEFT);
     assert(!up(3) && NativePadDirections(mask) && !mask);

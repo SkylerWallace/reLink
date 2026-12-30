@@ -84,9 +84,7 @@ void MenuTools::Hints(Editor& e) {
     if (choosing) return e.shortcut.Actions(e.menu, L"<button=vert>\u00a0Choose");
     if (page != Order || index < 0) return e.shortcut.Actions(e.menu);
     if (draft.Moving()) {
-        const auto move = draft.high - draft.low >= 10 ?
-            L"<button=vert>\u00a0Move    <button=horz>\u00a0Jump 10    <button=square>\u00a0Position" :
-            L"<button=vert>\u00a0Move    <button=square>\u00a0Position";
+        const auto move = L"<button=vert>\u00a0Move    <button=square>\u00a0Position";
         return e.shortcut.Actions(e.menu, move, L"Place", L"Undo");
     }
     std::wstring actions;

@@ -65,6 +65,10 @@ static void CheckCompatibilityTools(const Registry& installed) {
     for (auto id:{8,9}) for (const auto& mod:baseline)
         owners[id].insert((fs::path(mod.folder)/"Packages/Main.utoc").wstring());
     Registry pages=baseline;
+    pages[1].fileStem=L"Cloud_Murasame_Battle_Garb_with_custom_weapon_and_accessories_P";
+    pages[1].menuName=labels::Words(pages[1].fileStem,true);
+    const auto full=labels::FullWords(pages[1].fileStem,true);
+    assert(full.size()>32 && pages[1].DisplayName()!=full);
     Mod page;
     page.id=L"@compatibility";
     page.readOnly=true;
@@ -80,9 +84,11 @@ static void CheckCompatibilityTools(const Registry& installed) {
     press(L"groups");
     assert(menu.informationPath==std::vector<std::wstring>({L"Conflict Inspector"}));
     assert(menu.fields.size()==2 && menu.fields[1].choices[0]==L"Possible conflict");
+    assert(menu.fields[1].label.find(full)==0);
     press(L"group:0");
     assert(menu.informationPath==std::vector<std::wstring>({L"Conflict Inspector",L"Details"}));
     assert(menu.fields.size()==6 && menu.fields[2].id==L"open:b");
+    assert(menu.fields[2].label==full);
     assert(press(L"open:a")==1 && press(L"open:b")==2);
     assert(menu.findings.size()==4 && menu.findings[1].find(L"packages=2")!=std::wstring::npos);
     auto report=startup::SupportReport(pages);
@@ -288,5 +294,21 @@ int main() {
         });
         assert(false);
     } catch (const wchar_t*) { assert(calls == 1); }
+    // The overview builds its warning rows separately from Conflict Inspector.
+    const std::wstring warning=L"GameplayEnhancement_EnemyDensity_P";
+    const auto blocked=warning+L"_Alternate_Version_With_A_Distinct_Suffix_To_Show_On_Focus";
+    settings::archives::RecordBlock(warning+L".pak",L"Check archive",true);
+    settings::archives::RecordBlock(blocked+L".pak",L"Cannot mount");
+    Registry overview;
+    AddCompatibilityPage(overview,bin);
+    assert(!overview.empty() && overview.front().id==L"@compatibility");
+    auto has=[&](const std::wstring& name,const wchar_t* status) {
+        const auto& rows=overview.front().fields;
+        return std::any_of(rows.begin(),rows.end(),[&](const Field& f) {
+            return f.label==name && f.choices.front()==status;
+        });
+    };
+    assert(has(warning,L"Warning") && has(blocked,L"Blocked"));
+    std::puts("Full compatibility warning and blocked archive labels passed");
     std::puts("DLL-only profile validation, direct mounts, patch priority, and restart guards passed");
 }

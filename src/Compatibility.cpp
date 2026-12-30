@@ -2,6 +2,7 @@
 #include "Names.h"
 #include <windows.h>
 #include "Management.h"
+#include "MenuNames.h"
 #include "LegacyDiscovery.h"
 #include "Blueprints.h"
 #include "Libraries.h"
@@ -166,12 +167,13 @@ void AddCompatibilityPage(Registry& mods, const fs::path& bin) noexcept {
         const auto plan = Resolve(mods);
         for (size_t i=0; i<mods.size(); ++i)
             if (mods[i].FailedStartup() && plan.errors[i].empty())
-                row(mods[i].DisplayName(), L"Failed", mods[i].manager.startupIssue);
+                row(labels::FullName(mods[i]), L"Failed", mods[i].manager.startupIssue);
         for (const auto& issue : archives::BlockedArchives()) {
             auto name = issue.name;
             for (auto& c : name) if (c<32 || c==L'<' || c==L'>' || c==L'$') c=L' ';
-            auto label = fs::path(name).stem().wstring();
-            if (label.size()>30) label = label.substr(0,27)+L"...";
+            // Keep the complete stem for the focused ticker. A collision
+            // can include a folder after the extension to distinguish copies.
+            const auto label=name.empty() || name.back()==L')' ? name : fs::path(name).stem().wstring();
             if (issue.warning) {
                 row(label, L"Warning", issue.reason + L" " + name);
                 continue;
@@ -217,13 +219,12 @@ void AddCompatibilityPage(Registry& mods, const fs::path& bin) noexcept {
         for (const auto& folder : discovery.skipped)
             row(L"Invalid package", L"Skipped", L"Check the manifest and saved settings in " + folder);
         for (size_t i = 0; i < mods.size(); ++i)
-            if (!plan.errors[i].empty()) row(mods[i].name, L"Blocked", plan.errors[i]);
+            if (!plan.errors[i].empty()) row(labels::FullName(mods[i]), L"Blocked", plan.errors[i]);
         const auto group=InspectReunion(bin);
         if (!group.status.empty()) row(L"Reunion clients",group.status,group.detail);
         for (size_t i=0;i<group.clients.size();++i) {
             const auto& client=group.clients[i];
-            const auto label=client.plugin.size()>28 ? client.plugin.substr(0,25)+L"..." : client.plugin;
-            row(label,L"Client "+std::to_wstring(i+1),client.plugin+L" / "+client.actor+
+            row(client.plugin,L"Client "+std::to_wstring(i+1),client.plugin+L" / "+client.actor+
                 L". Verified clients start automatically.");
         }
         const auto legacyFiles = discovery.legacyFiles ? *discovery.legacyFiles : legacy::Inspect(bin);

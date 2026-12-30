@@ -304,7 +304,10 @@ void Editor::Hints(bool open) {
     const bool all = page && CanReset(true);
     const auto keys = reset && !all ? L"<button=triangle>\u00a0Reset" : reset ? L"<button=triangle>\u00a0Reset    <button=square>\u00a0Reset All" :
                       all ? L"<button=square>\u00a0Reset All" : nullptr;
-    if (!open) shortcut.Clear();
+    if (!open) {
+        helpStrip.Clear();
+        shortcut.Clear();
+    }
     else if (visible) {
         const auto& mod = Current();
         if (page) {
@@ -313,6 +316,7 @@ void Editor::Hints(bool open) {
             ui::FocusActionRow(list,action ? rows.Position(focused)+radioChoice : -1);
         }
         const auto* row=mod.Contains(focused) ? &mod.fields[focused] : nullptr;
+        if (fieldMode) helpStrip.Show(menu,page && row ? SettingHelp(*row) : L"");
         const bool report=mod.framework && row && row->directory==-5;
         const bool info=(row && row->rebuildShaderCache && row->saved) || (row && row->command==Command::Enabled && mod.StartupLocked()) ||
             (mod.readOnly && !report && !(mod.inspect && row && !row->id.empty())) ||
@@ -497,6 +501,7 @@ bool Editor::Close() {
     shortcut.Actions(menu);
     split.Clear(menu);
     ui::RestoreActionRows();
+    helpStrip.Clear();
     ui::RemoveHeader(header);
     const bool hidden = ui::Panel(listPanel, false) && ui::Panel(titlePanel, false);
     const bool layout = scroll.Restore();
@@ -586,7 +591,8 @@ bool Editor::Render(const Event& e) {
         if (divider || enabled) {
             rebirth_addr::LiveReadBatch reads;
             ui::Indicator(e.cell,Presentation::Native,false);
-            if (divider) return ui::ActionRow(e.cell,rows.Position(e.index),ui::RowStyle::Heading,0,
+            if (divider) return ui::ActionRow(e.cell,rows.Position(e.index),
+                                              lightBackground ? ui::RowStyle::BackedHeading : ui::RowStyle::Heading,0,
                                               L"\u2014\u2014   Mod Settings   \u2014\u2014");
             const auto& field=mod.fields[e.index];
             std::wstring label=field.saved ? L"Enabled" : L"Disabled";

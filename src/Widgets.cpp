@@ -2547,6 +2547,19 @@ bool SearchBar::Show(Obj menu,float x,float y,const wchar_t* hint,const std::wst
 }
 
 namespace {
+bool FitLabel(Obj text,const std::wstring& label,float width,bool& shortened) {
+    shortened=false;
+    // A recycled label may still be fitted to the previous row. Measure
+    // with its natural font width, as we do for the footer and header.
+    uint8_t no=0,yes=1;
+    if (!Invoke(text,"EndTextBlock","SetAutoShrinkText",&no,1)) return SetText(text,label.c_str());
+    const bool ok=HeaderText(text,label,width,&shortened);
+    Invoke(text,"EndTextBlock","SetAutoShrinkText",&yes,1);
+    return ok;
+}
+
+void TrackLabelWidget(Obj cell,Obj panel,Obj label,const std::wstring& full);
+
 struct NativeActionRow {
     struct Layer {
         Obj widget{}, slot{};
@@ -2561,7 +2574,8 @@ struct NativeActionRow {
     int line{-1}, rank{-1};
     std::wstring text;
     RowStyle style{};
-    bool focused{};
+    bool focused{}, scrollName{}, shortened{};
+    float labelWidth{};
 
     bool Capture(RowBounds& size) {
         root = Find(cell,"All_BattleSetting_Btn");
@@ -2605,8 +2619,8 @@ struct NativeActionRow {
         marker = RowText(cell,panel,font,6,18,size.height);
         if (!marker || !SetText(marker,L"\u203a")) return false;
         number = RowText(cell,panel,font,28,split ? 700.f : 54.f,size.height);
-        label = split ? RowText(cell,panel,font,770,400,size.height) :
-                        RowText(cell,panel,font,86,size.width-106,size.height);
+        labelWidth=split ? 400.f : size.width-86.f-20.f;
+        label=RowText(cell,panel,font,split ? 770.f : 86.f,labelWidth,size.height);
         if (!number || !label) return false;
 
         // Retain the animated, full-width native backgrounds. The other
@@ -2625,6 +2639,10 @@ struct NativeActionRow {
     bool Paint(RowStyle next, bool select) {
         const bool held = next == RowStyle::Held;
         select = (select || held) && next != RowStyle::Heading;
+        // This row hides the stock Txt_Title. Follow its replacement, even
+        // when a virtual cell changes content without a selection event.
+        if (scrollName && shortened && select) TrackLabelWidget(cell,panel,label,text);
+        else if (scrollName) RecycleTitle(cell);
         if (style == next && focused == select) return true;
         if (!Visibility(marker,select ? 3 : 2)) return false;
         if (style != next) {
@@ -2647,7 +2665,8 @@ struct NativeActionRow {
         return true;
     }
 
-    bool Update(int index, RowStyle next, int position, const std::wstring& title, int focus,const wchar_t* group) {
+    bool Update(int index, RowStyle next, int position, const std::wstring& title, int focus,const wchar_t* group,bool order) {
+        if (scrollName && (line!=index || !order || text!=title)) RecycleTitle(cell);
         line = index;
         if (group) {
             if (!SetText(number,group)) return false;
@@ -2656,14 +2675,19 @@ struct NativeActionRow {
                 !Move(label,position ? 0.f : -58.f,0)) return false;
             rank = position;
         }
-        if (text != title) {
-            if (!SetText(label,title.c_str())) return false;
-            text = title;
+        if (text!=title || scrollName!=order) {
+            shortened=false;
+            if (order) {
+                if (!FitLabel(label,title,labelWidth-4,shortened)) return false;
+            } else if (!SetText(label,title.c_str())) return false;
+            scrollName=order;
+            text=title;
         }
         return Paint(next,focus == line);
     }
 
     void Restore() {
+        if (scrollName) RecycleTitle(cell);
         if (!root || Find(cell,"All_BattleSetting_Btn") != root) return;
         Detach(panel);
         if (style != RowStyle::Default) {
@@ -2714,17 +2738,6 @@ bool PaintedBounds(Obj widget, Bounds& bounds) {
            std::isfinite(bounds.x) && std::isfinite(bounds.y);
 }
 
-static bool FitLabel(Obj text,const std::wstring& label,float width,bool& shortened) {
-    shortened=false;
-    // A recycled label may still be fitted to the previous row. Measure
-    // with its natural font width, as we do for the footer and header.
-    uint8_t no=0,yes=1;
-    if (!Invoke(text,"EndTextBlock","SetAutoShrinkText",&no,1)) return SetText(text,label.c_str());
-    const bool ok=HeaderText(text,label,width,&shortened);
-    Invoke(text,"EndTextBlock","SetAutoShrinkText",&yes,1);
-    return ok;
-}
-
 // The category title sizes to its contents. Limit it to the space between
 // the icon and the right edge of the blue rail on the 1920-unit canvas.
 constexpr float categoryWidth=280.f;
@@ -2769,16 +2782,22 @@ namespace {
 // As in the retroFITS picker, animate only one clipped copy. Leave the
 // virtual row, native button, and selection animation in their own slots.
 struct TitleTicker {
-    Obj cell{}, original{}, clip{}, moving{};
+    Obj cell{}, original{}, clip{}, moving{}, orderPanel{};
     UINT_PTR timer{};
     ULONGLONG entered{};
     std::wstring full;
     float opacity{}, overflow{};
     bool hidden{};
 
+    bool Current() const {
+        if (!orderPanel) return Find(cell,"Txt_Title")==original;
+        return Property(Property(original,"Slot"),"Parent")==orderPanel &&
+               Property(Property(orderPanel,"Slot"),"Parent")==Find(cell,"All_BattleSetting_Btn");
+    }
+
     void Stop() {
         if (timer) KillTimer(nullptr,timer);
-        if (hidden && Find(cell,"Txt_Title")==original)
+        if (hidden && Current())
             Invoke(original,"Widget","SetRenderOpacity",&opacity,sizeof opacity);
         if (clip && IsA(clip,"EndCanvasPanel")) Detach(clip);
         *this={};
@@ -2801,7 +2820,7 @@ struct TitleTicker {
         // the text. Apply the same compensation to the clipped copy.
         float x=(box.x-parent.x)/transform.matrix[0], y=(box.y-parent.y)/parent.scale;
         float width=(std::min)(box.width,parent.x+parent.width-box.x)/parent.scale;
-        const bool category=Find(cell,"MainMenu_Btn")!=0;
+        const bool category=!orderPanel && Find(cell,"MainMenu_Btn")!=0;
         if (category) width=(std::min)(categoryWidth,width);
         float pivot[]{0,0},scale[]{parent.scale/transform.matrix[0],1};
         float height=box.height/parent.scale;
@@ -2821,8 +2840,10 @@ struct TitleTicker {
             !Invoke(moving,"Widget","ForceLayoutPrepass",nullptr,0) ||
             !Invoke(moving,"Widget","GetDesiredSize",size,sizeof size) ||
             !(size[0]>0 && size[0]<8192)) return false;
-        StyleText(moving,false);
-        if (!category) Accent(moving,{{.05f,.91f,1,1}},0);
+        if (!orderPanel) {
+            StyleText(moving,false);
+            if (!category) Accent(moving,{{.05f,.91f,1,1}},0);
+        }
         overflow=(std::max)(0.f,size[0]-width+2);
         hidden=Invoke(original,"Widget","SetRenderOpacity",&transparent,4);
         Trace("MCM title ticker active=%d width=%.1f overflow=%.1f",hidden,width,overflow);
@@ -2836,7 +2857,7 @@ void CALLBACK TickTitle(HWND,UINT,UINT_PTR timer,DWORD) {
     const auto elapsed=GetTickCount64()-ticker.entered;
     if (elapsed<500) return;
     WidgetBatch draw;
-    if (Find(ticker.cell,"Txt_Title")!=ticker.original) return ticker.Stop();
+    if (!ticker.Current()) return ticker.Stop();
     if (!ticker.hidden && !ticker.Start()) {
         Trace("MCM title ticker unavailable");
         return ticker.Stop();
@@ -2847,35 +2868,39 @@ void CALLBACK TickTitle(HWND,UINT,UINT_PTR timer,DWORD) {
     const float offset=std::clamp(float((phase-500)*speed),0.f,ticker.overflow);
     if (!Move(ticker.moving,-offset,0)) ticker.Stop();
 }
-}
 
-void TrackTitle(Obj cell,const std::wstring& full) {
-    if (cell==ticker.cell && full==ticker.full) return;
+void TrackLabelWidget(Obj cell,Obj panel,Obj label,const std::wstring& full) {
+    if (cell==ticker.cell && label==ticker.original && panel==ticker.orderPanel && full==ticker.full) return;
     ticker.Stop();
-    if (!cell || full.empty()) return;
+    if (!cell || !label || full.empty()) return;
     ticker.cell=cell;
-    ticker.original=Find(cell,"Txt_Title");
-    if (!ticker.original) return ticker.Stop();
+    ticker.original=label;
+    ticker.orderPanel=panel;
     ticker.full=full;
     ticker.entered=GetTickCount64();
     ticker.timer=SetTimer(nullptr,0,16,TickTitle);
+}
+}
+
+void TrackTitle(Obj cell,const std::wstring& full) {
+    TrackLabelWidget(cell,0,cell && !full.empty() ? Find(cell,"Txt_Title") : 0,full);
 }
 
 void RecycleTitle(Obj cell) {
     if (ticker.cell==cell) ticker.Stop();
 }
 
-bool ActionRow(Obj cell, int line, RowStyle style, int rank, const std::wstring& text,const wchar_t* group) {
+bool ActionRow(Obj cell, int line, RowStyle style, int rank, const std::wstring& text,const wchar_t* group,bool scrollName) {
     WidgetBatch draw;
     for (auto& row : actionRows) {
         if (row.cell!=cell) continue;
-        if (row.split==bool(group)) return row.Update(line,style,rank,text,actionFocus,group);
+        if (row.split==bool(group)) return row.Update(line,style,rank,text,actionFocus,group,scrollName);
         RestoreActionRow(cell);
         break;
     }
     auto& row = actionRows.emplace_back();
     row.cell = cell;
-    if (!row.Build(group!=nullptr) || !row.Update(line,style,rank,text,actionFocus,group)) {
+    if (!row.Build(group!=nullptr) || !row.Update(line,style,rank,text,actionFocus,group,scrollName)) {
         Trace("MCM action row failed line=%d canvas=%d marker=%d labels=%d",line,
               !!row.panel,!!row.marker,!!row.label);
         row.Restore();

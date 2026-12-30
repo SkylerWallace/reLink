@@ -270,7 +270,7 @@ struct OrderChoices {
 };
 void OrderDialogClick(Obj menu, float x, float y);
 bool ActionRow(Obj cell, int line, RowStyle style, int rank, const std::wstring& text,
-               const wchar_t* group=nullptr);
+               const wchar_t* group=nullptr, bool scrollName=false);
 void FocusActionRow(Obj list, int line);
 void RestoreActionRow(Obj cell);
 void RestoreActionRows();

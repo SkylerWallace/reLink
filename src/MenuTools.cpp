@@ -1,5 +1,6 @@
 #include "MenuTools.h"
 #include "MenuKeys.h"
+#include "MenuNames.h"
 #include "rebirth_addr.h"
 #include <cstring>
 #include <chrono>
@@ -67,6 +68,7 @@ bool MenuTools::Close(Editor& e) {
 }
 
 bool MenuTools::Change(Editor& e, Page next, int index) {
+    if (page==Order) ui::TrackTitle();
     visible.clear();
     page = next;
     focus = index;
@@ -220,21 +222,25 @@ bool MenuTools::OrderRow(Editor& e, VisibleRow& item) {
     const int pos = draft.Position(item.line);
     if (pos < 0) return false;
     const auto& mod = e.mods[draft.PackageAt(pos)];
+    // The short browser caption is not the width of a Load Order row.
+    // Keep the status suffix in the measured name and the rank outside it.
+    auto label=labels::FullName(mod);
+    auto draw=[&](ui::RowStyle style,int rank) {
+        if (Pending(mod)) label+=L"    [Pending]";
+        return ui::ActionRow(item.cell,item.line,style,rank,label,nullptr,true);
+    };
     if (draft.Fixed(pos)) {
-        auto name=mod.DisplayName();
-        if (Pending(mod)) name+=L"    [Pending]";
-        return ui::ActionRow(item.cell,item.line,draft.Moving() ? ui::RowStyle::Muted : ui::RowStyle::Action,
-                             pos-int(draft.rows.size())+1,name) &&
+        return draw(draft.Moving() ? ui::RowStyle::Muted : ui::RowStyle::Action,
+                    pos-int(draft.rows.size())+1) &&
                ui::SetHelp(item.button,L"These mods start together in a fixed order so their dependencies load first.");
     }
     if (!draft.Ranked(pos)) {
         const bool blockedMod = EnabledPackage(mod);
         const bool paused=mod.client.saved && mod.client.paused;
-        auto name = mod.DisplayName() + (blockedMod ? L"  [Blocked]" : (mod.isolated || paused) ? L"  [Paused]" : L"  [Off]");
-        if (Pending(mod)) name += L"    [Pending]";
+        label += blockedMod ? L"  [Blocked]" : (mod.isolated || paused) ? L"  [Paused]" : L"  [Off]";
         const auto help = blockedMod ? mod.manager.status : paused ? L"Enable Modded Command Menu to resume this mod." :
             L"Disabled mods have no load order position.";
-        return ui::ActionRow(item.cell,item.line,ui::RowStyle::Muted,0,name) &&
+        return draw(ui::RowStyle::Muted,0) &&
                ui::SetHelp(item.button,help.c_str());
     }
     const bool held = draft.Moving() && draft.current == pos;
@@ -242,12 +248,10 @@ bool MenuTools::OrderRow(Editor& e, VisibleRow& item) {
         GroupOf(mod) == draft.Section(draft.current).phase;
     const auto style = held ? ui::RowStyle::Held :
         draft.Moving() ? ui::RowStyle::Muted : ui::RowStyle::Action;
-    auto label = mod.DisplayName();
     if (mod.FailedStartup()) label += L"  [Failed]";
     if (locked) label += L"    Locked";
     else if (GroupOf(mod) == LoadGroup::GameReady)
         label += std::wstring(L"    (") + PackageLabel(mod) + L")";
-    if (Pending(mod)) label += L"    [Pending]";
     std::wstring help = mod.FailedStartup() ? mod.manager.startupIssue : GroupName(GroupOf(mod));
     if (held) {
         help += L"   \u00b7   Positions " + std::to_wstring(draft.Number(draft.low)) +
@@ -261,7 +265,7 @@ bool MenuTools::OrderRow(Editor& e, VisibleRow& item) {
         if (it != e.mods.end() && help.size() < 175) help += L"  Requires " + it->DisplayName() + L".";
     }
     if (mod.manager.preserveName) help += L" Fixed archive name. Asset priority can differ.";
-    if (!ui::ActionRow(item.cell,item.line,style,draft.Number(pos),label)) return false;
+    if (!draw(style,draft.Number(pos))) return false;
     if (item.help != help) {
         if (!ui::SetHelp(item.button, help.c_str())) return false;
         item.help = std::move(help);

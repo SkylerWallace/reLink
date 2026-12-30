@@ -10,6 +10,7 @@
 #include "NativeIcons.h"
 static std::wstring drawnSprite;
 #include "MenuKeys.h"
+#include "MenuNames.h"
 #include "KeyboardHints.h"
 #include "MenuPad.h"
 #include "SettingRows.h"
@@ -84,7 +85,7 @@ namespace settings {
 void Trace(const char*, ...) {}
 namespace mcm {
 void BootMods() noexcept {}
-bool frameworkTest{}, browserTest{}, groupedTest{};
+bool frameworkTest{}, browserTest{}, groupedTest{}, orderNamesTest{};
 Favorites savedFavorites;
 bool failFavorites{};
 Favorites ReadFavorites() noexcept { return savedFavorites; }
@@ -257,6 +258,12 @@ Registry DiscoverMods(bool) noexcept {
                 many[i].manager.phase = i%2 ? RF_UI_READY : RF_GAME_READY;
             }
             return many;
+        }
+        if (orderNamesTest) {
+            many[10].fileStem=L"z852_RenegadeCollar_EC_RubberCollar_P";
+            many[10].menuName=labels::Words(many[10].fileStem,true);
+            many[11].fileStem=std::wstring(100,L'W')+L"_End_P";
+            many[11].menuName=labels::Words(many[11].fileStem,true);
         }
         many[2].manager.requiresIds = {many[0].id};
         return many;
@@ -570,10 +577,12 @@ bool PaintedBounds(Obj widget, Bounds& bounds) {
     else return false;
     return true;
 }
-bool ActionRow(Obj widget, int line, RowStyle style, int rank, const std::wstring& text,const wchar_t*) {
+std::wstring orderNames[64];
+bool ActionRow(Obj widget, int line, RowStyle style, int rank, const std::wstring& text,const wchar_t*,bool scrollName) {
     assert(rowDepth > 0);
     assert(widget >= 500 && line >= 0 && line < 64 && !text.empty());
     if (style == RowStyle::Heading) assert(rank == 0);
+    orderNames[line]=scrollName ? text : L"";
     ranks[line] = rank;
     rowStyle = style;
     return !failComposition;
@@ -1913,6 +1922,19 @@ int main() {
     assert(PageKey(menu,true,false) && answer);
     Reply(0);
     assert(count == 8);
+    // Use an independent browser so the long names do not change the
+    // alphabetical order in the favorites and pointer tests above.
+    ++menu;
+    orderNamesTest=true;
+    Begin(7);
+    Before(Category(PressCategory,7));
+    Before(Category(PressCategory,1));
+    assert(settings::ui::orderNames[10]==L"Renegade Collar EC Rubber Collar");
+    assert(settings::ui::orderNames[11]==std::wstring(100,L'W')+L" End");
+    assert(settings::ui::orderNames[17].empty());
+    assert(settings::ui::orderNames[18].find(L"Example 17  [Off]")==0);
+    assert(PageKey(menu,true,false) && PageKey(menu,true,false));
+    orderNamesTest=false;
     ++menu;
     groupedTest = true;
     Begin(7);

@@ -1660,7 +1660,12 @@ the order and numeric position pages in the center panel. Verify the right
 scrollbar appears above 12 lines. Each action row has a single full-width
 background and a leading focus marker. Verify there is no right-hand
 selector on focus, lift, drop, or scroll. Check alignment of one- and
-two-digit ranks, long names, and unnumbered headings. Drag a row in the
+two-digit ranks, long names, and unnumbered headings. For example,
+`z852_RenegadeCollar_EC_RubberCollar_P.pak` should show “Renegade Collar
+EC Rubber Collar” even without focus. Use a name wider than the row to
+verify that only the focused name scrolls after half a second. The rank
+and marker stay fixed. Change focus, pick up, move, cancel, open Position,
+and leave the page. Check for stale text on recycled cells. Drag a row in the
 center and verify dragging in the left column cannot move it.
 
 After canceling, reopen the panel and check for duplicate labels or lost

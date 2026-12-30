@@ -17,6 +17,11 @@ still require a keyboard, a native controller, and an XInput fallback device.
 * At the title and in a loaded field, edit both device rows. Check held
   Confirm, swapped Back, cancel, clear, conflicts, timeout, focus loss,
   Apply, row reset, and persistence after restarting.
+* With Streamline latency markers active, open Shader Injector's Editor
+  Keyboard Shortcut with the mouse, keyboard, and controller. Wait several
+  seconds. No F13 prompt should appear. Bind Ctrl + Q, cancel a change,
+  and verify the saved shortcut survives a restart. Check that a physical
+  F13 with a scan code still works and a latency ping never fires it.
 * Test both chord orders, holds, and releases. Verify one action on the
   second press and no delayed first press. Try another mod's conflicting row.
 * Unplug while dragging. The virtual drag and guide should end, the editor
@@ -24,6 +29,22 @@ still require a keyboard, a native controller, and an XInput fallback device.
   Check a brief interruption, a long idle period, and an explicit restart.
   On native input, removal detection relies on the last visible gamepad
   disappearing. Additional physical or virtual devices can obscure removal.
+
+### Keyboard shortcut icons and game bindings
+
+1. Use a disposable profile. Open Mods before visiting Mouse & Keyboard
+   Settings. Check Insert, Delete, and a modifier shortcut on a settings
+   page. An unassigned row must still say Unassigned.
+2. Capture the primary Move Character Forward key. Check the key icon,
+   game action name, default Cancel, and available Apply. Cancel, then
+   try the same key with Ctrl. Expect both icons and normal help. Try
+   another registered mod shortcut and check that reLink rejects it.
+3. In the game's keyboard settings, assign an unused secondary movement
+   key. Check it in Mods during the same session. Accept a conflict and
+   verify the mod setting persists while both game slots stay intact.
+4. Repeat in System Options and the live settings menu in free roam.
+   Check the key in the heading and the conflict notice. Leave settings,
+   verify movement, and test the assigned mod shortcut.
 
 ### Compatibility tools and hands-free field testing
 

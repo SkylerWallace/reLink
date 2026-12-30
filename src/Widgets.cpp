@@ -151,6 +151,8 @@ bool Compatible(Obj method, const char* type, const char* function) {
         return Matches(method,{{0,1,"BoolProperty"}}) &&
                (Read<uint64_t>(Read<Obj>(method+properties)+0x40)&0x480)==0x480;
     if (!std::strcmp(type, "EndMenuAPI")) {
+        if (!std::strcmp(function, "GetString"))
+            return Matches(method, {{0,16,"StrProperty"}, {16,16,"StrProperty"}});
         if (!std::strcmp(function, "ShowMessageWindow"))
             return Matches(method, {{0,8,"ObjectProperty"}, {8,16,"StrProperty"}, {24,16,"ArrayProperty"},
                                     {40,1,"ByteProperty"}, {48,8,"ObjectProperty"}});

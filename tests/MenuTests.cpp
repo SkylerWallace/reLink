@@ -10,6 +10,7 @@
 #include "NativeIcons.h"
 static std::wstring drawnSprite;
 #include "MenuKeys.h"
+#include "KeyboardHints.h"
 #include "MenuPad.h"
 #include "SettingRows.h"
 #include "RegisteredPages.h"
@@ -345,6 +346,13 @@ bool Commit(Mod& mod, int index, int value) noexcept {
 }
 }
 namespace ui {
+std::wstring KeyboardLabel(Obj,int code,const std::wstring& fallback) {
+    return code=='W' ? L"\uF257" : fallback;
+}
+std::wstring KeyboardWarning(Obj owner,int code) {
+    assert(owner==menu);
+    return hotkeys::Warning(code=='W',L"Move Character Forward");
+}
 void CaptureBinding(bool active) { mcm::listening=active; }
 bool acceptRight{};
 bool NativeAcceptRight() { return acceptRight; }
@@ -372,7 +380,9 @@ void SearchBar::Clear() { panel=0; matches=eligible=-1; searchText.clear(); }
 DresscodeState InspectDresscode(Obj) { return DresscodeState::NoReunion; }
 void Footer::Show(Obj, const wchar_t* keys) { ++footerWrites; guide = label = keys; }
 void Footer::Clear() { guide.clear(); label.clear(); }
+std::wstring noticeText;
 void Notice(Obj, Obj& widget, const wchar_t* label, bool light) {
+    noticeText=label ? label : L"";
     if (label) assert(light == (origin == mcm::Origin::System));
     widget = label ? 100 : 0;
 }
@@ -966,6 +976,16 @@ int main() {
     assert(PageKey(menu,true,false));
     nested=false;
     {
+        using namespace settings::hotkeys;
+        const auto glyph=[](uint8_t vk) { return wchar_t(0xF200+vk); };
+        assert(Keycaps(RF_KEY_CTRL|RF_KEY_SHIFT|RF_KEY_ALT|'W',L"",glyph)==L"\uF211 + \uF210 + \uF212 + \uF257");
+        assert(Keycaps(0,L"Unassigned",glyph)==L"Unassigned");
+        assert(Keycaps(RF_KEY_CTRL|'Q',L"Ctrl + Q",[](uint8_t vk){ return vk==17 ? L'C' : wchar_t{}; })==L"Ctrl + Q");
+        assert(MatchesKeyboard('W',{'W',0},{}) && MatchesKeyboard('P',{'W',0},{'P',0}));
+        assert(!MatchesKeyboard(RF_KEY_CTRL|'W',{'W',0},{}) && !MatchesKeyboard('W',{'W',1},{'W',2}));
+        assert(!MatchesKeyboard(0,{},{}) && Warning(0,L"").empty());
+        assert(Warning(2,L"Run")==L"Also used for Run and other actions.");
+        assert(Warning(1,L"$unknown")==L"This key is also assigned in the game.");
         bindingTest=nativeDialogs=true;
         Begin(7);
         assert(Before(Category(PressCategory,7))==Action::Open);
@@ -974,9 +994,25 @@ int main() {
         assert(!listening && !answer && optionCount==5);
         Before(Category(PressOption,2));
         assert(listening && !answer && bound==45);
+        BindingKey('W',0,true,false);
+        BindingKey('W',0,false,false);
+        assert(answer && !listening && bound==45);
+        assert(settings::ui::confirmationText==L"Open\n\uF257?\nAlso used for Move Character Forward.");
+        Reply(0);
+        assert(bound==45);
+        nativeDialogs=false;
+        Before(Category(PressOption,2));
+        BindingKey('W',0,true,false);
+        BindingKey('W',0,false,false);
+        assert(!answer && rowLabel==L"Apply \uF257?" && settings::ui::noticeText==L"Also used for Move Character Forward.");
+        Before(Category(PressChoice,0));
+        assert(bound==45 && settings::ui::noticeText.empty());
+        nativeDialogs=true;
+        Before(Category(PressOption,2));
         BindingKey('Q',RF_KEY_CTRL,true,false);
         BindingKey('Q',0,false,false);
         assert(!listening && answer && bound==45);
+        assert(settings::ui::confirmationText.find(L"Choose a shortcut.")!=std::wstring::npos);
         assert(settings::ui::confirmationText.find(L"Ctrl + Q")!=std::wstring::npos);
         Reply(1);
         assert(bound==(RF_KEY_CTRL|'Q'));

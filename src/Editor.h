@@ -58,7 +58,7 @@ struct Editor {
 
 private:
     enum class Mode { Value, ConfirmAll, ConfirmValue, Restart, Directory, Input, Capture };
-    std::wstring bindingLabel;
+    std::wstring bindingLabel,bindingWarning;
     bool controller{};
     void SliderHints();
     report::FrameSample reportStart;

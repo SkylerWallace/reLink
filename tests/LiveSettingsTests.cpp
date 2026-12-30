@@ -654,6 +654,24 @@ static void Shortcuts() {
     using namespace settings;
     using namespace settings::mcm;
     using hotkeys::Capture;
+    // Replay the posted PCL messages before and during a genuine shortcut.
+    Capture capture{RF_PAGE_KEYBOARD};
+    auto press=[&](UINT msg,int vk,LPARAM data) {
+        if (ui::LatencyPing(msg,vk,data)) return Capture::waiting;
+        return capture.Keyboard(vk,0,msg==WM_KEYDOWN,false);
+    };
+    for (int key=VK_F13;key<=VK_F15;++key) {
+        assert(press(WM_KEYDOWN,key,1)==Capture::waiting);
+        assert(press(WM_KEYUP,key,0xc0000001u)==Capture::waiting);
+    }
+    assert(press(WM_KEYDOWN,VK_F13,0x00640001)==Capture::waiting);
+    assert(press(WM_KEYDOWN,VK_F13,1)==Capture::waiting);
+    assert(press(WM_KEYUP,VK_F13,0xc0000001u)==Capture::waiting);
+    assert(press(WM_KEYUP,VK_F13,0xc0640001u)==VK_F13);
+    assert(!ui::LatencyPing(WM_KEYDOWN,VK_F12,1));
+    assert(!ui::LatencyPing(WM_KEYDOWN,VK_F16,1));
+    assert(!ui::LatencyPing(WM_CHAR,VK_F13,1));
+    assert(!ui::LatencyPing(WM_SYSKEYDOWN,VK_F13,1));
     Capture keyboard{RF_PAGE_KEYBOARD};
     assert(keyboard.Keyboard(17,0,true,false)==Capture::waiting);
     assert(keyboard.Keyboard('A',RF_KEY_CTRL|RF_KEY_ALT,true,false)==Capture::waiting);

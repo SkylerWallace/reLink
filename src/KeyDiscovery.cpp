@@ -176,6 +176,92 @@ uintptr_t MenuReference(const ue::ClassSites& menu,const char* method,const char
     }
     return match ? Relative(match+next) : 0;
 }
+
+// Limit each search to one known part of the reflected keyboard row renderer.
+// Require a unique match, including on builds with split hot and cold blocks.
+uintptr_t KeyboardSite(uintptr_t start,unsigned bytes,uint8_t first,const char* pattern) {
+    if (!InSection(start,bytes+64,".text")) return 0;
+    uintptr_t result{};
+    for (auto p=start;p<start+bytes;++p) {
+        if (*reinterpret_cast<const uint8_t*>(p)!=first || !ue::pattern_at(p,pattern)) continue;
+        if (result) return 0;
+        result=p;
+    }
+    return result;
+}
+
+uintptr_t FreeTemporary(uintptr_t branch) {
+    const auto block=Relative(branch+13);
+    if (!InSection(block,10,".text") || !ue::pattern_at(block,"E8 ?? ?? ?? ?? E9") ||
+        Relative(block+10)!=branch+13) return 0;
+    return Relative(block+5);
+}
+
+uintptr_t KeyboardTable(uintptr_t setup,uintptr_t slot) {
+    const auto getter=KeyboardSite(setup,950,0xE8,
+        "E8 ?? ?? ?? ?? 41 8B CE 44 89 6C 24 34 41 8B FD 4C 89 6D A0 89 4D D8 "
+        "48 8D 15 ?? ?? ?? ?? 48 8B 40 10 48 89 45 E8");
+    if (!getter || !ue::pattern_at(slot-9,"42 0F B6 84 28")) return 0;
+    const auto root=KeyboardSite(Relative(getter+5),64,0x48,"48 8D 05 ?? ?? ?? ?? 48 83 C4 28 C3");
+    if (!root) return 0;
+    const auto table=Relative(root+7)+16;
+    uint32_t order{};
+    std::memcpy(&order,reinterpret_cast<const void*>(slot-4),4);
+    const auto columns=setup-ue::rva_of(setup)+order;
+    if (!InSection(columns,3,".rdata") || std::memcmp(reinterpret_cast<void*>(columns),"\0\1\2",3)) return 0;
+    return InSection(table,8,".data") ? table : 0;
+}
+}
+
+KeyboardLayout FindKeyboardLayout() {
+    uintptr_t exec{};
+    if (!ue::live_find_function("EndMainOptionsMenu","OnOptionListKeyboardSetupItem",&exec)) return {};
+    const auto call=KeyboardSite(exec,320,0x48,"48 01 7B 20 E8");
+    if (!call) return {};
+    const auto setup=Relative(call+9);
+    const auto branch=KeyboardSite(setup,3400,0x80,"80 3E 03 0F 84");
+    if (!branch) return {};
+    // Steam 1.005 reads key and modifier planes with the same column stride.
+    const auto slot=KeyboardSite(Relative(branch+9),82,0x48,
+        "48 69 C8 F0 00 00 00 0F B6 44 24 31 4C 03 C1 48 8B 8B ?? ?? ?? ?? "
+        "46 8A 8C 00 90 05 00 00 46 8A 84 00 D0 01 00 00 E8 ?? ?? ?? ?? 48 8B D0 48 8B CB E8");
+    if (!slot || !InSection(slot-9,9,".text")) return {};
+    KeyboardLayout layout;
+    // Two independent FString cleanups must agree on the engine deallocator.
+    const auto temp=KeyboardSite(setup,950,0x48,
+        "48 8B 4D 08 48 85 C9 0F 85 ?? ?? ?? ?? 48 8D 4D 08 E8 ?? ?? ?? ?? "
+        "48 8B D0 48 8D 4D 40 E8 ?? ?? ?? ?? 48 8B 4D 08 48 85 C9 0F 85");
+    if (temp) {
+        const auto release=FreeTemporary(temp);
+        if (release && release==FreeTemporary(temp+34) && InSection(release,75,".text") &&
+            ue::pattern_at(release,"48 85 C9 0F 84 ?? ?? ?? ?? 57 B8 50 00 00 00 E8") &&
+            ue::pattern_at(release+55,"48 8B D7 48 8B 01 4C 8B 7C 24 30 48 83 C4 50 5F 48 FF 60 30"))
+            layout.release=release;
+    }
+    const auto format=Relative(slot+43);
+    if (layout.release && InSection(format,64,".text") &&
+        ue::pattern_at(format,"48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 20 57 B8 20 00 00 00 E8 "
+                              "?? ?? ?? ?? 48 2B E0 33 ED 41 0F B6 F0 48 89 2A 48 8B DA 48 89 6A 08 48 8B F9 45 84 C0"))
+        layout.format=format;
+
+    // Check the reflected map, 48-byte pairs, embedded row array, 104-byte
+    // row stride, and byte-sized action lookup against the actual reader.
+    const auto map=KeyboardSite(setup,950,0x48,"48 8D BB ?? ?? ?? ?? 48 8D 54 24 34 48 8B CF");
+    const auto pairs=KeyboardSite(setup,950,0x48,"48 8D 0C 40 48 C1 E1 04 48 03 0F 0F 84 ?? ?? ?? ?? 45 33 ED 48 83 C1 08");
+    const auto row=KeyboardSite(setup,950,0x3B,
+        "3B 71 18 0F 8D ?? ?? ?? ?? 48 6B F6 68 48 03 71 10 48 89 75 E0 "
+        "8A 46 01 8A C8 88 44 24 32 E8 ?? ?? ?? ?? 44 0F B6 F0");
+    if (!map || !pairs || !row) return layout;
+    int offset{};
+    std::memcpy(&offset,reinterpret_cast<const void*>(map+3),4);
+    const auto mapper=Relative(row+35);
+    if (offset>0 && offset==ue::live_property_offset("EndMainOptionsMenu","_OptionItems") &&
+        InSection(mapper,32,".text") && ue::pattern_at(mapper,"0F B6 D1 B8 8E 00 00 00 3B D0 0F 87")) {
+        layout.options=offset;
+        layout.mapper=mapper;
+        layout.table=KeyboardTable(setup,slot);
+    }
+    return layout;
 }
 
 VirtualKeys FindVirtualKeys() {

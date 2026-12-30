@@ -513,11 +513,20 @@ and cancels after 15 seconds or loss of focus. Escape cancels and Backspace
 clears. For a controller row, tap Back to cancel or hold it for one second
 and release to clear.
 
+For keyboard rows, reLink shows Rebirth's key icons where available and
+falls back to the text label for the entire shortcut. At confirmation it
+checks an unmodified key against both keyboard columns in the current
+game settings. A match names the game action when possible. Cancel is
+selected first. Apply saves only the mod shortcut and leaves the game's
+bindings intact. Modified shortcuts, mouse buttons, controller inputs,
+and unavailable game mappings get no game conflict warning. A shortcut
+can still affect gameplay even if no warning appears.
+
 Gameplay matching never waits for a second button. The first sample with
 both buttons down fires the action in either order. Avoid common gameplay
 actions because normal controller input still reaches the game. reLink
 rejects duplicate assignments and single buttons that overlap registered
-chords. It cannot detect shortcuts held privately by the game or other mods.
+chords. It cannot detect private shortcuts in other mods.
 Dispatch runs on the game thread. Queue renderer work on its owning thread.
 
 ### Action column

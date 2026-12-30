@@ -266,7 +266,7 @@ dumpbin /nologo /imports DllOnly\D3DCompiler_43.dll > DllOnly\D3DCompiler_43.dll
 exit /b 0
 
 :compileProxy
-cl %FLAGS% %UIFLAGS% %2 /DRELINK_MCM /LD reLink.res ..\src\SharedLists.cpp ..\src\LiveSettings.cpp ..\src\BlueprintActor.cpp ..\src\NativeUI.cpp ..\src\ArchiveRoutes.cpp EmbeddedRebirthUI.lib ..\src\Bootstrap.cpp ..\src\Observer.cpp ..\src\Registration.cpp ..\src\Widgets.cpp ..\src\Menu.cpp ..\src\MenuTools.cpp ..\src\MenuKeys.cpp ..\src\Editor.cpp ..\src\StartupMenu.cpp %MANAGEMENT% KeyDiscovery.obj Discovery.obj rebirth_addr.obj /link /OUT:"%~1\D3DCompiler_43.dll" || exit /b 1
+cl %FLAGS% %UIFLAGS% %2 /DRELINK_MCM /LD reLink.res ..\src\SharedLists.cpp ..\src\LiveSettings.cpp ..\src\BlueprintActor.cpp ..\src\NativeUI.cpp ..\src\ArchiveRoutes.cpp EmbeddedRebirthUI.lib ..\src\Bootstrap.cpp ..\src\Observer.cpp ..\src\Registration.cpp ..\src\Widgets.cpp ..\src\KeyboardHints.cpp ..\src\Menu.cpp ..\src\MenuTools.cpp ..\src\MenuKeys.cpp ..\src\Editor.cpp ..\src\StartupMenu.cpp %MANAGEMENT% KeyDiscovery.obj Discovery.obj rebirth_addr.obj /link /OUT:"%~1\D3DCompiler_43.dll" || exit /b 1
 powershell.exe -NoProfile -File ..\tools\DllVersion.ps1 -Verify "%~1\D3DCompiler_43.dll" || exit /b 1
 exit /b 0
 

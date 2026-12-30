@@ -35,6 +35,11 @@ struct PauseBinding {
     explicit operator bool() const { return site && pressed && key && down; }
 };
 PauseBinding FindPauseAction();
+struct KeyboardLayout {
+    uintptr_t format{},release{},mapper{},table{};
+    int options{};
+};
+KeyboardLayout FindKeyboardLayout();
 KeyBinding FindKeys(uintptr_t table);
 bool BindKeys(uintptr_t menu);
 // Middle-click resets the highlighted value on a settings page. Gauges and scrolling dropdowns borrow the wheel.

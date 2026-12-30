@@ -571,9 +571,26 @@ int Modifiers() {
         ((GetKeyState(VK_MENU)&0x8000) ? RF_KEY_ALT : 0);
 }
 
+// Streamline 2.8 PCLStatsPingThreadProc posts F13-F15 with no scan code.
+// Leave those latency markers with the game, even during shortcut capture.
+bool LatencyPing(UINT msg,WPARAM key,LPARAM data) {
+    if (key<VK_F13 || key>VK_F15) return false;
+    const auto bits=static_cast<uint32_t>(data);
+    return (msg==WM_KEYDOWN && bits==0x00000001u) ||
+           (msg==WM_KEYUP && bits==0xc0000001u);
+}
+
 // Let releases reach the game, including the key that opened the menu.
 // Ignore repeats after dismissal until a fresh down event.
 LRESULT CALLBACK FieldKeys(HWND hwnd,UINT msg,WPARAM key,LPARAM data,UINT_PTR id,DWORD_PTR) {
+    if (LatencyPing(msg,key,data)) {
+        static thread_local bool reported{};
+        if (!reported && msg==WM_KEYDOWN) {
+            reported=true;
+            Trace("MCM bypassed scanless F%u latency marker",unsigned(key-VK_F1+1));
+        }
+        return DefSubclassProc(hwnd,msg,key,data);
+    }
     static thread_local bool consumed[256]{};
     if (msg==WM_NCDESTROY || msg==WM_KILLFOCUS) {
         std::memset(consumed,0,sizeof consumed);

@@ -9,6 +9,7 @@
 #include "Management.h"
 #include "ModBrowser.h"
 #include "MenuKeys.h"
+#include "KeyboardHints.h"
 #include "Widgets.h"
 #include <algorithm>
 #include <chrono>
@@ -604,8 +605,12 @@ bool Editor::Render(const Event& e) {
         auto draw = [&](const std::wstring& value) {
             const auto label=(labelIcon ? L"        " : L"")+field.label;
             if (!RowLabel(e.cell,e.index,label)) return false;
-            if (field.column==ActionKind::None)
-                return ui::SetText(ui::Find(e.cell,"Txt_AbilityName"),value.c_str());
+            if (field.column==ActionKind::None) {
+                const auto text=ui::Find(e.cell,"Txt_AbilityName");
+                if (field.hotkey==RF_PAGE_KEYBOARD && !field.blocked && !field.Pending())
+                    return ui::SetText(text,ui::KeyboardLabel(text,field.keyCode,value).c_str());
+                return ui::SetText(text,value.c_str());
+            }
             auto caption=value;
             if (field.column==ActionKind::Page && tree.api) caption=L"Open";
             // Keep the authored value for folder dropdowns.
@@ -652,7 +657,8 @@ bool Editor::Render(const Event& e) {
         }
         wchar_t prompt[192]{};
         if (mode==Mode::ConfirmValue)
-            _snwprintf_s(prompt,_TRUNCATE,L"Apply %s? %s",(target.hotkey ? bindingLabel : target.choices[requested]).c_str(),target.help.c_str());
+            _snwprintf_s(prompt,_TRUNCATE,L"Apply %s? %s",(target.hotkey ? bindingLabel : target.choices[requested]).c_str(),
+                         (target.hotkey && !bindingWarning.empty() ? bindingWarning : target.help).c_str());
         else if (mode == Mode::Restart) {
             if (resetAll) swprintf_s(prompt, L"Restore all defaults for %s? Live changes apply now. Others require restarting the game.", (Nested() || rows.tab>=0) ? Caption().c_str() : mod.DisplayName().c_str());
             else swprintf_s(prompt, L"Save %s as %s? Restart the game to apply it.", target.label.c_str(),
@@ -763,6 +769,11 @@ void Editor::BindingResult(int code) {
     resetAll=false;
     requested=code;
     bindingLabel=hotkeys::Label(spec.flags,code);
+    bindingWarning.clear();
+    if (spec.flags==RF_PAGE_KEYBOARD) {
+        bindingLabel=ui::KeyboardLabel(title,code,bindingLabel);
+        bindingWarning=ui::KeyboardWarning(menu,code);
+    }
     failed=!Begin(row,Mode::ConfirmValue);
 }
 
@@ -836,7 +847,8 @@ bool Editor::Begin(int row, Mode next) {
         auto& target = mod.fields[row];
         std::wstring prompt;
         if (mode==Mode::ConfirmValue)
-            prompt=target.label+L"\n"+(target.hotkey ? bindingLabel : target.choices[requested])+L"?\n"+target.help;
+            prompt=target.label+L"\n"+(target.hotkey ? bindingLabel : target.choices[requested])+L"?\n"+
+                   (target.hotkey && !bindingWarning.empty() ? bindingWarning : target.help);
         else prompt=mode == Mode::Directory ? libraries.question : resetAll ? L"Restore all settings for " + ((Nested() || rows.tab>=0) ? Caption() : mod.DisplayName()) + L"?" :
             L"Save " + target.label + L" as " + target.choices[requested] + L"?";
         if (mode==Mode::Restart && !resetAll && target.command==Command::Enabled &&
@@ -857,8 +869,14 @@ bool Editor::Begin(int row, Mode next) {
             return true;
         }
     }
+    // The live field menu has no stock help strip. Keep the proposed key
+    // and any game conflict visible while either inline choice is selected.
+    const bool keyboard=mode==Mode::ConfirmValue && original.hotkey==RF_PAGE_KEYBOARD;
+    if (keyboard && !bindingWarning.empty()) ui::Notice(menu,notice,bindingWarning.c_str(),lightBackground);
     const bool heading = mode == Mode::Value ||
-        ui::SetText(title, mode == Mode::Directory || mode==Mode::ConfirmValue ? L"Apply changes?" : mode == Mode::Restart ? L"Restart required" : L"Restore all settings?");
+        ui::SetText(title, keyboard ? (L"Apply "+bindingLabel+L"?").c_str() :
+            mode == Mode::Directory || mode==Mode::ConfirmValue ? L"Apply changes?" :
+            mode == Mode::Restart ? L"Restart required" : L"Restore all settings?");
     const bool ok = heading && (slider
         ? ui::Panel(gaugePanel, true, offset) && ui::Count(gauge, GaugeCells(field)) && DrawSlider()
         : ui::Panel(popup, true, offset) && ShowChoices());

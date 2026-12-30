@@ -633,7 +633,7 @@ void AddManagementFields(Mod& mod, const Json& setup, bool offline) {
     else if (!m.adapterHash.empty())
         m.digest = m.adapterHash;
     const bool installed = (m.automaticStartup || !m.adapterHash.empty()) && !m.digest.empty();
-    add({L"@enabled", L"Enabled", L"", Control::Toggle, {L"Off",L"On"}}, Command::Enabled,
+    add({L"@enabled", L"Enabled", m.automatic.loose ? L"Load this archive on the next launch. The installed files stay in place." : L"", Control::Toggle, {L"Off",L"On"}}, Command::Enabled,
         !m.reunion.empty() || ((installed || m.type == Package::Archive) && profiles.current == L"Default") ? 1 : 0);
     // Persist the priority for old installations and the deployment host.
     // Only the global editor exposes it, as a position in the resolved plan.
@@ -833,6 +833,13 @@ ClientStartup ClientChoice(const std::wstring& plugin) {
         enabled=state.at("enabled").get<bool>();
     }
     return {file.wstring(),enabled,enabled};
+}
+
+// Original Reunion, unlike the independent provider, starts its own
+// actors. Reuse the profile switch but gate the content at mount time.
+bool OriginalClientMount(const Vortex& vortex) {
+    return vortex.complete && CanControlPluginArchive(OriginalLeidArchive(),vortex) &&
+           OriginalLeidPair(vortex);
 }
 
 Mod ReunionGroup(const ReunionPlan& plan) {
@@ -1165,6 +1172,16 @@ Registry ScanRoots(DiscoveryReport& report, legacy::AdapterScan mode) {
                 Trace("MCM Vortex ownership id=%ls", mod.id.c_str());
             } else if (source.manifest && mod.folder != mod.dataFolder)
                 Trace("MCM external package id=%ls", mod.id.c_str());
+            if (mod.id==L"@plugin/GetLeid" && !unknown && !verifiedClient(mod)) {
+                try {
+                    if (OriginalClientMount(vortex)) {
+                        mod.client=ClientChoice(mod.fileStem);
+                        mod.client.archive=OriginalLeidArchive().wstring();
+                        mod.restart=true;
+                        mod.description=L"Reunion loads this mod. reLink controls whether its content loads on the next launch.";
+                    }
+                } catch (...) { Trace("Original Reunion client startup unavailable"); }
+            }
             if (mod.manager.standalone) {
                 mod.manager.type = Package::External;
                 mod.manager.automaticStartup = false;
@@ -1434,9 +1451,14 @@ bool ValidateStartupAdapter(const Mod& mod) {
 bool SaveClientStartup(Mod& page,bool enabled) noexcept {
     try {
         if (!page.client || page.id!=L"@plugin/"+page.fileStem) return false;
-        const auto plan=InspectReunion(GameBin());
-        if (plan.clients.empty() || std::none_of(plan.clients.begin(),plan.clients.end(),
-            [&](const auto& c){return c.plugin==page.fileStem;})) return false;
+        if (!page.client.archive.empty()) {
+            if (page.fileStem!=L"GetLeid" || page.client.archive!=OriginalLeidArchive() ||
+                !OriginalClientMount(Vortex(GameBin()))) return false;
+        } else {
+            const auto plan=InspectReunion(GameBin());
+            if (plan.clients.empty() || std::none_of(plan.clients.begin(),plan.clients.end(),
+                [&](const auto& c){return c.plugin==page.fileStem;})) return false;
+        }
         auto current=ClientChoice(page.fileStem);
         if (current.file!=page.client.file || current.saved!=page.client.saved) return false;
         const auto file=ClientFile(page.fileStem,true);

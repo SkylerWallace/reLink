@@ -160,7 +160,7 @@ void Inspect(Mod& mod,const fs::path& bin,const Vortex& vortex,bool ambiguous) {
         !Manual(vortex,mod,on,off) || mod.vortex;
     mod.readOnly=proxy.locked;
     mod.restart=true;
-    mod.description=mod.vortex ? L"Managed by Vortex. Change deployment in Vortex." :
+    mod.description=mod.vortex ? L"Disable this DLL in Vortex. reLink would need to rename a file beside the game executable." :
         conflict ? L"Multiple copies or manifests found. Resolve the conflict and restart." :
         mismatch ? L"Standalone DLL differs from the manifest. Check the installed version." :
         proxy.locked ? L"Cannot verify a manual installation. Startup is locked." :

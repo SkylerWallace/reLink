@@ -4,7 +4,9 @@
 
 namespace settings::mcm {
 // Only End/Mods plugins can currently provide a mounted Unreal package root.
-bool OriginalLeidPair();
+struct Vortex;
+bool OriginalLeidPair(const Vortex& ownership);
+std::filesystem::path OriginalLeidArchive();
 bool BlueprintName(const std::wstring& name);
 bool BlueprintEntry(const std::filesystem::path& folder,const std::wstring& actor);
 bool CompatibleGraphs(const std::filesystem::path& child,const std::filesystem::path& parent);

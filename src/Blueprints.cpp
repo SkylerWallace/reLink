@@ -305,11 +305,13 @@ static bool OriginalReunion(const fs::path& mods) {
         Digest(file)==legacy::originalReunionHash;
 }
 
-bool OriginalLeidPair() {
-    const auto bin=GameBin();
-    const auto mods=bin.parent_path().parent_path()/L"Mods";
+fs::path OriginalLeidArchive() {
+    return GameBin().parent_path().parent_path()/L"Mods/GetLeid/Content/Paks/WindowsNoEditor/GetLeidEnd-WindowsNoEditor.pak";
+}
+
+bool OriginalLeidPair(const Vortex& ownership) {
+    const auto mods=GameBin().parent_path().parent_path()/L"Mods";
     if (!OriginalReunion(mods) || !Plain(mods/L"GetLeid",true)) return false;
-    Vortex ownership(bin);
     std::string receipt;
     return Pin(mods/L"GetLeid",leidBundle,ownership,receipt,true) &&
         Pin(mods/L"FF7RML",L"04e3e3a024c2b00d177485a022b699adcb4a0f5ded977d220eb772868f4f1595",

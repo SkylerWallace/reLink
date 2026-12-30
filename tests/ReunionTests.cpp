@@ -3,6 +3,8 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include "Blueprints.h"
+#include "AutoArchives.h"
+#include "ModBrowser.h"
 #include "BlueprintConfig.h"
 #include "BlueprintArchive.h"
 #include "LegacyDiscovery.h"
@@ -213,6 +215,32 @@ void Original(const fs::path& bin) {
     std::puts("Original Reunion retains sole ownership of Dresscode");
 }
 
+// Run twice in a disposable, hard-linked copy of the audited pair. Use
+// fresh processes so the first boot's active snapshot cannot be reused.
+void OriginalLeid(const fs::path& bin,bool enabled) {
+    assert(bin.parent_path().parent_path().parent_path().filename()==L"LeidFixture");
+    BeginLooseDiscovery();
+    const auto pak=OriginalLeidArchive();
+    const auto provider=bin.parent_path().parent_path()/
+        "Mods/FF7RML/Content/Paks/WindowsNoEditor/FF7RMLEnd-WindowsNoEditor.pak";
+    auto mods=DiscoverStartupMods();
+    FreezeArchiveChoices(mods);
+    unsigned rank=13;
+    assert(AllowArchive(provider,rank) && rank==13);
+    for (auto& page:mods) if (page.id==L"@plugin/GetLeid") {
+        assert(page.client && page.client.archive==pak && page.vortex && CanToggle(page));
+        assert(page.client.saved==enabled && AllowArchive(pak,rank)==enabled && rank==13);
+        auto stale=page, other=page;
+        other.client.archive=provider.wstring();
+        assert(!SaveClientStartup(other,!enabled));
+        assert(SaveClientStartup(page,!enabled) && !SaveClientStartup(stale,!enabled));
+        assert(page.client.Pending() && AllowArchive(pak,rank)==enabled);
+        std::printf("Original Reunion retained. Get Lei'd mount active=%d next=%d\n",enabled,!enabled);
+        return;
+    }
+    assert(false);
+}
+
 void Reference(const fs::path& bin,const fs::path& root) {
     auto plan=InspectReunion(bin);
     assert(plan.clients==PartyClients() &&
@@ -264,6 +292,8 @@ int main(int argc,char** argv) {
     CookedImports();
     if (argc==2 && std::string(argv[1])=="--reference") Reference(bin,root);
     else if (argc==2 && std::string(argv[1])=="--original") Original(bin);
+    else if (argc==2 && std::string(argv[1])=="--leid-disable") OriginalLeid(bin,true);
+    else if (argc==2 && std::string(argv[1])=="--leid-enable") OriginalLeid(bin,false);
     else Rules(bin,root);
     std::puts("Reunion discovery, descriptor rules, and lifecycle passed");
 }

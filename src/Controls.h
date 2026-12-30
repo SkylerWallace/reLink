@@ -180,6 +180,8 @@ struct ClientStartup {
     bool saved{}, active{};
     bool needsCommands{}, paused{}, pausedAtStartup{};
     size_t startupIndex{}; // Position in the verified group, before disabled clients are filtered.
+    // Original Reunion owns the actor. Only its verified content mount is optional.
+    std::wstring archive;
     explicit operator bool() const { return !file.empty(); }
     bool Pending() const {
         return !file.empty() && (active!=saved || (saved && paused!=pausedAtStartup));

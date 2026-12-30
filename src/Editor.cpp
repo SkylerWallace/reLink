@@ -242,7 +242,7 @@ bool Editor::Prepare(Obj owner, Obj options) {
     pages::Actions(mods,!lightBackground);
     if (!fieldMode) libraries.Insert(mods);
     pages::LinkMenuPages(mods);
-    if (fieldMode) for (auto& mod:mods) if (mod.proxy) {
+    if (fieldMode) for (auto& mod:mods) if (mod.proxy && !mod.proxy.locked) {
         mod.proxy.locked=true;
         mod.fields.front().help=L"Use title Options to change standalone startup.";
     }
@@ -354,7 +354,9 @@ void Editor::UpdateJoinedView() {
     if (package.fixedStartup) {
         joined=package;
         Field field{L"@enabled",L"Enabled",
-            package.vortex ? L"Managed by Vortex. Change deployment in Vortex." :
+            package.reunionWardrobe || package.id==L"@plugin/GetLeid" ?
+                L"Reunion controls startup. reLink could not verify a separate content switch for this mod." :
+            package.vortex ? L"reLink cannot control startup for this deployment. Enable or disable it in Vortex." :
                 L"Startup is controlled outside reLink.",Control::Toggle,{L"Off",L"On"}};
         field.command=Command::Enabled;
         field.presentation=Presentation::Switch;
@@ -379,7 +381,9 @@ void Editor::UpdateJoinedView() {
     }
     Field field{L"@enabled",L"Enabled",L"Start this mod with reLink on the next launch.",
                 Control::Toggle,{L"Off",L"On"}};
-    if (package.fileStem==blueprint::commandPlugin)
+    if (!package.client.archive.empty())
+        field.help=L"Reunion loads this mod. Turn it off to skip its content on the next launch without moving any files.";
+    else if (package.fileStem==blueprint::commandPlugin)
         field.help=L"Turning this off also disables mods that require Modded Command Menu until you turn it back on.";
     else if (package.client.paused)
         field.help=L"This preference is saved. The mod also needs Modded Command Menu to start.";
@@ -590,7 +594,7 @@ bool Editor::Render(const Event& e) {
             else if (field.Pending()) label+=L" (pending restart)";
             else if (field.saved && mod.client.paused) label+=L" (paused)";
             else if (field.saved && (!field.active || (mod.proxy && !mod.proxy.loaded))) label+=L" (inactive)";
-            if (mod.StartupLocked()) label+=mod.vortex ? L" (managed by Vortex)" : L" (locked)";
+            if (mod.StartupLocked()) label+=mod.proxy && mod.vortex ? L" (managed by Vortex)" : L" (locked)";
             else if (mod.vortex) label+=L" (Vortex)";
             if (!ui::ActionRow(e.cell,0,mod.StartupLocked() ? ui::RowStyle::Muted : ui::RowStyle::Action,0,label))
                 return false;

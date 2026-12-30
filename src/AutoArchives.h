@@ -12,6 +12,7 @@ bool SameArchive(const ArchiveSet& archive, const Vortex& vortex);
 
 // Populated once by the verified pre-mount path. Absence leaves native loading intact.
 void BeginLooseDiscovery();
+bool CanControlPluginArchive(const fs::path& pak,const Vortex& vortex);
 std::filesystem::path PreferredPluginArchive(const std::filesystem::path& pak, uint64_t container);
 void FreezeArchiveChoices(const Registry& mods);
 bool AllowArchive(const fs::path& source, unsigned& priority);

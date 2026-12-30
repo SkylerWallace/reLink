@@ -340,6 +340,12 @@ fs::path PreferredPluginArchive(const fs::path& pak, uint64_t container) {
 
 void BeginLooseDiscovery() { routed = true; }
 
+bool CanControlPluginArchive(const fs::path& pak,const Vortex& vortex) {
+    bool claimed{};
+    const auto root=GameBin().parent_path().parent_path()/L"Mods";
+    return routed && !Inspect({pak,false,root,true},vortex,claimed).empty();
+}
+
 void FreezeArchiveChoices(const Registry& mods) {
     // Never read an edited profile midway through an engine scan.
     std::map<std::wstring, Decision> choices;
@@ -379,6 +385,11 @@ void FreezeArchiveChoices(const Registry& mods) {
         for (const auto& copy : archive.copies)
             choices.emplace(Key(copy.first),choices.at(Key(archive.pak)));
     }
+    // These clients retain their own settings and native priority. Only
+    // skip the exact verified archive, never the loader or another client.
+    for (const auto& mod:mods)
+        if (mod.client && !mod.client.archive.empty() && !mod.client.active)
+            choices.emplace(Key(mod.client.archive),Decision{false,0});
     decisions.swap(choices);
     deployedRanks.swap(ranks);
 }

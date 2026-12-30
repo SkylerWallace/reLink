@@ -1019,6 +1019,12 @@ separate gameplay checks.
   Dresscode's actor is present and Get Lei'd exposes 13 checkboxes.
   Change one, reopen, restart, and restore it. Repeat separately with the
   independent provider. Never combine the two providers.
+- Make a disposable Vortex hard-link fixture named LeidFixture with copies
+  of original Reunion and Get Lei'd. Run ReunionTests --leid-disable and
+  --leid-enable in separate processes. Confirm that only the exact client
+  archive is skipped, the deployment remains linked, and the hashes match.
+  In game, check the Enabled help, restart, confirm the other clients load,
+  and restore Get Lei'd. Recheck the 13 settings after restarting.
 - On a list longer than 14 entries, Left and Right Arrow and D-pad Left
   and Right jump ten selectable rows. Check both ends, dividers, live
   filtering, and a long title. The highlighted name scrolls after half a

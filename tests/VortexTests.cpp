@@ -255,8 +255,19 @@ void Run(bool inEnd, bool embedded=false) {
     assert(SaveManagement(disabled,client,false));
     FreezeArchiveChoices(ScanRoots(report));
     assert(AllowArchive(clientPak,priority) && !AllowArchive(game/pak,priority));
+    assert(CanControlPluginArchive(clientPak,Vortex(bin)));
+    Mod external;
+    external.client={L"fixture",false,true};
+    external.client.archive=clientPak.wstring();
+    FreezeArchiveChoices({external});
+    assert(AllowArchive(clientPak,priority)); // A pending change waits for restart.
+    external.client.active=false;
+    FreezeArchiveChoices({external});
+    assert(!AllowArchive(clientPak,priority) && AllowArchive(game/pak,priority));
+    assert(fs::equivalent(clientPak,staging/source/(base+".pak")));
     write(bundle+","+data+","+data);
     assert(!SaveManagement(disabled,client,false));
+    assert(!CanControlPluginArchive(clientPak,Vortex(bin)));
     assert(material().empty());
     assert(!Vortex(bin).VerifiedBlueprintSource(folder));
     fs::remove(game/(base+".ucas"));

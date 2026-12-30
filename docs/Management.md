@@ -119,6 +119,13 @@ Dimmed **[Off]** rows are disabled. **[Blocked]** indicates a conflict or
 missing requirement. **[Pending]** marks a change waiting for restart. Open a mod for its own settings, followed
 by Enabled and any Variant selection.
 
+The Vortex icon indicates who deployed the files. For supported archives,
+reLink saves the switch in your profile and skips disabled content at
+startup. With the verified original Reunion and Get Lei'd pair, this skips
+Get Lei'd while leaving Reunion and its other clients available. A DLL
+beside the executable needs a rename to change startup. Use Vortex for
+that change if it deployed the DLL. Highlight a locked switch for details.
+
 ### Load Order
 
 1. Open **Load Order** to see enabled, unblocked managed mods in planned

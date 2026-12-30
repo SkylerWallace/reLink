@@ -6,6 +6,7 @@
 #include "Startup.h"
 #include "ReunionOptions.h"
 #include "Blueprints.h"
+#include "AutoArchives.h"
 #include "BlueprintConfig.h"
 #include "BlueprintSettings.h"
 #include "Widgets.h"
@@ -269,7 +270,11 @@ struct OriginalClient {
 
     void Visit(Obj context) {
         if (mcm::startup::Safe()) return;
-        static const bool supported=mcm::OriginalLeidPair();
+        static const bool supported=[] {
+            unsigned priority{};
+            return mcm::AllowArchive(mcm::OriginalLeidArchive(),priority) &&
+                   mcm::OriginalLeidPair(mcm::Vortex(mcm::GameBin()));
+        }();
         if (!supported) return;
         const auto current=GameState(context);
         const std::string name=current ? Name(current) : "";

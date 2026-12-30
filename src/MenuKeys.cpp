@@ -275,7 +275,7 @@ bool ArrowJump(const MSG& msg) {
 LRESULT CALLBACK OnMouse(int code, WPARAM action, LPARAM data) {
     const auto message = reinterpret_cast<MSG*>(data);
     if (code == HC_ACTION && action == PM_REMOVE && mouse.menu && message->hwnd == mouse.window &&
-        GetForegroundWindow() == mouse.window && !ui::OverlayActive()) {
+        GetForegroundWindow() == mouse.window && !ui::OverlayActive() && !ui::BindingActive()) {
         // Native navigation can consume a key or click before OnKey.
         // Ignore repeated cursor notifications at the same location.
         const auto msg=message->message;

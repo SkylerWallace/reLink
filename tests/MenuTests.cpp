@@ -186,6 +186,12 @@ bool OpenSteamKeyboard(uintptr_t,bool) { ++floatingAttempts; return floatingAvai
 bool BindKeys(Obj) { return input; }
 static int fieldReads{},discoveryReads{};
 static bool modern{},nested{},longList{},radioTest{},tabTest{},overflowTabs{};
+static bool bindingTest{},listening{};
+static int bound=45;
+static const RF_PageField bindingFields[]={
+    {L"open",L"Open",L"Choose a shortcut.",RF_PAGE_KEYBOARD,nullptr,0,45,
+        [](int code,const wchar_t*,wchar_t*,uint32_t){ if (code>=0) bound=code; return bound; }}
+};
 static bool layoutTest{},missingStrip{};
 static const RF_TabbedSettingsPage tabProvider=[] {
     RF_TabbedSettingsPage page{};
@@ -284,6 +290,13 @@ Registry DiscoverMods(bool) noexcept {
     }
     mod.readOnly = inventory;
     if (tabTest) mod.provider=&tabProvider.base.base.base;
+    if (bindingTest) {
+        static RF_SettingsPage page{};
+        page.fields=bindingFields;
+        page.count=1;
+        mod.provider=&page;
+        mod.fields[0]=pages::MakeField(bindingFields[0],true);
+    }
     if (startupTest) {
         mod.client={L"test",true,true};
         mod.fileStem=blueprint::commandPlugin;
@@ -320,6 +333,7 @@ Registry DiscoverMods(bool) noexcept {
     return mods;
 }
 bool Commit(Mod& mod, int index, int value) noexcept {
+    if (bindingTest) return pages::Action(mod.fields[index],bindingFields[index],value,nullptr);
     assert(mod.Contains(index) && mod.fields[index].Contains(value));
     mod.fields[index].saved = value;
     if (varyingOptions) return true;
@@ -329,6 +343,7 @@ bool Commit(Mod& mod, int index, int value) noexcept {
 }
 }
 namespace ui {
+void CaptureBinding(bool active) { mcm::listening=active; }
 bool acceptRight{};
 bool NativeAcceptRight() { return acceptRight; }
 std::wstring confirmLabel,confirmationText;
@@ -930,6 +945,32 @@ int main() {
     assert(PageKey(menu,true,false) && optionCount==7);
     assert(PageKey(menu,true,false));
     nested=false;
+    {
+        bindingTest=nativeDialogs=true;
+        Begin(7);
+        assert(Before(Category(PressCategory,7))==Action::Open);
+        Before(Category(PressCategory,0));
+        Before(Category(PressOption,0));
+        assert(listening && !answer && bound==45);
+        BindingKey('Q',RF_KEY_CTRL,true,false);
+        BindingKey('Q',0,false,false);
+        assert(!listening && answer && bound==45);
+        assert(settings::ui::confirmationText.find(L"Ctrl + Q")!=std::wstring::npos);
+        Reply(1);
+        assert(bound==(RF_KEY_CTRL|'Q'));
+        Before(Category(PressOption,0));
+        BindingKey(8,0,true,false);
+        assert(answer && !listening);
+        Reply(0);
+        assert(bound==(RF_KEY_CTRL|'Q'));
+        Before(Category(PressOption,0));
+        BindingPad(0,RF_PAD_RIGHT_FACE,1000,true);
+        BindingPad(0,RF_PAD_RIGHT_FACE,16000,true);
+        assert(!answer && !listening && bound==(RF_KEY_CTRL|'Q'));
+        assert(EditorKey(menu,"R",false) && bound==45);
+        assert(PageKey(menu,true,false) && PageKey(menu,true,false));
+        bindingTest=nativeDialogs=false;
+    }
     {
         settings::ui::TabStrip strip;
         strip.count=9;

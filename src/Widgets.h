@@ -94,6 +94,8 @@ bool NativePadDirections(unsigned& mask);
 bool NativeAcceptRight();
 void PrepareNativePad();
 void CaptureKeyboardPad(bool active);
+void CaptureBinding(bool active);
+bool BindingActive();
 bool CreateFieldOptions(Obj owner,Obj& widget);
 void RemoveFieldOptions(Obj& widget);
 void IndexFieldHud(bool restart,bool hide);

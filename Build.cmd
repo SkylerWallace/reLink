@@ -64,6 +64,11 @@ set "ARCHIVE_TEST=%CONTROL_TEST%\Lifecycle\End\Binaries\Win64"
 mkdir "%ARCHIVE_TEST%" || exit /b 1
 cl %FLAGS% ..\tests\ArchiveTests.cpp %MANAGEMENT% /Fe:"%ARCHIVE_TEST%\ArchiveTests.exe" || exit /b 1
 "%ARCHIVE_TEST%\ArchiveTests.exe" ..\examples || exit /b 1
+for %%M in (attach-ok attach-managed attach-both attach-unloaded attach-bad attach-bad-managed) do (
+    mkdir "%CONTROL_TEST%\%%M\End\Binaries\Win64" || exit /b 1
+    copy /y "%ARCHIVE_TEST%\ArchiveTests.exe" "%CONTROL_TEST%\%%M\End\Binaries\Win64\" >nul || exit /b 1
+    "%CONTROL_TEST%\%%M\End\Binaries\Win64\ArchiveTests.exe" %%M || exit /b 1
+)
 set "SETUP_TEST=%CONTROL_TEST%\Setup\End\Binaries\Win64"
 mkdir "%SETUP_TEST%" || exit /b 1
 copy /y "%ARCHIVE_TEST%\ArchiveTests.exe" "%SETUP_TEST%\" >nul || exit /b 1

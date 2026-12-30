@@ -92,25 +92,57 @@ int RegisterDualPage(const RF_SettingsPage* page) {
 }
 
 bool StartDual(const Mod& mod, HMODULE dll, std::wstring* issue) {
-    auto start=reinterpret_cast<RF_StartDualFn>(GetProcAddress(dll,"RF_StartDual"));
+    const bool attach=mod.manager.standalone;
+    auto start=reinterpret_cast<RF_StartDualFn>(GetProcAddress(dll,attach ? "RF_Attach" : "RF_StartDual"));
+    HMODULE owner{};
+    if (attach && (!start || !GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+        GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,reinterpret_cast<LPCWSTR>(start),&owner) || owner!=dll))
+        return false;
     HMODULE self{};
     if (!start && issue) *issue=L"Inactive. Missing RF_StartDual export. Check the mod version";
     if (!start || startingDual || mod.manager.phase!=RF_PRE_MOUNT || mod.manager.hot ||
         !GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                             reinterpret_cast<LPCWSTR>(&RegisterDualPage),&self) || self==dll) return false;
-    const RF_DualHost host{sizeof(RF_DualHost),RF_DUAL_V1,self,RF_GetArchives(RF_ARCHIVES_V1),RegisterDualPage};
+    const RF_DualHost host{sizeof(RF_DualHost),RF_DUAL_V1,self,attach ? nullptr : RF_GetArchives(RF_ARCHIVES_V1),RegisterDualPage};
     const auto handlers=archives::Count();
     const auto registered=pages::used;
+    const auto devices=pages::devices;
     startingDual=mod.id.c_str();
     bool ok{};
     try { ok=start(&host)==1; } catch (...) {}
     startingDual=nullptr;
+    if (attach && pages::used!=registered+1) ok=false;
     if (!ok) {
+        pages::devices=devices;
         archives::Rollback(handlers);
         while (pages::used>registered) pages::providers[--pages::used]=nullptr;
         DropBlueprintConfigs(dll);
     }
     return ok;
+}
+
+// Never load an executable-side proxy. Retain a module reference for the
+// lifetime of the registered callbacks, just as for a managed startup DLL.
+bool AttachStandalone(const Mod& mod) {
+    const auto nested=NativeBinary(mod);
+    if (GetFileAttributesW(nested.c_str())!=INVALID_FILE_ATTRIBUTES || GetLastError()!=ERROR_FILE_NOT_FOUND)
+        return false;
+    auto path=GameBin()/mod.manager.dualBinary;
+    path.make_preferred();
+    const fs::path disabled=path.wstring()+L".disabled";
+    if (GetFileAttributesW(disabled.c_str())!=INVALID_FILE_ATTRIBUTES || GetLastError()!=ERROR_FILE_NOT_FOUND)
+        return false;
+    const auto lock=CreateFileW(path.c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,
+                                FILE_FLAG_OPEN_REPARSE_POINT,nullptr);
+    if (lock==INVALID_HANDLE_VALUE) return false;
+    struct Close { HANDLE h; ~Close() { CloseHandle(h); } } guard{lock};
+    HMODULE module{};
+    if (Digest(path)!=mod.manager.standaloneSha256 || !GetModuleHandleExW(0,path.c_str(),&module)) return false;
+    wchar_t loaded[1024]{};
+    const auto n=GetModuleFileNameW(module,loaded,1024);
+    if (n && n<1024 && !_wcsicmp(loaded,path.c_str()) && StartDual(mod,module,nullptr)) return true;
+    FreeLibrary(module);
+    return false;
 }
 
 std::wstring LoadFailure(DWORD code) {
@@ -188,7 +220,8 @@ bool Switch(const Mod& mod, bool enable, std::wstring* issue = nullptr) {
                     OPEN_EXISTING,FILE_FLAG_OPEN_REPARSE_POINT,nullptr);
                 if (lock.handle == INVALID_HANDLE_VALUE || !ValidateStartupAdapter(mod)) return false;
             }
-            if (mod.manager.digest.empty() || Digest(dll) != mod.manager.digest) {
+            if (mod.manager.digest.empty() || Digest(dll) != mod.manager.digest ||
+                (!mod.manager.standaloneSha256.empty() && mod.manager.digest!=mod.manager.standaloneSha256)) {
                 if (issue) *issue = L"Inactive. DLL missing or changed. Verify the installed mod before enabling it again";
                 return false;
             }
@@ -202,7 +235,7 @@ bool Switch(const Mod& mod, bool enable, std::wstring* issue = nullptr) {
                     return false;
                 }
                 // An executable-side proxy can start independently, even after this phase.
-                if (loadOnly) {
+                if (loadOnly || !mod.manager.standaloneSha256.empty()) {
                     const auto sibling = GameBin() / dll.filename();
                     if (GetModuleHandleW(sibling.c_str()) || GetFileAttributesW(sibling.c_str()) != INVALID_FILE_ATTRIBUTES ||
                         GetLastError() != ERROR_FILE_NOT_FOUND) {
@@ -499,6 +532,10 @@ void StartPhase(uint32_t phase) noexcept {
             }
 #endif
             mods = DiscoverStartupMods();
+            for (const auto& mod : mods) if (mod.manager.standalone) {
+                const bool attached=AttachStandalone(mod);
+                Trace("MCM standalone settings id=%ls attached=%d",mod.id.c_str(),int(attached));
+            }
             const auto& discovery = CurrentDiscovery();
             if (discovery.failed || !discovery.skipped.empty() || !discovery.duplicates.empty())
                 startup::Failed();

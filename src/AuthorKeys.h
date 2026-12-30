@@ -24,7 +24,7 @@ inline void CheckKeys(const Json& data, bool legacy, std::string& section) {
         section="management";
         const auto& setup=AsObject(data.at("management"));
         Keys(setup,{L"type",L"order",L"requires",L"versions",L"conflicts",L"contributions",L"patches",
-                    L"variants",L"preserveName",L"phase",L"adapter",L"binary",L"autoStart",L"hot",L"actor",L"provider",
+                    L"variants",L"preserveName",L"phase",L"adapter",L"binary",L"standaloneSha256",L"autoStart",L"hot",L"actor",L"provider",
                     L"followWorld",L"settingsFunction",L"callbacks"});
         if (JsonText(setup.at("type"))!=L"blueprint")
             for (auto key : {L"actor",L"provider",L"followWorld",L"settingsFunction",L"callbacks"})

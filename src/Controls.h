@@ -58,6 +58,8 @@ struct Field {
     bool dividerBefore{};
     bool unavailable{}; // A registered RML key absent from the live configuration.
     ActionKind column{};
+    unsigned hotkey{}; // Device flag for a registered shortcut action.
+    int keyCode{};
     // Free text keeps only default, saved, effective, and at most one draft.
     int Stage(const std::wstring& value) {
         if (presentation != Presentation::Text || value.size()>24 ||
@@ -147,6 +149,8 @@ struct Management {
     bool preserveName{}, initializeAsi{};
     bool automaticStartup{};
     std::wstring dualBinary;
+    std::wstring standaloneSha256; // Opt in to settings-only attachment beside the executable.
+    bool standalone{};
     std::wstring loadBinary; // Explicit pre-mount DLL with no host callbacks.
     std::wstring adapterFile, adapterHash; // Manifest-free module or Blueprint group
     blueprint::Clients reunion;

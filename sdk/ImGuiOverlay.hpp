@@ -12,7 +12,6 @@ class ImGuiOverlay : public Overlay<ImGuiOverlay> {
     inline static RF_OverlayPointer cursor{};
     inline static bool session{}, centered{}, hasCenter{};
     inline static ImVec2 center{};
-    inline static bool inPlace{};
 
     // Track only inputs we injected. Cleanup must never release a real
     // button or modifier delivered after a handoff to the physical mouse.
@@ -127,7 +126,7 @@ class ImGuiOverlay : public Overlay<ImGuiOverlay> {
         else if (!mouseUsed) Buttons(io,cursor.down,0);
         cursor={};
         intercept=false;
-        session=centered=hasCenter=inPlace=false;
+        session=centered=hasCenter=false;
         mouseUsed=cancel=false;
         Close();
     }
@@ -136,9 +135,7 @@ public:
     // Call on the drawing thread. Keep the existing window visible while
     // the game thread prepares capture, even if it declines the request.
     static bool RequestCursor() {
-        if (session || !Overlay<ImGuiOverlay>::RequestCursor()) return false;
-        inPlace=true;
-        return true;
+        return !session && Overlay<ImGuiOverlay>::RequestCursor();
     }
     static bool CursorButton(const char* label="Use Controller Cursor") {
         return CanRequestCursor() && ImGui::Button(label) && RequestCursor();
@@ -196,7 +193,7 @@ public:
         RF_OverlayPointer next{};
         int32_t wheelX{};
         const int state=HasBridge() ? Input(view,Target(io)) : Frame(view,next,&wheelX);
-        if (state==RF_OVERLAY_PENDING) return inPlace;
+        if (state==RF_OVERLAY_PENDING) return InPlace();
         if (state!=RF_OVERLAY_CURSOR) {
             Reset(io);
             visible=state==RF_OVERLAY_RELEASED;
@@ -225,7 +222,7 @@ public:
     // Submit the open flags after drawing all windows in the same context.
     // A collapsed window still counts. Never use ImGui::Begin's return value.
     static void EndWindows(uint32_t count,bool& visible) {
-        if (inPlace && !count) { Reset(ImGui::GetIO()); visible=false; return; }
+        if (InPlace() && !count) { Reset(ImGui::GetIO()); visible=false; return; }
         if (!session) { visible=count!=0; return; }
         if (!intercept) return; // menu teardown still pending
         if (HasBridge()) {

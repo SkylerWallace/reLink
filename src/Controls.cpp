@@ -576,6 +576,32 @@ void ManagementFields(Mod& mod, const Json& data, AuthorReview* offline) {
             throw std::runtime_error("expected one version per required mod");
         m.requiredVersions.emplace_back(id, Text(JsonText(item.value()), 24));
     }
+    if (setup.contains("standaloneSha256")) {
+        m.standaloneSha256 = JsonText(setup.at("standaloneSha256"));
+        if (m.dualBinary.empty() || !automatic || !mod.fields.empty() ||
+            m.standaloneSha256.size()!=64 ||
+            m.standaloneSha256.find_first_not_of(L"0123456789abcdef")!=std::wstring::npos ||
+            (!offline && !NativeEndPackage(GameBin(),mod.folder)))
+            throw std::runtime_error("standaloneSha256 requires a dualMode End/Mods package and a lowercase SHA-256");
+        if (!offline) {
+            const auto sibling = GameBin() / m.dualBinary;
+            const Path disabled=sibling.wstring()+L".disabled";
+            m.standalone = GetModuleHandleW(sibling.c_str()) ||
+                GetFileAttributesW(disabled.c_str())!=INVALID_FILE_ATTRIBUTES || GetLastError()!=ERROR_FILE_NOT_FOUND ||
+                GetFileAttributesW(sibling.c_str())!=INVALID_FILE_ATTRIBUTES || GetLastError()!=ERROR_FILE_NOT_FOUND;
+            if (m.standalone) {
+                // The executable owns startup, independently of any saved profile.
+                const auto nested = Path(mod.folder) / m.dualBinary;
+                const bool duplicate = GetFileAttributesW(nested.c_str())!=INVALID_FILE_ATTRIBUTES ||
+                                       GetLastError()!=ERROR_FILE_NOT_FOUND;
+                mod.readOnly = true;
+                mod.description = duplicate ? L"Two copies found. Install only one version and restart." :
+                    L"Standalone settings unavailable. Verify the installed version and restart.";
+                mod.fields = {{L"", L"Startup", mod.description, Control::Dropdown, {L"Standalone"}}};
+                return;
+            }
+        }
+    }
     AddManagementFields(mod, setup, offline!=nullptr);
 }
 
@@ -1038,6 +1064,14 @@ bool ContentArchive(Mod& mod, const Path& descriptor, const Vortex& vortex) {
 // Allow reading a deployed pair without granting writes to Vortex files.
 bool CompatibleSource(const Mod& mod, const Vortex& vortex) {
     const Path folder(mod.folder);
+    if (mod.manager.standalone) {
+        const auto sibling = GameBin() / mod.manager.dualBinary;
+        if (vortex.Uncertain(sibling) || vortex.Staged(sibling)) return false;
+        if (vortex.Owns(sibling) || vortex.Owns(folder)) {
+            const auto* owner = vortex.Identify(folder / mod.manifest);
+            return owner && vortex.Identify(sibling)==owner;
+        }
+    }
     if (vortex.Compatible(folder, mod.dataFolder, mod.manifest)) return true;
     if (mod.manager.type != Package::Native || !mod.manager.automaticStartup || mod.manager.first || mod.dataFolder != mod.folder ||
         vortex.Staged(folder) || vortex.Uncertain(folder)) return false;
@@ -1114,6 +1148,10 @@ Registry ScanRoots(DiscoveryReport& report, legacy::AdapterScan mode) {
                 Trace("MCM Vortex ownership id=%ls", mod.id.c_str());
             } else if (source.manifest && mod.folder != mod.dataFolder)
                 Trace("MCM external package id=%ls", mod.id.c_str());
+            if (mod.manager.standalone) {
+                mod.manager.type = Package::External;
+                mod.manager.automaticStartup = false;
+            }
             ++counts[mod.id];
             mods.push_back(std::move(mod));
         } catch (const std::exception& error) {
@@ -1178,6 +1216,12 @@ Registry ScanRoots(DiscoveryReport& report, legacy::AdapterScan mode) {
         Trace("MCM skipped %ls (duplicate ID %ls)", Path(mod.folder).filename().c_str(), mod.id.c_str());
         return true;
     }), mods.end());
+    mods.erase(std::remove_if(mods.begin(),mods.end(),[](const Mod& mod) {
+        if (mod.manager.standalone)
+            for (unsigned i=0;i<pages::used;++i)
+                if (!_wcsicmp(pages::providers[i]->id,mod.id.c_str())) return true;
+        return false;
+    }),mods.end());
     pages::Add(mods);
     labels::Distinguish(mods);
     std::sort(mods.begin(), mods.end(), [](const Mod& a, const Mod& b) {
@@ -1338,6 +1382,7 @@ static bool CheckManagement(const Mod& before, const Mod& after, bool validateOn
             before.manager.settingsFunction != current.manager.settingsFunction ||
             before.manager.legacyParty != current.manager.legacyParty || before.manager.events != current.manager.events || before.manager.followWorld != current.manager.followWorld ||
             before.manager.automaticStartup != current.manager.automaticStartup ||
+            before.manager.standaloneSha256 != current.manager.standaloneSha256 || current.manager.standalone ||
             before.manager.dualBinary != current.manager.dualBinary || before.manager.loadBinary != current.manager.loadBinary ||
             before.manager.initializeAsi != current.manager.initializeAsi || before.manager.patches != current.manager.patches ||
             before.manager.phase != current.manager.phase || before.manager.preserveName != current.manager.preserveName ||

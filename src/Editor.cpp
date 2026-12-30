@@ -34,7 +34,7 @@ bool Preference(const Field& field) {
 bool Editor::CanReset(bool all) const {
     const auto& mod=Current();
     if (mod.framework || mod.readOnly) return false;
-    if (!all) return mod.Contains(focused) && Preference(mod.fields[focused]);
+    if (!all) return mod.Contains(focused) && (Preference(mod.fields[focused]) || mod.fields[focused].hotkey);
     if (tree.api) return tree.reset;
     return std::any_of(mod.fields.begin(),mod.fields.end(),[&](const auto& field){
         return field.Within(rows.scope) && Preference(field);
@@ -303,7 +303,9 @@ void Editor::Hints(bool open) {
                 confirm=mod.framework || row->presentation==Presentation::Button ? L"Browse" : L"Choose";
             else if (row && row->column==ActionKind::Apply) confirm=report ? L"Create" : L"Apply";
         }
-        if (Typing() && mod.fields[edit.row].presentation==Presentation::Search)
+        if (Capturing()) shortcut.Actions(menu,capture.device==RF_PAGE_CONTROLLER ?
+            L"<button=cancel>  Cancel    Hold <button=cancel> 1s  Clear" : L"Backspace  Clear    Esc  Cancel");
+        else if (Typing() && mod.fields[edit.row].presentation==Presentation::Search)
             shortcut.Actions(menu, ActiveField().choices.size()>popupRows ?
                 L"<button=vert>\u00a0Choose    <button=horz>\u00a0Jump    <button=R3>\u00a0Steam Keyboard" :
                 L"<button=vert>\u00a0Choose    <button=R3>\u00a0Steam Keyboard");
@@ -621,14 +623,14 @@ bool Editor::Render(const Event& e) {
         if (mode==Mode::Restart && !clientPrompt.empty())
             return ui::SetText(ui::Find(e.cell,"Txt_Name"),field.choices[e.index].c_str()) &&
                    ui::SetHelp(ui::Find(e.cell,"SelectBtn"),clientPrompt.c_str());
-        if (mode==Mode::Input || icon) {
+        if (mode==Mode::Input || mode==Mode::Capture || icon) {
             const auto text=(icon ? L"       " : L"")+field.choices[e.index];
             return ui::SetText(ui::Find(e.cell,"Txt_Name"),text.c_str()) &&
                 ui::SetHelp(ui::Find(e.cell,"SelectBtn"),target.help.c_str());
         }
         wchar_t prompt[192]{};
         if (mode==Mode::ConfirmValue)
-            _snwprintf_s(prompt,_TRUNCATE,L"Apply %s? %s",target.choices[requested].c_str(),target.help.c_str());
+            _snwprintf_s(prompt,_TRUNCATE,L"Apply %s? %s",(target.hotkey ? bindingLabel : target.choices[requested]).c_str(),target.help.c_str());
         else if (mode == Mode::Restart) {
             if (resetAll) swprintf_s(prompt, L"Restore all defaults for %s? Live changes apply now. Others require restarting the game.", (Nested() || rows.tab>=0) ? Caption().c_str() : mod.DisplayName().c_str());
             else swprintf_s(prompt, L"Save %s as %s? Restart the game to apply it.", target.label.c_str(),
@@ -678,7 +680,7 @@ const Field& Editor::ActiveField() const {
     static const Field reset{L"", L"", L"", Control::Dropdown, {L"Cancel", L"Yes, Save for Next Launch"}};
     static const Field apply{L"", L"", L"", Control::Dropdown, {L"Cancel", L"Apply"}};
     static const Field add{L"", L"", L"", Control::Dropdown, {L"Add Disabled", L"Add and Enable", L"Cancel"}};
-    if (mode == Mode::Input) return input.view;
+    if (mode == Mode::Input || mode==Mode::Capture) return input.view;
     if (mode == Mode::ConfirmValue) return apply;
     if (mode == Mode::Directory) return libraries.adding ? add : apply;
     if (mode == Mode::Restart) return resetAll ? reset : restart;
@@ -695,6 +697,7 @@ bool Editor::Defaults(bool all) {
     restoring=true;
     resetAll = all;
     requested = target.initial;
+    if (target.hotkey && !all) requested=int(mod.provider->fields[row].initial);
     // Only subtree links can hide staged changes from the field scan.
     bool restart = all && tree.api && tree.api->pending &&
         std::any_of(mod.fields.begin(),mod.fields.end(),[](const Field& f){return f.action;});
@@ -717,6 +720,30 @@ bool Editor::Defaults(bool all) {
     return true;
 }
 
+void Editor::BindingResult(int code) {
+    if (!Capturing() || busy || code==hotkeys::Capture::waiting) return;
+    const int row=edit.row;
+    auto& mod=Current();
+    const auto& spec=mod.provider->fields[row];
+    const wchar_t* owner=nullptr;
+    std::wstring error;
+    if (code==hotkeys::Capture::invalid) error=L"Invalid shortcut. Try again.";
+    if (code>=0) {
+        if (auto conflict=pages::Match(spec.flags,code,&spec,&owner))
+            error=std::wstring(L"Already used by ")+owner+L" / "+conflict->label;
+    }
+    if (code<0 || !error.empty()) {
+        failed=!Finish(false);
+        if (!error.empty()) ui::Notice(menu,notice,error.c_str(),lightBackground);
+        return;
+    }
+    ui::CaptureBinding(false);
+    resetAll=false;
+    requested=code;
+    bindingLabel=hotkeys::Label(spec.flags,code);
+    failed=!Begin(row,Mode::ConfirmValue);
+}
+
 bool Editor::Begin(int row, Mode next) {
     float scrolled{};
     if (!scroll.Offset(scrolled)) return false;
@@ -728,6 +755,12 @@ bool Editor::Begin(int row, Mode next) {
     edit.row = row;
     const auto& original=Current().fields[row];
     const auto style=original.presentation;
+    if (next==Mode::Value && original.hotkey) {
+        mode=Mode::Capture;
+        capture={original.hotkey};
+        input.view={L"",L"",L"",Control::Dropdown,
+            {original.hotkey==RF_PAGE_KEYBOARD ? L"Press a key or shortcut" : L"Press one or two buttons"}};
+    }
     if (next==Mode::Value && (style==Presentation::Checkbox || style==Presentation::Switch ||
                              style==Presentation::Button)) {
         edit.draft=style==Presentation::Button ? 0 : !original.saved;
@@ -770,13 +803,20 @@ bool Editor::Begin(int row, Mode next) {
     edit.Begin(row, field);
     Hints(true);
     busy = true;
+    if (mode==Mode::Capture) {
+        const bool ok=ui::Panel(popup,true,offset) && ShowChoices();
+        busy=false;
+        if (ok && !failed) ui::CaptureBinding(true);
+        return ok && !failed;
+    }
     if (mode != Mode::Value) {
         auto& mod = Current();
         auto& target = mod.fields[row];
-        std::wstring prompt = mode == Mode::Directory ? libraries.question : resetAll ? L"Restore all settings for " + ((Nested() || rows.tab>=0) ? Caption() : mod.DisplayName()) + L"?" :
-            L"Save " + target.label + L" as " + target.choices[requested] + L"?";
+        std::wstring prompt;
         if (mode==Mode::ConfirmValue)
-            prompt=target.label+L"\n"+target.choices[requested]+L"?\n"+target.help;
+            prompt=target.label+L"\n"+(target.hotkey ? bindingLabel : target.choices[requested])+L"?\n"+target.help;
+        else prompt=mode == Mode::Directory ? libraries.question : resetAll ? L"Restore all settings for " + ((Nested() || rows.tab>=0) ? Caption() : mod.DisplayName()) + L"?" :
+            L"Save " + target.label + L" as " + target.choices[requested] + L"?";
         if (mode==Mode::Restart && !resetAll && target.command==Command::Enabled &&
             mod.client && mod.fileStem==blueprint::commandPlugin) {
             clientPrompt=ClientQuestion(mods,mod,requested!=0);
@@ -999,6 +1039,10 @@ bool Editor::InputCommand() {
 
 bool Editor::Finish(bool save) {
     if (!edit.Active()) return true;
+    if (mode==Mode::Capture) {
+        ui::CaptureBinding(false);
+        save=false;
+    }
     if (save && mode==Mode::Input) return InputCommand();
     auto& mod = Current();
     busy = true;
@@ -1119,7 +1163,7 @@ void Editor::Option(const Event& native) {
         if (e.kind==SetupOption && split.panel && !split.FitCell(e.cell)) split.Clear(menu);
         return;
     }
-    if (busy) return;
+    if (busy || Capturing()) return;
     if (e.index==SettingRows::divider && (e.kind==SelectOption || e.kind==PressOption)) {
         if (e.kind==SelectOption && !edit.Active()) {
             const int next=rows.Position(focused)<native.index ? native.index+1 : native.index-1;

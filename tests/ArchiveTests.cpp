@@ -4,6 +4,7 @@
 #include "ArchiveFixture.h"
 #include "Management.h"
 #include "Layouts.h"
+#include "Utf.h"
 #include "../sdk/ArchiveCore.hpp"
 #include <cassert>
 #include <cstdio>
@@ -44,6 +45,34 @@ int main(int argc,char** argv) {
     assert(argc == 2);
     const auto bin = GameBin();
     const std::string stage = argv[1];
+    if (stage.find("attach-")==0) {
+        const auto folder=bin.parent_path().parent_path()/"Mods/Test";
+        const auto proxy=bin/"TestProxy.dll",nested=folder/proxy.filename();
+        fs::create_directories(folder);
+        const auto sha=Digest("DualClient.dll");
+        const bool managed=stage=="attach-managed" || stage=="attach-bad-managed";
+        const bool reject=stage=="attach-bad" || stage=="attach-bad-managed";
+        const bool preload=!managed && stage!="attach-unloaded";
+        const auto hash=reject ? std::wstring(64,L'0') : sha;
+        std::ofstream(folder/"reLink.json") <<
+            R"({"schema":2,"id":"test.dual","name":"Test Loader","description":"Test.","management":{"type":"native","phase":"preMount","adapter":"dualMode","binary":"TestProxy.dll","standaloneSha256":")"
+            << utf::Bytes(hash) << R"("}})";
+        if (!managed) fs::copy_file("DualClient.dll",proxy);
+        if (managed || stage=="attach-both") fs::copy_file("DualClient.dll",nested);
+        if (preload) assert(LoadLibraryW(proxy.c_str()));
+        archives::Begin();
+        BootMods();
+        const auto mods=DiscoverMods();
+        assert(bool(GetModuleHandleW(proxy.c_str()))==preload);
+        assert(bool(GetModuleHandleW(nested.c_str()))==(managed && !reject));
+        const bool registered=stage=="attach-managed" || stage=="attach-ok";
+        assert(mods.size()==1+size_t(managed && registered));
+        assert(bool(mods.front().provider || mods.back().provider)==registered);
+        if (!managed) assert(!mods.front().Managed() && mods.front().readOnly!=registered);
+        if (preload) assert(reinterpret_cast<int(*)()>(GetProcAddress(GetModuleHandleW(proxy.c_str()),"Mode"))()==-1);
+        std::printf("%s passed\n",argv[1]);
+        return 0;
+    }
     const bool inEnd = stage == "relocated" || stage == "reenabled";
     if (stage == "setup" || stage == "updated" || stage == "disabled" || inEnd) {
         const auto old = bin / "reLink/Mods/Setup";

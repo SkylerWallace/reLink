@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <cstring>
 #include "LiveSettings.h"
+#include "RegisteredPages.h"
 #include "OverlayCursor.h"
 #include "OverlayBridge.h"
 #include "NativePad.h"
@@ -36,6 +37,16 @@ mcm::PauseBinding binding{};
 using ReadPad=decltype(&XInputGetState);
 ReadPad readPad{};
 std::atomic<bool> capturePad{},keyboardPad{};
+std::atomic<bool> bindingPad{};
+std::atomic<int> fallbackButtons{};
+hotkeys::Edges shortcuts;
+
+int PhysicalButtons(const XINPUT_GAMEPAD& pad) {
+    int mask=pad.wButtons&~(RF_PAD_L2|RF_PAD_R2);
+    if (pad.bLeftTrigger>128) mask|=RF_PAD_L2;
+    if (pad.bRightTrigger>128) mask|=RF_PAD_R2;
+    return mask;
+}
 // All XInput buttons fit in a WORD. Distinguish a neutral sample from
 // a paused input stream when the game stops polling in the background.
 constexpr unsigned noSample=0x10000;
@@ -116,12 +127,12 @@ bool NativeAvailable() {
 }
 
 bool Capturing() {
-    return capturePad || keyboardPad || (overlay.Active() && overlay.controller && !overlay.raw);
+    return capturePad || keyboardPad || bindingPad || (overlay.Active() && overlay.controller && !overlay.raw);
 }
 
 void PublishNative() {
     const auto pad=MappedPad(native.pad,NativeAcceptRight());
-    const bool typing=keyboardPad || overlay.Record(&pad);
+    const bool typing=bindingPad || keyboardPad || overlay.Record(&pad);
     buttons=typing ? noSample : MenuButtons(pad);
 }
 
@@ -215,6 +226,7 @@ bool InstallController() {
 DWORD WINAPI FieldPad(DWORD index,XINPUT_STATE* state) noexcept {
     const auto result=readPad(index,state);
     if (index || !state) return result;
+    fallbackButtons=result==ERROR_SUCCESS ? PhysicalButtons(state->Gamepad) : 0;
     // Leave hardware samples intact upstream when Slate owns suppression.
     if (nativeCapture && Capturing() && NativeAvailable()) return result;
     thread_local WORD heldButtons{};
@@ -229,7 +241,7 @@ DWORD WINAPI FieldPad(DWORD index,XINPUT_STATE* state) noexcept {
     }
     const bool mappedInput=capturePad || (overlay.Active() && !overlay.raw);
     const auto mapped=MappedPad(state->Gamepad,mappedInput && NativeAcceptRight());
-    const bool typing=keyboardPad.load() || overlay.Record(&mapped);
+    const bool typing=bindingPad || keyboardPad.load() || overlay.Record(&mapped);
     const bool active=typing || capturePad.load();
     auto& pad=state->Gamepad;
     if (active) {
@@ -465,7 +477,7 @@ struct FieldSession {
         }
         // Mouse-wheel slider updates can arrive outside the field key path.
         if (strip.panel) RefreshStrip();
-        if (OverlayActive()) { neutral=false; previous=Key::None; return; }
+        if (OverlayActive() || bindingPad) { neutral=false; previous=Key::None; return; }
         const auto sample=nativeCapture && NativeAvailable() && !keyboardPad ?
             MenuButtons(MappedPad(native.pad,NativeAcceptRight())) : buttons.exchange(noSample);
         if (sample==noSample) return;
@@ -548,6 +560,17 @@ Key MouseButton(UINT message) {
     return Key::None;
 }
 
+bool ShortcutsAllowed() {
+    return !bindingPad && !keyboardPad && !hud.showing && !hud.wantOpen && !OverlayActive() &&
+        hud.window && GetForegroundWindow()==hud.window && !mcm::ModsOpenForOverlay();
+}
+
+int Modifiers() {
+    return ((GetKeyState(VK_CONTROL)&0x8000) ? RF_KEY_CTRL : 0) |
+        ((GetKeyState(VK_SHIFT)&0x8000) ? RF_KEY_SHIFT : 0) |
+        ((GetKeyState(VK_MENU)&0x8000) ? RF_KEY_ALT : 0);
+}
+
 // Let releases reach the game, including the key that opened the menu.
 // Ignore repeats after dismissal until a fresh down event.
 LRESULT CALLBACK FieldKeys(HWND hwnd,UINT msg,WPARAM key,LPARAM data,UINT_PTR id,DWORD_PTR) {
@@ -561,11 +584,26 @@ LRESULT CALLBACK FieldKeys(HWND hwnd,UINT msg,WPARAM key,LPARAM data,UINT_PTR id
             hud.Close();
         }
     }
-    if (msg==WM_KEYUP && key<256) consumed[key]=false;
+    const bool down=msg==WM_KEYDOWN || msg==WM_SYSKEYDOWN;
+    const bool up=msg==WM_KEYUP || msg==WM_SYSKEYUP;
+    if (up && key<256) consumed[key]=false;
     const bool repeat=(data&(1LL<<30))!=0;
-    if (msg==WM_KEYDOWN && key<256 && !hud.showing) {
+    if (bindingPad && GetForegroundWindow()==hwnd) {
+        if (msg==WM_CHAR || msg==WM_SYSCHAR) return 0;
+        if ((down || up) && key<256 && !(msg==WM_SYSKEYDOWN && key==VK_F4)) {
+            try { mcm::BindingKey(int(key),Modifiers(),down,down && repeat); }
+            catch (...) { CaptureBinding(false); hud.Close(); }
+            if (down) { consumed[key]=true; return 0; }
+        }
+    }
+    if (down && key<256 && !hud.showing) {
         if (consumed[key] && repeat) return 0;
         consumed[key]=false;
+        if (!repeat && (mcm::pages::devices&RF_PAGE_KEYBOARD) && ShortcutsAllowed() &&
+            mcm::pages::Trigger(RF_PAGE_KEYBOARD,int(key)|Modifiers())) {
+            consumed[key]=true;
+            return 0;
+        }
     }
     if (OverlayActive()) return DefSubclassProc(hwnd,msg,key,data);
     if (hud.showing && GetForegroundWindow()==hwnd) {
@@ -613,6 +651,17 @@ void CALLBACK PollField(HWND,UINT,UINT_PTR,DWORD) {
     hud.busy=true;
     try {
         if (cursorRequest.load()) ServiceCursorRequest();
+        if (mcm::pages::devices || bindingPad) {
+            AttachKeyboard();
+            const auto now=GetTickCount64();
+            const int mask=NativeAvailable() && (nativeCapture || native.Recent(now)) ?
+                PhysicalButtons(native.pad) : fallbackButtons.load();
+            const int edge=shortcuts.Sample(mask,!bindingPad);
+            if (bindingPad) mcm::BindingPad(mask,NativeAcceptRight() ? RF_PAD_BOTTOM : RF_PAD_RIGHT_FACE,
+                now,hud.window && GetForegroundWindow()==hud.window);
+            else if (edge && (mcm::pages::devices&RF_PAGE_CONTROLLER) && ShortcutsAllowed())
+                mcm::pages::Trigger(RF_PAGE_CONTROLLER,edge);
+        }
         if (hud.owner) {
             AttachKeyboard();
             hud.Tick();
@@ -654,7 +703,7 @@ bool OverlayActive() { return overlay.Active(); }
 
 static uint64_t ReserveOverlay(bool pending,bool controller,bool requested=false) {
     std::lock_guard<std::mutex> lock(overlay.mutex);
-    if (keyboardPad || overlay.Active()) return 0;
+    if (keyboardPad || bindingPad || overlay.Active()) return 0;
     overlay.pad={};
     overlay.disconnectedAt=0;
     overlay.cursor={};
@@ -929,6 +978,20 @@ extern "C" __declspec(dllexport) const RF_OverlayInput* RF_GetOverlayInput(uint3
 
 // Reuse the same input owner for title Options and the live field menu.
 // A keyboard dismissal must not also choose a result or leave the menu.
+bool BindingActive() { return bindingPad; }
+
+void CaptureBinding(bool active) {
+    if (active && !readPad) ConnectPad();
+    bindingPad=active;
+    if (active) {
+        AttachKeyboard();
+        if (!hud.timer) hud.timer=SetTimer(nullptr,0,16,PollField);
+        StartNativeCapture();
+    }
+    buttons=noSample;
+    hud.neutral=false;
+}
+
 void CaptureKeyboardPad(bool active) {
     if (active && !readPad && !ConnectPad() && !nativeReady) {
         Trace("MCM Steam keyboard controller capture unavailable");
@@ -943,6 +1006,7 @@ void CaptureKeyboardPad(bool active) {
 void LiveField(Obj context) noexcept {
     try {
         if (IsA(context,"EndStartMenu")) {
+            if (!titleOwner && !readPad && (mcm::pages::devices&RF_PAGE_CONTROLLER)) ConnectPad();
             titleOwner=context;
             if (!hud.timer) hud.timer=SetTimer(nullptr,0,16,PollField);
             cursorPump=hud.timer!=0;

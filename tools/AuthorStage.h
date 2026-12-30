@@ -63,7 +63,9 @@ struct Stage {
         if (kind==Package::Native) {
             if (shared) for (const auto& item:fs::directory_iterator(dir))
                 Require(!Named(item.path().extension(),L".uplugin"),"Give the native DLL its own folder without a .uplugin.");
-            managed.push_back(NativeBinary(mod));
+            auto dll=mod.manager.standalone ? bin/mod.manager.dualBinary : NativeBinary(mod);
+            if (mod.manager.standalone && !fs::exists(dll)) dll+=L".disabled";
+            managed.push_back(dll);
         }
     }
 

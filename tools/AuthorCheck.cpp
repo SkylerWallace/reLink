@@ -63,10 +63,27 @@ void Archive(const fs::path& dir,bool blueprint=false) {
             "unexpected archive companions in " + dir.u8string());
 }
 
-void CheckPackage(const Mod& mod,const fs::path& dir) {
+void CheckPackage(Mod& mod,const fs::path& dir) {
     Require(!fs::exists(dir/"reLink.state.json") && !fs::exists(dir/names::oldState),"remove player state reLink.state.json");
     if (mod.manager.type==Package::Native) {
-        Plain(dir / NativeBinary(mod).filename());
+        auto binary=dir / NativeBinary(mod).filename();
+        if (!mod.manager.standaloneSha256.empty()) {
+            const auto mods=dir.parent_path(),end=mods.parent_path();
+            Require(!_wcsicmp(mods.filename().c_str(),L"Mods") && !_wcsicmp(end.filename().c_str(),L"End"),
+                    "expected End/Mods/<package>");
+            const auto sibling=end/"Binaries/Win64"/binary.filename();
+            const fs::path disabled=sibling.wstring()+L".disabled";
+            Require(int(fs::exists(binary))+fs::exists(sibling)+fs::exists(disabled)==1,
+                    "install exactly one copy of the DLL");
+            mod.manager.standalone=!fs::exists(binary);
+            if (mod.manager.standalone) {
+                Plain(end/"Binaries",true);
+                Plain(end/"Binaries/Win64",true);
+                binary=fs::exists(sibling) ? sibling : disabled;
+            }
+            Require(Digest(binary)==mod.manager.standaloneSha256,"DLL differs from standaloneSha256");
+        }
+        Plain(binary);
     } else if (mod.manager.type==Package::Blueprint) {
         Plain(dir/"Content",true);
         Plain(dir/"Content/Paks",true);

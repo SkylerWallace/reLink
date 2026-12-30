@@ -24,6 +24,29 @@ in a dedicated folder such as `End/Mods/Example/`. Keep Unreal plugins in separa
 }
 ```
 
+### Optional settings for an executable-side DLL
+
+For a proxy that supports both locations, add `standaloneSha256` to
+`management`. Use the 64 lowercase hexadecimal digits of the finalized
+DLL's SHA-256. Keep one identical manifest under `End/Mods/<mod>/` in
+both downloads. Put one copy of the named DLL there for managed startup
+or in `End/Binaries/Win64/` for independent startup. Leave auto-start on
+and use a registered page for settings. Check each extracted game-root
+layout with `reLinkCheck --staged`. Update the hash whenever the DLL changes.
+
+At startup, reLink checks the executable-side path first. It only calls
+`extern "C" __declspec(dllexport) int RF_Attach(const RF_DualHost*)` on
+an already loaded, matching module. Validate the host and standalone
+location, register one static page with the manifest ID, and return 1.
+The archive pointer is null. Keep the worker running independently, and
+publish callbacks safely to any existing render and input threads.
+The managed layout gets profile and order controls. Safe Mode skips attachment. A disabled
+sibling reserves its original proxy name. Duplicate copies or a mismatched
+hash block integration.
+A Vortex deployment must identify both files as the same package.
+
+### Managed startup
+
 Keep the existing proxy exports and forwarding required for standalone
 use. In the process attach branch of DllMain check `RF_IsStandalone(self)`.
 Only start the standalone path beside the executable. A nested copy should
@@ -458,6 +481,42 @@ RF_PAGE_DROPDOWN | RF_PAGE_BUTTON on an action row with one label,
 count 1, and initial 0. Return 0 on success. A query with -1 must have
 no side effects. Perform the action only when invoked with 0. Reset All
 does not run actions. Descriptor sizes and existing flags are unchanged.
+
+### Bind an action to a shortcut
+
+Append a keyboard or controller row after the preferences in a static
+`RF_SettingsPage`. Both can call the same action with separate bindings.
+The ABI and page size are unchanged. Older hosts reject unknown flags,
+so retry registration without these rows and keep your previous input
+handler enabled only on that fallback path.
+
+```cpp
+// LoadBinding, SaveBinding, and ToggleEditor belong to the example mod.
+int Shortcut(int code, const wchar_t*, wchar_t*, uint32_t) noexcept {
+    if (code == RF_HOTKEY_READ) return LoadBinding();
+    if (code == RF_HOTKEY_PRESS) { ToggleEditor(); return 0; }
+    return SaveBinding(code) ? code : -1;
+}
+const RF_PageField shortcut{L"editorKey", L"Editor Shortcut", L"Open the editor.",
+    RF_PAGE_KEYBOARD, nullptr, 0, VK_INSERT, Shortcut};
+```
+
+Return the live code cheaply from memory. reLink queries it on input,
+checks for conflicts, and saves only confirmed assignments or explicit
+row resets. Zero clears a binding. Keyboard codes combine a Windows
+virtual key with optional `RF_KEY_CTRL`, `RF_KEY_SHIFT`, and `RF_KEY_ALT`.
+Use `RF_PAGE_CONTROLLER` for one or two physical `RF_PAD_*` buttons ORed
+together. The dialog waits for release, honors the game's Back mapping,
+and cancels after 15 seconds or loss of focus. Escape cancels and Backspace
+clears. For a controller row, tap Back to cancel or hold it for one second
+and release to clear.
+
+Gameplay matching never waits for a second button. The first sample with
+both buttons down fires the action in either order. Avoid common gameplay
+actions because normal controller input still reaches the game. reLink
+rejects duplicate assignments and single buttons that overlap registered
+chords. It cannot detect shortcuts held privately by the game or other mods.
+Dispatch runs on the game thread. Queue renderer work on its owning thread.
 
 ### Action column
 

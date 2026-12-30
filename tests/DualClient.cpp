@@ -20,6 +20,10 @@ BOOL WINAPI DllMain(HINSTANCE self,DWORD reason,LPVOID) {
     if (reason==DLL_PROCESS_ATTACH) standalone=RF_IsStandalone(self);
     return TRUE;
 }
+extern "C" __declspec(dllexport) int RF_Attach(const RF_DualHost* host) {
+    if (!standalone || starts || !host || host->archives || !host->registerPage) return 0;
+    return host->registerPage(&page);
+}
 extern "C" __declspec(dllexport) int Mode() { return standalone ? -1 : starts; }
 extern "C" __declspec(dllexport) int RF_StartDual(const RF_DualHost* host) {
     if (standalone || starts || !host || host->version!=RF_DUAL_V1 || host->size<sizeof(*host) ||

@@ -40,6 +40,8 @@ bool OpenFieldOptions(uintptr_t menu);
 void CloseFieldOptions(uintptr_t menu);
 bool OverlayFromController();
 bool ModsOpenForOverlay();
+void BindingKey(int vk,int modifiers,bool down,bool repeat);
+void BindingPad(int mask,int back,uint64_t now,bool focused);
 uintptr_t LeaveModsForOverlay();
 bool FieldKey(uintptr_t menu,live::Key key,bool controller=false);
 bool FieldWorldLine(uintptr_t menu,std::wstring& label,std::wstring& value,std::wstring& hint);

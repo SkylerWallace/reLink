@@ -50,6 +50,8 @@ PauseBinding FindPauseAction() { return {}; }
 namespace startup { bool Safe() noexcept { return false; } }
 bool OverlayFromController() { return launchByPad; }
 bool ModsOpenForOverlay() { return modsOpen; }
+void BindingKey(int,int,bool,bool) {}
+void BindingPad(int,int,uint64_t,bool) {}
 uintptr_t LeaveModsForOverlay() { ++leaveCalls; return 99; }
 bool OpenFieldOptions(uintptr_t) { ++opens; return true; }
 bool FieldWorldLine(uintptr_t,std::wstring& title,std::wstring& value,std::wstring& hint) {
@@ -648,9 +650,67 @@ void BackgroundController() {
 }
 }
 }
+static void Shortcuts() {
+    using namespace settings;
+    using namespace settings::mcm;
+    using hotkeys::Capture;
+    Capture keyboard{RF_PAGE_KEYBOARD};
+    assert(keyboard.Keyboard(17,0,true,false)==Capture::waiting);
+    assert(keyboard.Keyboard('A',RF_KEY_CTRL|RF_KEY_ALT,true,false)==Capture::waiting);
+    assert(keyboard.Keyboard('A',0,true,true)==Capture::waiting);
+    assert(keyboard.Keyboard('A',0,false,false)==('A'|RF_KEY_CTRL|RF_KEY_ALT));
+    constexpr int a=RF_PAD_BOTTOM,b=RF_PAD_RIGHT_FACE,combo=RF_PAD_L1|a;
+    Capture pad{RF_PAGE_CONTROLLER};
+    assert(pad.Pad(a,b)==Capture::waiting && pad.Pad(0,b)==Capture::waiting);
+    assert(pad.Pad(a,b)==Capture::waiting && pad.Pad(combo,b)==Capture::waiting);
+    assert(pad.Pad(RF_PAD_L1,b)==Capture::waiting && pad.Pad(0,b)==combo);
+    pad={RF_PAGE_CONTROLLER};
+    pad.Pad(0,a);
+    pad.Pad(a,a);
+    assert(pad.Pad(0,a)==Capture::cancel);
+    pad={RF_PAGE_CONTROLLER};
+    pad.Pad(0,a,1);
+    pad.Pad(a,a,2);
+    assert(pad.Pad(0,a,1002)==0);
+    pad={RF_PAGE_CONTROLLER};
+    pad.Pad(0,b);
+    pad.Pad(combo|b,b);
+    assert(pad.Pad(0,b)==Capture::invalid);
+    hotkeys::Edges edges;
+    assert(edges.Sample(a,true)==a && edges.Sample(combo,true)==combo);
+    assert(!edges.Sample(combo,true) && !edges.Sample(a,true) && !edges.Sample(0,true));
+    assert(!edges.Sample(combo,false) && !edges.Sample(combo,true));
+    XINPUT_GAMEPAD sample{};
+    sample.wButtons=a;
+    sample.bLeftTrigger=200;
+    assert(ui::PhysicalButtons(sample)==(a|RF_PAD_L2));
+    static int saved=combo,pressed{};
+    static const RF_PageField fields[]={
+        {L"open",L"Open",L"Choose buttons.",RF_PAGE_CONTROLLER,nullptr,0,0,
+            [](int code,const wchar_t*,wchar_t*,uint32_t) {
+                if (code==RF_HOTKEY_PRESS) ++pressed;
+                if (code>=0) saved=code;
+                return saved;
+            }},
+        {L"close",L"Close",L"Choose buttons.",RF_PAGE_CONTROLLER,nullptr,0,0,
+            [](int,const wchar_t*,wchar_t*,uint32_t){return int(RF_PAD_L2);}}
+    };
+    static const RF_SettingsPage page{sizeof(RF_SettingsPage),1,L"tests",L"Tests",L"Example",L"Tests",L"1",L"graphics",
+        fields,0,2,[](int*,uint32_t){return 1;},[](const int*,const int*,uint32_t){return 1;}};
+    pages::used=0;
+    assert(pages::Register(&page,true));
+    assert(!pages::Trigger(RF_PAGE_CONTROLLER,a) && !pressed);
+    assert(pages::Trigger(RF_PAGE_CONTROLLER,combo) && pressed==1);
+    assert(pages::Match(RF_PAGE_CONTROLLER,a,&fields[1])==&fields[0]);
+    auto field=pages::MakeField(fields[0],true);
+    assert(!pages::Action(field,fields[0],a|RF_PAD_L2,nullptr) && saved==combo);
+    assert(pages::Action(field,fields[0],0,nullptr) && field.choices.front()==L"Unassigned");
+    assert(!pages::Trigger(RF_PAGE_CONTROLLER,combo));
+}
 int main() {
     settings::ui::BackgroundController();
     settings::ui::NativeControllerTests();
+    Shortcuts();
     Pause h;
     assert(h.Sample(false,true,0)==Gesture::None);
     assert(h.Sample(true,false,1)==Gesture::Pause);

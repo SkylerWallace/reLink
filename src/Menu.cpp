@@ -544,6 +544,7 @@ bool JumpBrowser(int direction) {
 }
 
 bool EditorKey(uintptr_t menu, const char* name, bool repeat) {
+    if (editor.Capturing()) return true;
     if (screen.menu != menu || !screen.view.open || screen.updating || screen.prompt ||
         screen.utility || ui::InDialog(menu)) return false;
     ui::WidgetBatch draw;
@@ -706,6 +707,7 @@ bool OrderDrag(Obj menu, int from, int to, bool release) {
 }
 
 bool PageKey(uintptr_t menu, bool back, bool repeat) {
+    if (editor.Capturing()) return true;
     if (screen.menu != menu || !screen.view.open) return false;
     if (ui::InDialog(menu)) return true;
     if (back && !repeat && !editor.busy) {
@@ -898,6 +900,25 @@ bool OpenFieldOptions(Obj menu) {
 bool OverlayFromController() { return editor.UsingController(); }
 bool ModsOpenForOverlay() { return screen.view.open && Current(); }
 
+void BindingKey(int vk,int modifiers,bool down,bool repeat) {
+    if (!editor.Capturing() || editor.busy) return;
+    ui::WidgetBatch draw;
+    editor.BindingResult(editor.capture.Keyboard(vk,modifiers,down,repeat));
+    if (editor.failed) LeaveSettings();
+}
+
+void BindingPad(int mask,int back,uint64_t now,bool focused) {
+    if (!editor.Capturing() || !Current()) { ui::CaptureBinding(false); return; }
+    if (editor.busy) return;
+    auto& capture=editor.capture;
+    if (!capture.deadline) capture.deadline=now+15000;
+    const int code=!focused || now>=capture.deadline ? hotkeys::Capture::cancel : capture.Pad(mask,back,now);
+    if (code==hotkeys::Capture::waiting) return;
+    ui::WidgetBatch draw;
+    editor.BindingResult(code);
+    if (editor.failed) LeaveSettings();
+}
+
 // Run after the launch action unwinds. Restoring stock lists during a
 // synchronous settings callback would invalidate the active row.
 Obj LeaveModsForOverlay() {
@@ -913,6 +934,7 @@ Obj LeaveModsForOverlay() {
 
 void CloseFieldOptions(Obj menu) {
     if (menu && screen.menu==menu) {
+        if (editor.Capturing()) ui::CaptureBinding(false);
         editor.split.Clear(menu);
         editor.tabs.Clear();
         ui::TrackTitle();
@@ -937,7 +959,7 @@ bool FieldWorldLine(Obj menu,std::wstring& caption,std::wstring& value,std::wstr
 bool FieldKey(Obj menu,live::Key key,bool controller) {
     using live::Key;
     if (!menu || screen.menu!=menu || !screen.view.open || !Current()) return false;
-    if (screen.updating || editor.busy || tools.busy) return true;
+    if (screen.updating || editor.busy || tools.busy || editor.Capturing()) return true;
     ui::WidgetBatch draw;
     editor.SetController(controller);
     if (key==Key::World) return true;

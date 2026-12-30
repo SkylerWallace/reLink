@@ -5,6 +5,7 @@
 #include "Menu.h"
 #include "Widgets.h"
 #include "ReportDisplay.h"
+#include "Hotkeys.h"
 
 namespace settings::mcm {
 // Native controls are borrowed only for the lifetime of this Options menu.
@@ -45,6 +46,9 @@ struct Editor {
     bool Adjust(int steps);
     bool Key(const char* name, bool repeat);
     bool Finish(bool save);
+    hotkeys::Capture capture;
+    bool Capturing() const { return visible && edit.Active() && mode==Mode::Capture; }
+    void BindingResult(int code);
     bool Typing() const { return visible && !busy && edit.Active() && mode==Mode::Input; }
     bool SearchKeyboard();
     bool Text(wchar_t c);
@@ -53,7 +57,8 @@ struct Editor {
     bool AddDisabled() const { return mode == Mode::Directory && libraries.adding; }
 
 private:
-    enum class Mode { Value, ConfirmAll, ConfirmValue, Restart, Directory, Input };
+    enum class Mode { Value, ConfirmAll, ConfirmValue, Restart, Directory, Input, Capture };
+    std::wstring bindingLabel;
     bool controller{};
     void SliderHints();
     report::FrameSample reportStart;

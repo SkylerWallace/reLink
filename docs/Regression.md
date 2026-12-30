@@ -9,8 +9,16 @@ the packaged pair on 1.004 and 1.005 with controls for startup failures.
 [Batches 5.10 and 5.11](ReleaseCandidate.md) record the candidate hashes,
 original Reunion coexistence, field entry, and native recovery results.
 
-### Controller removal
+### Shortcut capture and controller removal
 
+Offline coverage lives in MenuTests and LiveSettingsTests. In-game checks
+still require a keyboard, a native controller, and an XInput fallback device.
+
+* At the title and in a loaded field, edit both device rows. Check held
+  Confirm, swapped Back, cancel, clear, conflicts, timeout, focus loss,
+  Apply, row reset, and persistence after restarting.
+* Test both chord orders, holds, and releases. Verify one action on the
+  second press and no delayed first press. Try another mod's conflicting row.
 * Unplug while dragging. The virtual drag and guide should end, the editor
   should stay open for the mouse, and reconnecting must not steal focus.
   Check a brief interruption, a long idle period, and an explicit restart.
@@ -59,6 +67,16 @@ source's settings, and an empty result set. The field test DLL opened the
 menu with the full Claymore loadout. Cloud and Cait Sith each opened the correct FITS picker. The separate layout fault test covers
 the compact FITS fallback. The original player's environment remains
 unverified.
+
+### Standalone settings attachment
+
+Run the ArchiveTests attachment cases in separate process trees. Check
+the same DLL and manifest with preloaded, unloaded, managed, duplicate,
+and mismatched copies. Verify one registered page and no second start.
+Check both extracted ZIPs with `reLinkCheck --staged`. In Steam 1.005
+test both layouts with and without reLink. Only managed startup exposes
+the profile switch. Compare Vortex hardlinks, hashes, and the receipt
+before and after a settings edit and shutdown.
 
 ### Optional compiler chain
 

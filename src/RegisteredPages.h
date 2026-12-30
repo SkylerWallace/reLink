@@ -1,6 +1,7 @@
 #pragma once
 #include "../sdk/SettingsPage.h"
 #include "Controls.h"
+#include "Hotkeys.h"
 #include <cwchar>
 #include <iterator>
 #include <string_view>
@@ -11,6 +12,38 @@ namespace settings::mcm::pages {
 inline const RF_SettingsPage* providers[64]{};
 inline unsigned used{};
 inline bool sealed{};
+inline unsigned devices{};
+
+inline bool Hotkey(unsigned flags) {
+    return flags==RF_PAGE_KEYBOARD || flags==RF_PAGE_CONTROLLER;
+}
+
+// Read the current binding on a fresh input edge. An editor outside
+// reLink can change it at any time. Never call a provider at registration.
+inline const RF_PageField* Match(unsigned device,int code,const RF_PageField* editing=nullptr,
+                                const wchar_t** owner=nullptr) {
+    if (!code) return nullptr;
+    const RF_PageField* match=nullptr;
+    for (unsigned i=0;i<used;++i) {
+        const auto& page=*providers[i];
+        for (auto j=page.preferences;j<page.count;++j) {
+            const auto& f=page.fields[j];
+            if (f.flags!=device || &f==editing) continue;
+            const int bound=f.action(RF_HOTKEY_READ,nullptr,nullptr,0);
+            if (!hotkeys::Valid(device,bound) || !hotkeys::Overlap(device,bound,code)) continue;
+            if (editing) { if (owner) *owner=page.name; return &f; }
+            if (bound!=code) continue;
+            if (match) return nullptr; // Ambiguous external edits never dispatch twice.
+            match=&f;
+        }
+    }
+    return match;
+}
+
+inline bool Trigger(unsigned device,int code) {
+    const auto f=Match(device,code);
+    return f && f->action(RF_HOTKEY_PRESS,nullptr,nullptr,0)>=0;
+}
 
 inline bool Text(const wchar_t* s, unsigned limit) {
     if (!s || !*s) return false;
@@ -48,11 +81,19 @@ inline bool Register(const RF_SettingsPage* p, bool duringStartup=false) {
         !p->save || p->preferences>p->count || p->count>maxSettings) return false;
     // An external editor can expose a single launch button without a
     // synthetic preference. Keep ordinary page validation below.
-    if (!p->preferences && (p->version!=RF_SETTINGS_PAGE_V1 || p->count!=1 ||
-        p->fields[0].flags!=(RF_PAGE_DROPDOWN|RF_PAGE_BUTTON))) return false;
+    if (!p->preferences && (p->version!=RF_SETTINGS_PAGE_V1 || !p->count ||
+        (!Hotkey(p->fields[0].flags) && (p->count!=1 ||
+        p->fields[0].flags!=(RF_PAGE_DROPDOWN|RF_PAGE_BUTTON))))) return false;
     for (unsigned i=0;i<used;++i) if (!_wcsicmp(providers[i]->id,p->id)) return false;
     for (unsigned i=0;i<p->count;++i) {
         const auto& f=p->fields[i];
+        for (unsigned j=0;j<i;++j) if (!_wcsicmp(p->fields[j].id,f.id ? f.id : L"")) return false;
+        if (Hotkey(f.flags)) {
+            if (i<p->preferences || !f.action || !Identifier(f.id) || !Text(f.label,32) ||
+                !Text(f.help,160) || f.choices || f.count || f.folderMask || f.immediateMask ||
+                !hotkeys::Valid(f.flags,int(f.initial))) return false;
+            continue;
+        }
         const bool toggle=(f.flags&RF_PAGE_TOGGLE)!=0;
         const auto style=f.flags&~(15u|RF_PAGE_CONFIRM_NONDEFAULT|RF_PAGE_OPEN_FOLDER);
         if ((f.flags&RF_PAGE_OPEN_FOLDER) && !f.action) return false;
@@ -68,10 +109,11 @@ inline bool Register(const RF_SettingsPage* p, bool duringStartup=false) {
             (toggle && (f.action || f.count!=2)) || !f.choices || (!button && f.count<2) || f.count>16 ||
             ((f.folderMask|f.immediateMask)>>f.count) ||
             f.initial>=f.count-unsigned(bool(f.flags&RF_PAGE_TITLE_LAST))) return false;
-        for (unsigned j=0;j<i;++j) if (!_wcsicmp(p->fields[j].id,f.id)) return false;
         for (unsigned j=0;j<f.count;++j) if (!Text(f.choices[j],24)) return false;
     }
     providers[used++]=p;
+    for (unsigned i=p->preferences;i<p->count;++i)
+        if (Hotkey(p->fields[i].flags)) devices|=p->fields[i].flags;
     return true;
 }
 
@@ -84,6 +126,13 @@ inline Field MakeField(const RF_PageField& spec, bool title) {
     field.apply=(spec.flags&RF_PAGE_RESTART) ? Apply::Restart : Apply::Live;
     field.initial=static_cast<int>(spec.initial);
     field.action=spec.action!=nullptr;
+    if (Hotkey(spec.flags)) {
+        field.hotkey=spec.flags;
+        field.keyCode=int(spec.initial);
+        field.initial=0;
+        field.choices={hotkeys::Label(spec.flags,field.keyCode)};
+        return field;
+    }
     if (spec.flags&RF_PAGE_CHECKBOX) field.presentation=Presentation::Checkbox;
     if (spec.flags&RF_PAGE_SWITCH) field.presentation=Presentation::Switch;
     if (spec.flags&RF_PAGE_RADIO) field.presentation=Presentation::Radio;
@@ -128,7 +177,16 @@ inline void Add(Registry& mods) {
 
 inline bool Action(Field& field, const RF_PageField& spec, int choice, const wchar_t* folder) {
     wchar_t help[256]{};
+    if (field.hotkey && choice>=0 && (!hotkeys::Valid(field.hotkey,choice) ||
+        Match(field.hotkey,choice,&spec))) return false;
     const auto result=spec.action(choice,folder,help,256);
+    if (field.hotkey) {
+        if (!hotkeys::Valid(field.hotkey,result) || (choice>=0 && result!=choice)) return false;
+        field.keyCode=result;
+        field.choices={hotkeys::Label(field.hotkey,result)};
+        field.saved=field.active=0;
+        return true;
+    }
     if (!field.Contains(result)) return false;
     help[255]=0;
     if (*help) field.help=help;
@@ -196,13 +254,14 @@ template<class Picker>
 bool Save(Mod& mod,int row,int value,Picker pick) noexcept {
     try {
         if (!mod.provider || mod.readOnly || mod.Managed() || row< -1 ||
-            (row>=0 && (!mod.Contains(row) || !mod.fields[row].Contains(value)))) return false;
+            (row>=0 && (!mod.Contains(row) || (!mod.fields[row].hotkey && !mod.fields[row].Contains(value))))) return false;
         const auto& p=*mod.provider;
         if (mod.fields.size()<p.preferences || mod.fields.size()>p.count) return false;
         for (size_t i=0;i<mod.fields.size();++i)
             if (mod.fields[i].id!=p.fields[i].id) return false;
         if (row>=int(p.preferences)) {
             const auto& spec=p.fields[row];
+            if (Hotkey(spec.flags)) return value>=0 && Action(mod.fields[row],spec,value,nullptr);
             std::wstring folder,error;
             if (spec.folderMask & (1u<<value)) {
                 folder=pick(error);

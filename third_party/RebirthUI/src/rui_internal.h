@@ -26,7 +26,7 @@ void UnlockRegistry(Registry* r);
 void CopyText(char* dst, size_t dst_count, const char* src);
 void CopyWide(wchar_t* dst, size_t dst_count, const wchar_t* src);
 
-// One line in RebirthUI.log beside the game exe (or the test exe), with the copy's version.
+// One versioned event in the host trace or the standalone RebirthUI log.
 void Log(const char* fmt, ...);
 
 #ifdef RUI_TESTING

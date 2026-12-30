@@ -8,6 +8,9 @@
 #include <stdio.h>
 #include <string.h>
 #include "rui_internal.h"
+#ifdef RELINK_UI_TRACE
+namespace settings { void Trace(const char* format, ...); }
+#endif
 
 namespace rui {
 namespace {
@@ -332,14 +335,19 @@ void CopyWide(wchar_t* dst, size_t dst_count, const wchar_t* src)
 
 void Log(const char* fmt, ...)
 {
-    static SRWLOCK lock = SRWLOCK_INIT;
-    char line[512];
+    char line[512]{};
     int n = snprintf(line, sizeof line, "[%u.%u.%u] ", unsigned(RUI_LIB_MAJOR), unsigned(RUI_LIB_MINOR), unsigned(RUI_LIB_PATCH));
     va_list args;
     va_start(args, fmt);
     vsnprintf(line + n, sizeof line - n, fmt, args);
     va_end(args);
     OutputDebugStringA(line);
+#ifdef RELINK_UI_TRACE
+    // Keep one session event per message, even with third-party client IDs.
+    for (char& c : line) if (c == '\r' || c == '\n') c = ' ';
+    settings::Trace("RebirthUI %s", line);
+#else
+    static SRWLOCK lock = SRWLOCK_INIT;
     wchar_t path[MAX_PATH];
     const DWORD len = GetModuleFileNameW(nullptr, path, MAX_PATH);
     if (!len || len >= MAX_PATH) return;
@@ -361,6 +369,7 @@ void Log(const char* fmt, ...)
         CloseHandle(file);
     }
     ReleaseSRWLockExclusive(&lock);
+#endif
 }
 
 }  // namespace rui

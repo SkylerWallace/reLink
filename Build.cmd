@@ -198,7 +198,7 @@ cl %FLAGS% ..\tests\MenuTests.cpp ..\src\Menu.cpp ..\src\MenuTools.cpp ..\src\Ed
 MenuTests.exe || exit /b 1
 if not exist Prototype mkdir Prototype
 set "RUI=..\third_party\RebirthUI"
-set "UIFLAGS=/I%RUI%\include /I%RUI%\src /DRF_SHARED_LISTS /DRUI_LIB_MAJOR=1 /DRUI_LIB_MINOR=3 /DRUI_LIB_PATCH=2"
+set "UIFLAGS=/I%RUI%\include /I%RUI%\src /DRF_SHARED_LISTS /DRELINK_UI_TRACE /DRUI_LIB_MAJOR=1 /DRUI_LIB_MINOR=3 /DRUI_LIB_PATCH=2"
 cl %FLAGS% %UIFLAGS% /c %RUI%\src\rui_*.cpp || exit /b 1
 rem Link only the objects for current sources. A deleted or renamed unit
 rem can otherwise survive a successful incremental build.

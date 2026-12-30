@@ -104,6 +104,12 @@ a list managed by another mod. The screen owner still supplies row data.
 
 ## Integration and ownership
 
+reLink provides the shared UI in the player DLL. Authors can continue to
+use the bundled headers and the RebirthUI 1.x registry. No separate download
+is required. The embedded copy sends versioned events to the reLink session
+trace. Use [Create Bug Report](../README.md#support-reports) to collect
+selected events. Independent providers retain their own logging behavior.
+
 The embedded MIT RebirthUI 1.3.2 source comes from the retroFITS
 rebirth-ui tree at c52c742f02f301824afb4d9071f5c6d4687ad530. The local
 screen layout also requests two columns on supported stock screens with

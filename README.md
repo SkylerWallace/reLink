@@ -17,6 +17,7 @@ older version, try [building the outfit cache with Shader Injector disabled](doc
 
 **Reporting a bug?** Open **Mods → reLink Settings → Create Bug Report**.
 Add the chapter, location, and steps, then review the text file before sharing it.
+If the game closes first, [save the crash details](#if-the-game-closes-before-you-can-open-mods).
 
 **Mod authors** · [Your first setting](AuthorGuide.md#your-first-setting-in-five-minutes) · [Blueprint](docs/BlueprintConfig.md#direct-actor-settings) · [Reunion](docs/ReunionClients.md) · [DLL](docs/CppSDK.md) · [PAK / IoStore](docs/AutomaticArchives.md) · [INI / JSON](docs/Declarative.md#short-manifests)
 
@@ -110,7 +111,8 @@ The license does not cover game assets or third-party mods.
 ### Support reports
 
 Select **Create Bug Report** to open one local text file with mod settings,
-archive decisions, recent crash information, equipment status, and a background
+archive decisions, recent crash information, embedded RebirthUI events,
+equipment status, and a background
 scan of binaries and shaders. The report includes the reLink version, display
 resolution, game window size, aspect ratios, DPI scaling, and average frame
 rate while reLink Settings is open. Open Materia & Equipment first to capture
@@ -128,3 +130,21 @@ The scan excludes save folders, linked directories, and the development backup
 folders `retroFITS-auto-stock-smoke` and `retroFITS-startup-smoke-held`.
 For an offline or complete game integrity scan on Windows, use the
 [standalone diagnostics](https://github.com/SkylerWallace/retroFITS/tree/main/tools/rebirth-diagnostics).
+
+### If the game closes before you can open Mods
+
+1. Before copying anything else, paste into a private text editor. If Unreal
+   put a crash message there, save its error and call stack. Discard unrelated
+   clipboard contents. reLink never reads the clipboard for reports.
+2. On Windows, press **Win + R**, enter `%TEMP%`, and sort by **Date modified**.
+   Look for `reLink-Settings-*.log` from the failed launch. Keep a copy before
+   retrying. This raw session log can include paths and mod messages. Skip it
+   if reLink never started or the timestamp does not match.
+3. If Startup Recovery appears next time, select **Open Diagnostics**.
+   If you can open Mods, use **Create Bug Report** for the full inventory.
+   Include the reviewed report and the error and call stack when available.
+   If neither menu opens, send the relevant session log excerpt instead.
+
+Remove private paths, usernames, account identifiers, and unrelated text
+before posting. The embedded UI now logs to reLink. Leave any older
+`RebirthUI.log` in place as other mods may still use it.

@@ -127,7 +127,11 @@ int main(int argc, char** argv) {
                      "3 t=7 Recovery automatic safe mode snapshot=0\n"
                      "4 t=7 MCM missed startup phase id=retrofits required=1 current=2\n"
                      "5 t=7 Recovery marker C:\\private\\secret\n6 t=7 Archive routes hidden@example.org\n"
-                     "7 t=7 Recovery title hook registered=0\n";
+                     "7 t=7 Recovery title hook registered=0\n"
+                     "7 t=7 RebirthUI [1.3.2] hook layer: installed on steam-1.005, late: UFunction::Func\n"
+                     "7 t=7 RebirthUI [1.3.2] C:\\private\\secret\n"
+                     "7 t=7 RebirthUI [1.3.2] hidden@example.org\n";
+            for (int i=0;i<20;++i) trace << "8 t=7 RebirthUI [1.3.2] event=" << i << "\n";
             for (int i=0;i<1200;++i) trace << "8 t=7 MCM focus row=2\n";
             trace << "9 t=7 Recovery title fallback from Options\n10 t=7 MCM focus row=9\n";
         }
@@ -144,6 +148,9 @@ int main(int argc, char** argv) {
             assert(at!=contents.npos && contents.find(event,at+1)==contents.npos);
         }
         assert(contents.find("secret")==contents.npos && contents.find("hidden@")==contents.npos);
+        assert(contents.find("RebirthUI [1.3.2] hook layer: installed on steam-1.005, late: UFunction::Func")!=contents.npos);
+        assert(contents.find("RebirthUI selection limited")!=contents.npos);
+        assert(contents.find("event=10\r\n")==contents.npos && contents.find("event=19\r\n")!=contents.npos);
         assert(contents.size()<24000);
         {
             std::ofstream trace(log);
@@ -288,6 +295,20 @@ int main(int argc, char** argv) {
         auto text = ReadConfig(report);
         assert(text.find("test.abort") != text.npos && text.find("Startup log: ") != text.npos);
         assert(text.find("Startup log: unavailable") != text.npos);
+        // The failing process may have a different TEMP from recovery.
+        const auto details=startup::Diagnostics();
+        const auto at=details.rfind(L"\r\nLog: ");
+        assert(at!=details.npos);
+        const fs::path prior(details.substr(at+7,details.size()-at-9));
+        assert(prior.parent_path()==bin && prior.filename().wstring().find(L"reLink-Settings-")==0);
+        std::ofstream(prior) << "1 t=2 RebirthUI [1.3.2] hook layer: failed\n"
+                                "2 t=2 RebirthUI [1.3.2] hidden@example.org\n";
+        Sleep(20);
+        const auto recovered=ReadConfig(startup::SaveReport());
+        const std::string event="RebirthUI [1.3.2] hook layer: failed";
+        const auto ui=recovered.find(event);
+        assert(ui!=recovered.npos && recovered.find(event,ui+1)==recovered.npos);
+        assert(recovered.find("hidden@")==recovered.npos);
         assert(text.find('\\') == text.npos && text.find('/') == text.npos);
         assert(!GetModuleHandleW(L"reLinkPlugin.dll"));
         assert(ReadConfig(seed) == original && fs::file_size(marker));

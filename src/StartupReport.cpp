@@ -21,6 +21,7 @@
 #include <chrono>
 #include <cstring>
 #include <sstream>
+#include <vector>
 
 namespace settings::mcm::startup {
 // Use repeated frames from the crashing thread only. The engine can emit
@@ -135,7 +136,7 @@ std::string CrashSummary(const std::string& pid, const fs::path& marker, std::st
 }
 
 // Read a bounded tail as text. Never execute or shell-open a marker path.
-std::wstring DiagnosticText(const std::wstring& details, std::string& pid, bool& hasLog) {
+std::wstring DiagnosticText(const std::wstring& details, std::string& pid, bool& hasLog, fs::path* logPath=nullptr) {
     try {
         auto pos = details.rfind(L"\r\nLog: ");
         if (pos == details.npos) return details;
@@ -153,6 +154,7 @@ std::wstring DiagnosticText(const std::wstring& details, std::string& pid, bool&
         std::ifstream stream(path, std::ios::binary | std::ios::ate);
         if (!stream) return details;
         hasLog = true;
+        if (logPath) *logPath=path;
         const auto count = std::min<std::streamoff>(12000, stream.tellg());
         if (count <= 0) return details;
         std::string bytes(size_t(count), '\0');
@@ -188,7 +190,7 @@ bool PreviousGraphicsLoop() noexcept {
 namespace {
 // A busy Options session can displace the entire boot sequence from the
 // tail. Keep lifecycle events separate from per-file and per-row traffic.
-void ReportEvents(std::ostream& out, const fs::path& path) {
+void ReportEvents(std::ostream& out, const fs::path& path, bool uiOnly=false) {
     CheckDataPath(path.parent_path(),false);
     if (GetFileAttributesW(path.c_str()) & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) {
         out << "Unavailable\r\n";
@@ -200,7 +202,9 @@ void ReportEvents(std::ostream& out, const fs::path& path) {
     constexpr std::streamoff limit=1024*1024;
     const auto recent=std::max<std::streamoff>(0,size-12000);
     std::ostringstream startup, tail;
-    unsigned kept=0, plugins=0;
+    unsigned kept=0, plugins=0, uiCount=0;
+    std::ostringstream uiStart;
+    std::vector<std::string> uiTail;
     auto read=[&](std::streamoff begin,std::streamoff end) {
         // Read one preceding byte so a boundary never creates a partial event.
         const auto offset=begin ? begin-1 : 0;
@@ -213,10 +217,10 @@ void ReportEvents(std::ostream& out, const fs::path& path) {
             if (next==bytes.npos) break;
             const auto at=pos;
             pos=next+1;
-            if ((begin && !at) || next-at>301) continue;
+            if ((begin && !at) || next-at>561) continue;
             auto line=bytes.substr(at,next-at);
             if (!line.empty() && line.back()=='\r') line.pop_back();
-            if (line.size()>300 || line.find_first_of("\\/:<>@")!=line.npos ||
+            if (line.find_first_of("\\/<>@")!=line.npos ||
                 std::any_of(line.begin(),line.end(),[](unsigned char c){return c<32 || c==127;})) continue;
             const auto tick=line.find_first_not_of("0123456789");
             if (!tick || tick==line.npos || line.compare(tick,3," t=")) continue;
@@ -227,6 +231,21 @@ void ReportEvents(std::ostream& out, const fs::path& path) {
                     if (line.compare(space+1,strlen(prefix),prefix)==0) return true;
                 return false;
             };
+            if (matches({"RebirthUI ["})) {
+                // Only allow the UI's punctuation. Keep the path and contact filters.
+                auto colon=line.find(':');
+                while (colon!=line.npos && (line.compare(colon,2,": ")==0 || line.compare(colon,2,"::")==0))
+                    colon=line.find(':',colon+2);
+                if (colon!=line.npos || line.size()>560 ||
+                    std::any_of(line.begin(),line.end(),[](unsigned char c){return c>126;})) continue;
+                if (++uiCount<=8) uiStart << line << "\r\n";
+                else {
+                    if (uiTail.size()==8) uiTail.erase(uiTail.begin());
+                    uiTail.push_back(line);
+                }
+                continue;
+            }
+            if (uiOnly || line.size()>300 || line.find(':')!=line.npos) continue;
             const bool boot=matches({"Archive discovery ","Archive routes ","Archive adapter ",
                 "Archive pre-mount ","Archive loader ","Archive phase callback ",
                 "MCM missed startup phase ","MCM DLL load failed ","MCM startup ","MCM plugin id=","MCM plugin unavailable ",
@@ -245,10 +264,17 @@ void ReportEvents(std::ostream& out, const fs::path& path) {
     };
     if (recent<=limit) read(0,size);
     else { read(0,limit); read(recent,size); }
-    out << "Startup and recovery\r\n" << startup.str();
-    if (!kept) out << "No matching startup events\r\n";
-    if (plugins>24 || kept>64 || recent>limit) out << "Startup selection limited\r\n";
-    out << "Recent events\r\n" << tail.str();
+    if (!uiOnly) {
+        out << "Startup and recovery\r\n" << startup.str();
+        if (!kept) out << "No matching startup events\r\n";
+        if (plugins>24 || kept>64 || recent>limit) out << "Startup selection limited\r\n";
+    }
+    if (uiCount) {
+        out << "RebirthUI (embedded, selected events)\r\n" << uiStart.str();
+        if (uiCount>16) out << "RebirthUI selection limited\r\n";
+        for (const auto& line:uiTail) out << line << "\r\n";
+    }
+    if (!uiOnly) out << "Recent events\r\n" << tail.str();
 }
 
 struct Snapshot {
@@ -425,7 +451,8 @@ std::wstring SaveReport() noexcept {
         CheckDataPath(folder, true);
         std::string pid;
         bool hasLog = false;
-        const auto details = DiagnosticText(Diagnostics(), pid, hasLog);
+        fs::path logPath;
+        const auto details = DiagnosticText(Diagnostics(), pid, hasLog, &logPath);
         const auto crash = CrashSummary(pid, folder / L"startup.txt");
         std::string report = "\xef\xbb\xbf" "reLink startup report - FINAL FANTASY VII REBIRTH\r\n"
             "Review before sharing. This report may contain mod names and messages.\r\n"
@@ -434,12 +461,19 @@ std::wstring SaveReport() noexcept {
         report += crash.empty() ? "No matching Rebirth crash report found.\r\n" : crash;
         if (hasLog) report += "Startup log: reLink-Settings-" + pid + ".log\r\n";
         else report += "Startup log: unavailable\r\n";
+        if (hasLog) {
+            try {
+                std::ostringstream events;
+                ReportEvents(events,logPath,true);
+                report += events.str();
+            } catch (...) {}
+        }
         report += CanRestore() ? "Checkpoint available\r\n\r\n" : "No checkpoint\r\n\r\n";
         std::wistringstream lines(details);
         std::wstring line;
         while (std::getline(lines, line)) {
             if (!line.empty() && line.back() == L'\r') line.pop_back();
-            if (line.rfind(L"Log: ", 0) == 0) continue;
+            if (line.rfind(L"Log: ", 0) == 0 || line.find(L" RebirthUI [")!=line.npos) continue;
             if (line.find_first_of(L"/\\") != line.npos) line = L"[path omitted]";
             report += fs::path(line).u8string() + "\r\n";
         }

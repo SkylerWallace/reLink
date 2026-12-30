@@ -279,6 +279,16 @@ title screen with a nonempty cache. An interrupted startup can resume
 verification without deleting the newly generated cache a second time.
 All profiles that use the same Saved directory share this history.
 
+To offer **Rebuild Shader Cache on Next Launch**, append
+`{L"rebuildCache", nullptr, nullptr, RF_PAGE_REBUILD_SHADER_CACHE}` to the
+actions of a registered settings page with the same ID as the cache owner.
+Retry registration without this field on older hosts. reLink supplies the
+label, confirmation, and status. Cancel leaves the cache and revision record
+alone. Schedule marks the current owner set as `requested` without touching
+the running game's cache. The next eligible startup combines the request
+with revision changes and performs at most one reset. If validation fails,
+the request stays queued. The action cannot select a path or run a callback.
+
 ### Self-initializing DLLs
 
 Use `loadLibrary` for an existing Windows x64 DLL that starts when loaded

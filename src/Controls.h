@@ -53,6 +53,7 @@ struct Field {
     }
     int parent{-1}, required{};
     bool confirmNondefault{};
+    bool rebuildShaderCache{};
     std::vector<std::wstring> choiceIcons;
     std::wstring labelIcon;
     bool dividerBefore{};

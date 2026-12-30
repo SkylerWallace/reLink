@@ -110,7 +110,14 @@ void LibraryPage::Insert(Registry& mods) {
     }
     mods.insert(mods.begin(), page);
 }
+static bool cacheTest{};
+static int schedules{};
 namespace startup {
+shader_cache::Rebuild ShaderRebuild(const wchar_t* owner,bool schedule) noexcept {
+    assert(cacheTest && !wcscmp(owner,L"lighting"));
+    if (schedule) ++schedules;
+    return schedules ? shader_cache::Rebuild::Scheduled : shader_cache::Rebuild::Available;
+}
 bool safe{}, recoveryShown{};
 uintptr_t recoveryOwner{};
 bool Safe() noexcept { return safe; }
@@ -292,6 +299,15 @@ Registry DiscoverMods(bool) noexcept {
     }
     mod.readOnly = inventory;
     if (tabTest) mod.provider=&tabProvider.base.base.base;
+    if (cacheTest) {
+        static const RF_PageField rebuild{L"rebuild",nullptr,nullptr,RF_PAGE_REBUILD_SHADER_CACHE};
+        static const RF_SettingsPage page{sizeof(RF_SettingsPage),RF_SETTINGS_PAGE_V1,L"lighting",L"Lighting",
+            L"Adjust lighting",L"Author",L"1",L"graphics",&rebuild,0,1,
+            [](int*,uint32_t){return 1;},[](const int*,const int*,uint32_t){return 1;}};
+        mod.fields.clear();
+        mod.provider=&page;
+        return {mod};
+    }
     if (bindingTest) {
         static RF_SettingsPage page{};
         page.fields=bindingFields;
@@ -1028,6 +1044,38 @@ int main() {
         assert(EditorKey(menu,"R",false) && bound==45);
         assert(PageKey(menu,true,false) && PageKey(menu,true,false));
         bindingTest=nativeDialogs=false;
+    }
+    {
+        cacheTest=nativeDialogs=true;
+        auto page=*DiscoverMods(false).front().provider;
+        auto field=page.fields[0];
+        page.fields=&field;
+        field.initial=1;
+        assert(!pages::Register(&page,true));
+        field.initial=0;
+        assert(pages::Register(&page,true));
+        --pages::used;
+        Begin(7);
+        assert(Before(Category(PressCategory,7))==Action::Open);
+        Before(Category(PressCategory,0));
+        Before(Category(PressOption,0));
+        assert(answer && settings::ui::confirmLabel==L"Schedule" && !schedules);
+        assert(settings::ui::confirmationText.find(L"Rebuild Shader Cache on Next Launch?")==0);
+        Reply(0);
+        assert(!schedules);
+        nativeDialogs=false;
+        Before(Category(PressOption,0));
+        assert(!answer && rowLabel==L"Rebuild shader cache on next launch?");
+        Before(Category(PressChoice,0));
+        assert(!schedules);
+        nativeDialogs=true;
+        Before(Category(PressOption,0));
+        Reply(1);
+        assert(schedules==1);
+        Before(Category(PressOption,0));
+        assert(!answer && schedules==1);
+        assert(PageKey(menu,true,false) && PageKey(menu,true,false));
+        cacheTest=nativeDialogs=false;
     }
     {
         settings::ui::TabStrip strip;

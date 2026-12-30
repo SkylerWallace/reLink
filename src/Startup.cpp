@@ -20,6 +20,7 @@ struct Session {
     bool enabled{}, safe{};
     bool failed{}, finished{}, captured{};
     shader_cache::Transition cache;
+    shader_cache::Owners cacheOwners;
     std::mutex io;
 };
 Session session;
@@ -188,10 +189,26 @@ void PrepareShaderCache(const Registry& mods) noexcept {
         using shader_cache::Action;
         auto action=session.cache.Prepare(shader_cache::SavedFolder(),bin,active);
         if (action==Action::Unchanged && active.empty()) return;
+        if (action!=Action::Deferred) session.cacheOwners=active;
         const char* result=action==Action::Removed ? "removed" : action==Action::Absent ? "absent" :
             action==Action::Resuming ? "pending" : action==Action::Unchanged ? "unchanged" : "deferred";
         Trace("Shader cache %s owners=%zu",result,active.size());
     } catch (...) { Trace("Shader cache deferred, discovery unavailable"); }
+}
+
+shader_cache::Rebuild ShaderRebuild(const wchar_t* owner, bool schedule) noexcept {
+    using shader_cache::Rebuild;
+    try {
+        std::lock_guard lock(session.io);
+        if (!owner || session.safe || session.failed || !session.finished || !session.captured ||
+            isolation::Current().Locked()) return Rebuild::Unavailable;
+        for (const auto& entry:session.cacheOwners) if (!_wcsicmp(entry.first.c_str(),owner)) {
+            const auto result=shader_cache::Request(shader_cache::SavedFolder(),session.cacheOwners,schedule);
+            if (schedule) Trace("Shader cache rebuild requested by %ls scheduled=%d",owner,result==Rebuild::Scheduled);
+            return result;
+        }
+    } catch (...) {}
+    return Rebuild::Unavailable;
 }
 
 void Capture(const Registry& mods) noexcept {

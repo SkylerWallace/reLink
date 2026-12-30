@@ -209,6 +209,12 @@ Loadout only. The player's full mod combination remains unverified.
 
 ### Shader cache revisions
 
+- On an active owner's page, cancel **Rebuild Shader Cache on Next Launch**.
+  Verify the cache and state record are unchanged. Choose Schedule, reopen
+  the page, and check Scheduled. Confirm only the record changed. Restart,
+  check for one removal and a confirmed replacement, and launch again to
+  verify the cache is kept. Check the inline confirmation in the field.
+
 Use two disposable Steam roots with private `-UserDir` folders. Start with
 a copy of a working cache, a decoy file, portable profiles, and one clean
 installation per DLL layout. Record the mapped DLL, pre-mount trace, file

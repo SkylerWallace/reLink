@@ -101,7 +101,7 @@ Owners Decode(const std::string& bytes, std::string& phase) {
     Owners owners;
     std::istringstream in(bytes);
     std::string header,id,revision,proxy;
-    Require(bool(in>>header>>phase) && header=="RLSC1" && (phase=="applied" || phase=="pending"));
+    Require(bool(in>>header>>phase) && header=="RLSC1" && (phase=="applied" || phase=="pending" || phase=="requested"));
     while (in>>id>>revision>>proxy)
         Require(owners.emplace(fs::u8path(id).wstring(),std::make_pair(fs::u8path(revision).wstring(),
                 proxy=="-" ? std::wstring{} : fs::u8path(proxy).wstring())).second);
@@ -116,6 +116,24 @@ std::string ReadState(const fs::path& path) {
     file.Check();
     return ReadConfig(path);
 }
+}
+
+Rebuild Request(const fs::path& saved, const Owners& active, bool schedule) noexcept {
+    try {
+        Require(saved.filename()==L"Saved" && !active.empty());
+        const auto folder=saved/L"reLink";
+        CheckDataPath(folder,false);
+        Handle lock{CreateFileW((folder/L"ShaderCache.lock").c_str(),GENERIC_READ,0,nullptr,OPEN_EXISTING,
+                                FILE_FLAG_OPEN_REPARSE_POINT,nullptr)};
+        lock.Check();
+        const auto file=folder/L"ShaderCache.txt";
+        std::string phase;
+        Require(Decode(ReadState(file),phase)==active);
+        if (phase=="requested") return Rebuild::Scheduled;
+        if (!schedule) return Rebuild::Available;
+        Require(WriteConfig(file,Encode(active,"requested")));
+        return Rebuild::Scheduled;
+    } catch (...) { return Rebuild::Unavailable; }
 }
 
 Action Transition::Prepare(const fs::path& saved,const fs::path& bin,const Owners& owners) noexcept {
@@ -134,7 +152,7 @@ Action Transition::Prepare(const fs::path& saved,const fs::path& bin,const Owner
         auto before=ReadState(file);
         std::string phase;
         auto prior=before.empty() ? Owners{} : Decode(before,phase);
-        if (prior==owners && phase!="pending") return Action::Unchanged;
+        if (prior==owners && (before.empty() || phase=="applied")) return Action::Unchanged;
         // Losing only the manifest does not unload an executable-side DLL.
         for (const auto& [id,request]:prior) {
             if (owners.count(id) || request.second.empty()) continue;

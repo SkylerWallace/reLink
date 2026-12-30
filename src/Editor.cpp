@@ -27,6 +27,13 @@ constexpr float choiceHeight = 49.f;
 constexpr float choiceBottom = 780.f;
 bool editorsRegistered = false;
 
+const std::wstring& SettingHelp(const Field& field) {
+    static const std::wstring scheduled=L"Scheduled. Close the game and start it again with reLink to rebuild the shared shader cache.";
+    static const std::wstring unknown=L"Cannot verify shader cache ownership. Check the reLink log and restart the game.";
+    if (field.rebuildShaderCache && field.saved) return field.saved==1 ? scheduled : unknown;
+    return field.help;
+}
+
 bool Preference(const Field& field) {
     return !field.action && field.command == Command::None;
 }
@@ -164,6 +171,13 @@ bool Editor::Navigate(int key) {
 bool Editor::Change(int row,int value,bool all,bool restore) {
     if (!tree.api) {
         auto& target=mods[selected].menuPage>=0 ? mods[mods[selected].menuPage] : mods[selected];
+        if (!all && target.provider && target.Contains(row) && target.fields[row].rebuildShaderCache) {
+            if (mode!=Mode::ConfirmValue || restore ||
+                startup::ShaderRebuild(target.provider->id,true)!=shader_cache::Rebuild::Scheduled) return false;
+            target.fields[row].saved=target.fields[row].active=1;
+            UpdateJoinedView();
+            return true;
+        }
         const auto& scope=rows.tab>=0 ? target.tabs[rows.tab].id : rows.scope;
         const bool saved=all ? RestoreAllDefaults(target,scope) : Commit(target,row,value);
         RefreshClientOptions(target);
@@ -300,7 +314,7 @@ void Editor::Hints(bool open) {
         }
         const auto* row=mod.Contains(focused) ? &mod.fields[focused] : nullptr;
         const bool report=mod.framework && row && row->directory==-5;
-        const bool info=(row && row->command==Command::Enabled && mod.StartupLocked()) ||
+        const bool info=(row && row->rebuildShaderCache && row->saved) || (row && row->command==Command::Enabled && mod.StartupLocked()) ||
             (mod.readOnly && !report && !(mod.inspect && row && !row->id.empty())) ||
             (mod.framework && row && row->directory==-3);
         const wchar_t* confirm=L"Confirm";
@@ -308,6 +322,7 @@ void Editor::Hints(bool open) {
             if (rows.Link(focused) || (row && row->column==ActionKind::Page)) confirm=L"Open";
             else if (row && row->column==ActionKind::Folder)
                 confirm=mod.framework || row->presentation==Presentation::Button ? L"Browse" : L"Choose";
+            else if (row && row->rebuildShaderCache) confirm=L"Schedule";
             else if (row && row->column==ActionKind::Apply) confirm=report ? L"Create" : L"Apply";
         }
         if (Capturing()) shortcut.Actions(menu,capture.device==RF_PAGE_CONTROLLER ?
@@ -424,6 +439,12 @@ bool Editor::Open(int count, int index) {
     rows={};
     selected = index;
     RefreshClientOptions(mods[selected]);
+    auto& page=mods[selected].menuPage>=0 ? mods[mods[selected].menuPage] : mods[selected];
+    if (page.provider) for (auto& field:page.fields) if (field.rebuildShaderCache) {
+        const auto status=startup::ShaderRebuild(page.provider->id,false);
+        field.saved=field.active=status==shader_cache::Rebuild::Scheduled ? 1 :
+            status==shader_cache::Rebuild::Available ? 0 : 2;
+    }
     UpdateJoinedView();
     focused = 0;
     const auto& mod = Current();
@@ -626,6 +647,8 @@ bool Editor::Render(const Event& e) {
             return draw(field.choices[field.saved]) &&
                    ui::SetHelp(button, field.help.c_str());
         }
+        if (field.rebuildShaderCache && field.saved)
+            return draw(field.choices[field.saved]) && ui::SetHelp(button,SettingHelp(field).c_str());
         const auto policy = field.blocked ? L"Blocked. " : field.Pending() ? L"Restart pending. " :
             field.apply == Apply::Restart ? L"Requires restart. " : field.apply == Apply::Live ? L"Live. " : L"";
         const auto help = policy + field.help;
@@ -656,7 +679,9 @@ bool Editor::Render(const Event& e) {
                 ui::SetHelp(ui::Find(e.cell,"SelectBtn"),target.help.c_str());
         }
         wchar_t prompt[192]{};
-        if (mode==Mode::ConfirmValue)
+        if (mode==Mode::ConfirmValue && target.rebuildShaderCache)
+            _snwprintf_s(prompt,_TRUNCATE,L"%s? %s",target.label.c_str(),target.help.c_str());
+        else if (mode==Mode::ConfirmValue)
             _snwprintf_s(prompt,_TRUNCATE,L"Apply %s? %s",(target.hotkey ? bindingLabel : target.choices[requested]).c_str(),
                          (target.hotkey && !bindingWarning.empty() ? bindingWarning : target.help).c_str());
         else if (mode == Mode::Restart) {
@@ -709,7 +734,8 @@ const Field& Editor::ActiveField() const {
     static const Field apply{L"", L"", L"", Control::Dropdown, {L"Cancel", L"Apply"}};
     static const Field add{L"", L"", L"", Control::Dropdown, {L"Add Disabled", L"Add and Enable", L"Cancel"}};
     if (mode == Mode::Input || mode==Mode::Capture) return input.view;
-    if (mode == Mode::ConfirmValue) return apply;
+    static const Field schedule{L"", L"", L"", Control::Dropdown, {L"Cancel", L"Schedule"}};
+    if (mode == Mode::ConfirmValue) return Current().fields[edit.row].rebuildShaderCache ? schedule : apply;
     if (mode == Mode::Directory) return libraries.adding ? add : apply;
     if (mode == Mode::Restart) return resetAll ? reset : restart;
     if (mode == Mode::ConfirmAll) return confirm;
@@ -846,7 +872,9 @@ bool Editor::Begin(int row, Mode next) {
         auto& mod = Current();
         auto& target = mod.fields[row];
         std::wstring prompt;
-        if (mode==Mode::ConfirmValue)
+        if (mode==Mode::ConfirmValue && target.rebuildShaderCache)
+            prompt=target.label+L"?\n"+target.help;
+        else if (mode==Mode::ConfirmValue)
             prompt=target.label+L"\n"+(target.hotkey ? bindingLabel : target.choices[requested])+L"?\n"+
                    (target.hotkey && !bindingWarning.empty() ? bindingWarning : target.help);
         else prompt=mode == Mode::Directory ? libraries.question : resetAll ? L"Restore all settings for " + ((Nested() || rows.tab>=0) ? Caption() : mod.DisplayName()) + L"?" :
@@ -873,8 +901,10 @@ bool Editor::Begin(int row, Mode next) {
     // and any game conflict visible while either inline choice is selected.
     const bool keyboard=mode==Mode::ConfirmValue && original.hotkey==RF_PAGE_KEYBOARD;
     if (keyboard && !bindingWarning.empty()) ui::Notice(menu,notice,bindingWarning.c_str(),lightBackground);
+    const bool rebuild=mode==Mode::ConfirmValue && original.rebuildShaderCache;
+    if (rebuild) ui::Notice(menu,notice,original.help.c_str(),lightBackground);
     const bool heading = mode == Mode::Value ||
-        ui::SetText(title, keyboard ? (L"Apply "+bindingLabel+L"?").c_str() :
+        ui::SetText(title, rebuild ? L"Rebuild shader cache on next launch?" : keyboard ? (L"Apply "+bindingLabel+L"?").c_str() :
             mode == Mode::Directory || mode==Mode::ConfirmValue ? L"Apply changes?" :
             mode == Mode::Restart ? L"Restart required" : L"Restore all settings?");
     const bool ok = heading && (slider
@@ -1112,7 +1142,8 @@ bool Editor::Finish(bool save) {
             busy = false;
             return Begin(row, Mode::Restart);
         }
-        if (!resetAll && target.confirmNondefault && requested!=target.saved && requested!=target.initial) {
+        if (!resetAll && (target.rebuildShaderCache ||
+            (target.confirmNondefault && requested!=target.saved && requested!=target.initial))) {
             if (field.type==Control::Slider && !ui::Panel(gaugePanel,false)) { busy=false; return false; }
             busy=false;
             return Begin(row,Mode::ConfirmValue);
@@ -1292,6 +1323,7 @@ void Editor::Option(const Event& native) {
                 return;
             }
         if (mod.readOnly || (mod.fields[e.index].command==Command::Enabled && mod.StartupLocked())) return;
+        if (mod.fields[e.index].rebuildShaderCache && mod.fields[e.index].saved) return;
         if (mod.framework && mod.fields[e.index].directory == -3) return;
         if (mod.framework && mod.fields[e.index].directory == -1)
             failed = !DirectoryEdit(e.index, 0, false, true);

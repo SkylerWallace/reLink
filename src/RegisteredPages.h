@@ -82,12 +82,18 @@ inline bool Register(const RF_SettingsPage* p, bool duringStartup=false) {
     // An external editor can expose a single launch button without a
     // synthetic preference. Keep ordinary page validation below.
     if (!p->preferences && (p->version!=RF_SETTINGS_PAGE_V1 || !p->count ||
-        (!Hotkey(p->fields[0].flags) && (p->count!=1 ||
+        (!Hotkey(p->fields[0].flags) && p->fields[0].flags!=RF_PAGE_REBUILD_SHADER_CACHE && (p->count!=1 ||
         p->fields[0].flags!=(RF_PAGE_DROPDOWN|RF_PAGE_BUTTON))))) return false;
     for (unsigned i=0;i<used;++i) if (!_wcsicmp(providers[i]->id,p->id)) return false;
     for (unsigned i=0;i<p->count;++i) {
         const auto& f=p->fields[i];
         for (unsigned j=0;j<i;++j) if (!_wcsicmp(p->fields[j].id,f.id ? f.id : L"")) return false;
+        if (f.flags==RF_PAGE_REBUILD_SHADER_CACHE) {
+            if (i<p->preferences || !Identifier(f.id) || f.label || f.help || f.action ||
+                f.choices || f.count || f.initial || f.folderMask || f.immediateMask) return false;
+            for (unsigned j=0;j<i;++j) if (p->fields[j].flags==f.flags) return false;
+            continue;
+        }
         if (Hotkey(f.flags)) {
             if (i<p->preferences || !f.action || !Identifier(f.id) || !Text(f.label,32) ||
                 !Text(f.help,160) || f.choices || f.count || f.folderMask || f.immediateMask ||
@@ -120,6 +126,16 @@ inline bool Register(const RF_SettingsPage* p, bool duringStartup=false) {
 inline Field MakeField(const RF_PageField& spec, bool title) {
     Field field;
     field.id=spec.id;
+    if (spec.flags==RF_PAGE_REBUILD_SHADER_CACHE) {
+        field.label=L"Rebuild Shader Cache on Next Launch";
+        field.help=L"The game will rebuild its shared shader cache the next time you start it. Startup may take longer.";
+        field.action=field.rebuildShaderCache=true;
+        field.type=Control::Dropdown;
+        field.presentation=Presentation::Button;
+        field.column=ActionKind::Apply;
+        field.choices={L"Schedule",L"Scheduled",L"Unavailable"};
+        return field;
+    }
     field.label=spec.label;
     field.help=spec.help;
     field.type=(spec.flags&RF_PAGE_TOGGLE) ? Control::Toggle : Control::Dropdown;
@@ -176,6 +192,7 @@ inline void Add(Registry& mods) {
 }
 
 inline bool Action(Field& field, const RF_PageField& spec, int choice, const wchar_t* folder) {
+    if (!spec.action) return false;
     wchar_t help[256]{};
     if (field.hotkey && choice>=0 && (!hotkeys::Valid(field.hotkey,choice) ||
         Match(field.hotkey,choice,&spec))) return false;
@@ -208,7 +225,7 @@ inline void Actions(Registry& mods, bool title) {
                 field.column=ActionKind::Folder;
             field.saved=field.initial;
             field.active=field.initial;
-            Action(field,p.fields[j],-1,nullptr);
+            if (!field.rebuildShaderCache) Action(field,p.fields[j],-1,nullptr);
             mod.restart|=field.apply==Apply::Restart;
             mod.fields.push_back(std::move(field));
         }

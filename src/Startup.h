@@ -1,5 +1,6 @@
 #pragma once
 #include "Controls.h"
+#include "ShaderCache.h"
 
 namespace settings::mcm::startup {
 enum class Result { Restarting, ManualRestart, Failed };
@@ -9,6 +10,7 @@ bool Safe() noexcept;
 void Note(const wchar_t* kind, const wchar_t* name) noexcept;
 void Capture(const Registry& mods) noexcept;
 void Failed() noexcept;
+shader_cache::Rebuild ShaderRebuild(const wchar_t* owner, bool schedule) noexcept;
 void PrepareShaderCache(const Registry& mods) noexcept;
 bool Incomplete() noexcept;
 // True exactly once when the game can present the safe-mode menu.

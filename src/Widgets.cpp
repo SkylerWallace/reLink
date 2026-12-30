@@ -31,6 +31,8 @@ namespace settings::ui {
 namespace {
 namespace ue = rebirth_addr;
 constexpr auto scrollType = "EndVirtualScrollBox";
+constexpr auto canvasSlot = "EndCanvasPanelSlot";
+struct RowBounds { float x,y,width,height,left,top,right,bottom,alignX,alignY; };
 
 // Candidate x64 UE4.26 reflection layout, shared with rebirth_addr. Resolve
 // game-specific fields by name and validate live identities before dispatch.
@@ -54,7 +56,7 @@ T Read(Obj address) {
 }
 
 // A list rebuild can perform thousands of identical reflection lookups.
-// Share only immutable metadata for one synchronous call and its callbacks.
+// Share metadata and embedded art for one synchronous call and its callbacks.
 struct ReflectionBatch {
     struct Type { std::string name; Obj cls; };
     struct Field { Obj cls; std::string name; int offset; };
@@ -63,7 +65,9 @@ struct ReflectionBatch {
     std::vector<Field> fields;
     std::vector<Call> calls;
     std::vector<std::pair<Obj,Obj>> parents;
-    Obj gameplay{};
+    struct Art { const unsigned char* data; int length; Obj texture; };
+    std::vector<Art> art;
+    Obj gameplay{}, rendering{};
     int depth{};
 };
 thread_local ReflectionBatch batch;
@@ -166,6 +170,12 @@ bool Compatible(Obj method, const char* type, const char* function) {
         return Matches(method, {{0,8,"ClassProperty"}, {8,8,"ObjectProperty"}, {16,8,"ObjectProperty"}});
     if (!std::strcmp(function, "ImportBufferAsTexture2D"))
         return Matches(method, {{0,8,"ObjectProperty"}, {8,16,"ArrayProperty"}, {24,8,"ObjectProperty"}});
+    if (!std::strcmp(type,"EndImage") && !std::strcmp(function,"SetBrush")) {
+        const auto size=Read<uint16_t>(method+parameterSize);
+        return size && size<=256 && Matches(method,{{0,size,"StructProperty"}});
+    }
+    if (!std::strcmp(type,"EndCanvasPanelSlot") && !std::strcmp(function,"SetZOrder"))
+        return Matches(method,{{0,4,"IntProperty"}});
     if (!std::strcmp(function, "SetBrushFromTexture"))
         return Matches(method, {{0,8,"ObjectProperty"}, {8,1,"BoolProperty"}});
     if (!std::strcmp(function, "AddChildToCanvas"))
@@ -339,7 +349,8 @@ WidgetBatch::~WidgetBatch() {
         batch.fields.clear();
         batch.calls.clear();
         batch.parents.clear();
-        batch.gameplay = 0;
+        batch.art.clear();
+        batch.gameplay = batch.rendering = 0;
     }
 }
 
@@ -1117,15 +1128,34 @@ bool Place(Obj canvas, Obj widget, float x, float y, float width, float height) 
            Visibility(widget, 3);
 }
 
-bool TextureImage(Obj menu, const unsigned char* data, int length, Obj& image) {
+Obj ImportTexture(Obj menu, const unsigned char* data, int length) {
     int cursor = 0;
-    const auto library = ue::live_find_instance("KismetRenderingLibrary", "Default__KismetRenderingLibrary", cursor);
+    const auto library = batch.rendering ? batch.rendering :
+        ue::live_find_instance("KismetRenderingLibrary", "Default__KismetRenderingLibrary", cursor);
+    if (batch.depth) batch.rendering = library;
     struct { Obj world; const unsigned char* bytes; int size, capacity; Obj texture; }
         args{menu, data, length, length, 0};
-    if (!Invoke(library, "KismetRenderingLibrary", "ImportBufferAsTexture2D", &args, sizeof args) ||
-        !IsA(args.texture, "Texture2D")) return false;
+    return Invoke(library, "KismetRenderingLibrary", "ImportBufferAsTexture2D", &args, sizeof args) &&
+           IsA(args.texture, "Texture2D") ? args.texture : 0;
+}
+
+bool TextureImage(Obj menu, const unsigned char* data, int length, Obj& image, bool embedded=true) {
+    // SetItemCount and RefreshItems can build the same rows twice. Share
+    // only immutable DLL resources, never author buffers or widget state.
+    Obj texture{};
+    if (embedded && batch.depth) for (const auto& art : batch.art) {
+        if (art.data==data && art.length==length && IsA(art.texture,"Texture2D")) {
+            texture=art.texture;
+            break;
+        }
+    }
+    if (!texture) {
+        texture=ImportTexture(menu,data,length);
+        if (!texture) return false;
+        if (embedded && batch.depth) batch.art.push_back({data,length,texture});
+    }
     image = Spawn(menu, "EndImage");
-    struct { Obj texture; uint8_t matchSize; } brush{args.texture, 0};
+    struct { Obj texture; uint8_t matchSize; } brush{texture, 0};
     return Invoke(image, "EndImage", "SetBrushFromTexture", &brush, 9);
 }
 
@@ -1190,7 +1220,7 @@ bool Picture(Obj menu, Obj canvas, const mcm::Mod& mod, Obj& image,const std::ws
         return true;
     }
     const auto data=preview.empty() ? mcm::ReadBanner(mod) : mcm::ReadArtwork(mod,preview);
-    if (data.empty() || !TextureImage(menu,data.data(),static_cast<int>(data.size()),image)) return false;
+    if (data.empty() || !TextureImage(menu,data.data(),static_cast<int>(data.size()),image,false)) return false;
     // ReadArtwork has already bounded both big-endian PNG dimensions to 1024.
     if (split) return fit(data[18]*256+data[19],data[22]*256+data[23]);
     const bool square=!std::memcmp(data.data()+16,data.data()+20,4);
@@ -1748,7 +1778,7 @@ bool LabelIcon(Obj cell,const wchar_t* path,bool divider) {
     return path && PlaceIcon(cell,Find(cell,"All_BattleSetting_Btn"),path,true);
 }
 
-void RemoveHeader(Obj (&widgets)[4]) {
+void RemoveHeader(Obj (&widgets)[5]) {
     for (auto& item:marks) item.Remove();
     marks.clear();
     for (auto& widget : widgets) Detach(widget);
@@ -1788,7 +1818,7 @@ std::wstring HeaderTitle(const mcm::Mod& mod) {
     return line;
 }
 
-static bool SolidImage(Obj menu,Obj canvas,Obj& image,float width,float height,bool foreground=false,float x=0,float y=0) {
+static bool SolidImage(Obj menu,Obj canvas,Obj& image,float width,float height,bool foreground=false,float x=0,float y=0,float alpha=.92f) {
     // A solid white texel avoids inheriting an empty stock brush.
     static constexpr unsigned char pixel[]={
         137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,
@@ -1797,7 +1827,7 @@ static bool SolidImage(Obj menu,Obj canvas,Obj& image,float width,float height,b
         9,251,3,253,251,94,107,43,0,0,0,0,73,69,78,68,
         174,66,96,130
     };
-    float color[]{.008f,.025f,.065f,.92f};
+    float color[]{.008f,.025f,.065f,alpha};
     if (foreground) for (float& channel:color) channel=1.f;
     if (TextureImage(menu,pixel,sizeof pixel,image) &&
         Invoke(image,"EndImage","SetColorAndOpacity",color,sizeof color) &&
@@ -1806,7 +1836,59 @@ static bool SolidImage(Obj menu,Obj canvas,Obj& image,float width,float height,b
     return false;
 }
 
-bool ShowHeader(Obj menu, const mcm::Mod& mod, Obj (&widgets)[4], bool light,bool split) {
+// Use the game's own framed, nine-slice Options brush. Let its native
+// setter copy the Slate resource and linked colors into the new image.
+static bool OptionsGlass(Obj source,Obj image) {
+    if (!IsA(source,"EndImage") || !IsA(image,"EndImage")) return false;
+    Obj native{};
+    const auto setter=ue::live_find_function("EndImage","SetBrush",&native);
+    if (!ue::live_object_valid(setter)) return false;
+    const auto size=Read<uint16_t>(setter+parameterSize);
+    if (!size || size>256 || Method("EndImage","SetBrush",size)!=setter) return false;
+    const auto brush=Member(WidgetClass("EndImage"),"Brush","StructProperty",size);
+    if (!brush) return false;
+    const auto type=Read<Obj>(brush+0x78);
+    if (!ue::live_object_valid(type) || type!=Read<Obj>(Read<Obj>(setter+properties)+0x78) ||
+        std::strcmp(Name(type),"SlateBrush") || Read<int>(type+structSize)!=size) return false;
+    // SetBrush takes a const reference. Pass the verified, live property
+    // only for this synchronous native call. Never alias it into a widget.
+    return Invoke(image,"EndImage","SetBrush",reinterpret_cast<void*>(source+Read<int>(brush+fieldOffset)),size);
+}
+
+static void FieldGlass(Obj menu,Obj canvas,Obj& header,Obj& backing) {
+    const auto list=Find(menu,"Options_List");
+    const auto source=Find(list,"Bg_3");
+    const auto slot=Property(source,"Slot");
+    const auto parent=Property(slot,"Parent");
+    if (!IsA(source,"EndImage") || !IsA(parent,"EndCanvasPanel") ||
+        parent!=Property(Property(list,"WidgetTree"),"RootWidget")) {
+        Trace("MCM native Options glass unavailable");
+        return;
+    }
+    constexpr float tint=.65f;
+    // Inherit the body's anchors so that short pages, tabs, and split
+    // previews track the native panel without a second row count.
+    using Glass=GlassLayout;
+    RowBounds box{};
+    if (Invoke(slot,canvasSlot,"GetLayout",&box,sizeof box)) {
+        Glass::InsetAxis(box.x,box.width,box.left!=box.right,box.alignX);
+        Glass::InsetAxis(box.y,box.height,box.top!=box.bottom,box.alignY);
+        int behind=-1;
+        if (!SolidImage(menu,parent,backing,1,1,false,0,0,tint) ||
+            !Invoke(Property(backing,"Slot"),canvasSlot,"SetZOrder",&behind,4) ||
+            !Invoke(Property(backing,"Slot"),canvasSlot,"SetLayout",&box,sizeof box))
+            Detach(backing);
+    }
+    header=Spawn(menu,"EndCanvasPanel");
+    Obj shade{},frame=Spawn(menu,"EndImage");
+    constexpr auto pad=Glass::inset;
+    if (!OptionsGlass(source,frame) || !Place(canvas,header,Glass::x,Glass::y,Glass::width,Glass::height) ||
+        !SolidImage(menu,header,shade,Glass::width-2*pad,Glass::height-2*pad,false,pad,pad,tint) ||
+        !Place(header,frame,0,0,Glass::width,Glass::height)) Detach(header);
+    Trace("MCM field glass header=%d body=%d",!!header,!!backing);
+}
+
+bool ShowHeader(Obj menu, const mcm::Mod& mod, Obj (&widgets)[5], bool light,bool field,bool split) {
     WidgetBatch draw;
     const auto canvas = Find(menu, "All_Options_Top");
     const auto font = Property(Find(menu, "Txt_Title"), "Font");
@@ -1815,6 +1897,7 @@ bool ShowHeader(Obj menu, const mcm::Mod& mod, Obj (&widgets)[4], bool light,boo
         Trace("MCM header canvas=%s font=%s", ClassName(canvas), ClassName(font));
         return false;
     }
+    if (field) FieldGlass(menu,canvas,widgets[3],widgets[4]);
     if (!split && (mod.banner || mod.thumbnail) && !Picture(menu, canvas, mod, widgets[2])) {
         Trace("MCM banner skipped");
         Detach(widgets[2]);
@@ -1823,9 +1906,6 @@ bool ShowHeader(Obj menu, const mcm::Mod& mod, Obj (&widgets)[4], bool light,boo
     const bool reserveImage=!split && (widgets[2] || std::any_of(mod.fields.begin(),mod.fields.end(),
         [](const auto& f){return !f.preview.empty();}));
     const float width=reserveImage ? 995.f : 1270.f;
-    // Add the backing before the text, clear of any banner and the tab strip.
-    if (light && !SolidImage(menu,canvas,widgets[3],width+26,92,false,502,104))
-        Trace("MCM header backing unavailable");
     for (int i = 0; i < 2; ++i) {
         auto& text = widgets[i];
         text = Spawn(menu, "EndTextBlock");
@@ -1864,8 +1944,6 @@ namespace {
 // Native action rows use a private canvas. Only the stock hit target and
 // list slot participate in input, focus, and scrolling. Save the original
 // slots by identity so the editor can borrow the same cells later.
-constexpr auto canvasSlot = "EndCanvasPanelSlot";
-struct RowBounds { float x,y,width,height,left,top,right,bottom,alignX,alignY; };
 // The virtual list owns the animated value cursor independently of each
 // button. Borrow only this list's current cursor and restore its exact scale.
 struct ActionCursor {
@@ -2339,20 +2417,43 @@ void FieldHelp::Show(Obj menu,const std::wstring& help) {
         auto font=Property(Find(menu,"Txt_Title"),"Font");
         if (!IsA(canvas,"EndCanvasPanel") || !IsA(font,"EndFont")) return;
         panel=Spawn(menu,"EndCanvasPanel");
-        Obj shade{};
-        if (!Place(canvas,panel,48,958,880,92) || !SolidImage(menu,panel,shade,880,92)) return Clear();
-        first=LayoutText(menu,panel,font,16,0,848);
-        second=LayoutText(menu,panel,font,16,41,848);
-        if (!first || !second) return Clear();
+        if (!Place(canvas,panel,x,top,width,2*lineHeight)) return Clear();
+        shade=GuideShade(menu,panel,width,lineHeight);
+        first=LayoutText(menu,panel,font,inset,0,textWidth);
+        second=LayoutText(menu,panel,font,inset,0,textWidth);
+        float pivot[]{0,0}, scale[]{FooterLayout::scale,FooterLayout::scale};
+        for (auto text : {first,second})
+            if (!text || !Invoke(text,"Widget","SetRenderTransformPivot",pivot,sizeof pivot) ||
+                !Invoke(text,"Widget","SetRenderScale",scale,sizeof scale)) return Clear();
     }
     auto line=help;
     for (auto& c:line) if (c<L' ') c=L' ';
-    // Balance long descriptions across two native, auto-fitting text blocks.
-    auto split=line.size()>60 ? line.rfind(L' ',line.size()/2) : line.npos;
-    if (split==0 || split==line.npos) split=line.size();
-    const bool two=split<line.size();
-    if (!SetText(first,line.substr(0,split).c_str()) || !Move(first,0,two ? 0.f : 20.f) ||
-        !SetText(second,two ? line.c_str()+split+1 : L"") || !Visibility(panel,3)) return Clear();
+    // Measure the native font, then size the same feathered strip used
+    // under the button prompts. Keep one-line tips on the lower baseline.
+    if (!Visibility(panel,3)) return Clear();
+    auto write=[](Obj text,const std::wstring& value) {
+        if (value.empty()) return Visibility(text,2) ? 0.f : -1.f;
+        uint8_t no=0,yes=1;
+        float desired[2]{};
+        if (!Visibility(text,3) || !SetText(text,value.c_str())) return -1.f;
+        if (Invoke(text,"EndTextBlock","SetAutoShrinkText",&no,1) &&
+            Invoke(text,"Widget","ForceLayoutPrepass",nullptr,0))
+            Invoke(text,"Widget","GetDesiredSize",desired,sizeof desired);
+        Invoke(text,"EndTextBlock","SetAutoShrinkText",&yes,1);
+        return desired[0]>0 ? desired[0] : textWidth;
+    };
+    float span=write(first,line);
+    if (span<0) return Clear();
+    const auto split=span>textWidth ? line.rfind(L' ',line.size()/2) : line.npos;
+    const bool two=split!=line.npos && split>0;
+    if (two) span=write(first,line.substr(0,split));
+    const auto other=write(second,two ? line.substr(split+1) : L"");
+    const float y=two ? 0.f : lineHeight;
+    if (span<0 || other<0 || !Move(first,0,y-5) || !Move(second,0,lineHeight-5)) return Clear();
+    const float extent=(std::max)(span,other)*FooterLayout::scale;
+    float size[]{(std::min)(width,extent+2*inset+extent*.12f),2*lineHeight-y};
+    if (shade && (!Move(shade,0,y) ||
+        !Invoke(Property(shade,"Slot"),canvasSlot,"SetSize",size,sizeof size))) Detach(shade);
     label=help;
     Trace("MCM field help lines=%d",two ? 2 : 1);
 }
@@ -2523,7 +2624,7 @@ struct NativeActionRow {
 
     bool Paint(RowStyle next, bool select) {
         const bool held = next == RowStyle::Held;
-        select = (select || held) && next != RowStyle::Heading && next != RowStyle::BackedHeading;
+        select = (select || held) && next != RowStyle::Heading;
         if (style == next && focused == select) return true;
         if (!Visibility(marker,select ? 3 : 2)) return false;
         if (style != next) {

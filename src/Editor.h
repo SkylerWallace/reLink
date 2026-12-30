@@ -15,7 +15,7 @@ void ConfirmEdit(uintptr_t owner, int index);
 struct Editor {
     Registry mods;
     int selected{};
-    uintptr_t header[4]{}, notice{};
+    uintptr_t header[5]{}, notice{};
     ui::FieldHelp helpStrip;
     ui::Footer shortcut;
     ui::SplitPreview split;

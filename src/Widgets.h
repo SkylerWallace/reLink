@@ -59,8 +59,27 @@ struct SearchBar {
               int matches, int total);
     void Clear();
 };
+// The native Options brush includes a transparent shadow outside the
+// silver frame. Keep the tint inside that frame on either kind of axis.
+struct GlassLayout {
+    static constexpr float inset=14.f;
+    static constexpr float x=493.f, y=90.f, width=1330.f, height=116.f;
+    static void InsetAxis(float& offset,float& span,bool stretched,float alignment) {
+        if (stretched) {
+            offset+=inset;
+            span+=inset; // Far margin on stretched slots.
+        } else {
+            offset+=inset*(1-2*alignment);
+            span-=2*inset;
+        }
+    }
+};
 struct FieldHelp {
-    Obj panel{}, first{}, second{};
+    Obj panel{}, first{}, second{}, shade{};
+    // Match the native key guide baseline. Grow a second line upwards.
+    static constexpr float x=16, inset=48, width=912, lineHeight=36;
+    static constexpr float top=FooterLayout::top-lineHeight;
+    static constexpr float textWidth=(width-2*inset)/FooterLayout::scale;
     std::wstring label;
     void Show(Obj menu,const std::wstring& help);
     void Clear();
@@ -141,7 +160,7 @@ Obj LoadPreviewTexture(const std::wstring& path);
 void RestoreCategoryImage(Obj cell);
 bool SetCategoryImage(Obj cell, Obj icon, int index, int gear, const wchar_t* path);
 void Dim(Obj text, bool dim);
-enum class RowStyle { Default, Action, Heading, BackedHeading, Muted, Held };
+enum class RowStyle { Default, Action, Heading, Muted, Held };
 // Scoped to one synchronous UI operation, including nested setup callbacks.
 struct WidgetBatch {
     WidgetBatch();
@@ -275,13 +294,13 @@ std::wstring CompactPath(const std::vector<std::wstring>& parts,Fits fits) {
     return parts.back(); // The text widget can ellipsize the leaf itself.
 }
 bool SetPath(Obj text,const std::vector<std::wstring>& parts,bool banner=false);
-bool ShowHeader(Obj menu, const mcm::Mod& mod, Obj (&widgets)[4], bool light,bool split);
+bool ShowHeader(Obj menu, const mcm::Mod& mod, Obj (&widgets)[5], bool light,bool field,bool split);
 bool LabelIcon(Obj cell,const wchar_t* path,bool divider=false);
 bool ChoiceIcon(Obj cell,const wchar_t* path);
 void VortexBadge(Obj cell);
 bool Indicator(Obj cell,mcm::Presentation style,bool checked,bool popup=false);
 void Preview(Obj menu,const mcm::Mod& mod,Obj& image,const std::wstring& name);
-void RemoveHeader(Obj (&widgets)[4]);
+void RemoveHeader(Obj (&widgets)[5]);
 Obj Child(Obj list, int index);
 bool Move(Obj object, float x, float y);
 bool Panel(Obj object, bool visible, float y = 0);

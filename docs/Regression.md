@@ -1586,8 +1586,12 @@ Changing Booth and the controller right stick.
   right margin, shading, native mouse and controller icons, and white
   or gold header contrast. The lower-left description should explain
   the highlighted item without framework navigation instructions.
-- Over bright scenery, check the mod name, description, and Mod Settings
-  divider. Highlight each Shader Injector row. Check the lower-left help,
+- Over bright scenery, check that the title and body use the native Options
+  glass with a darker tint. The Mod Settings divider should be transparent.
+  Compare short, long, and split pages. Reopen a mod several times, compare
+  preparation and draw times in the log, and check for duplicate backgrounds.
+  In stock Options check that the body tint has gone. Highlight each Shader
+  Injector row. Check single-line and wrapped help against the button guide,
   scheduled status, popup dismissal, and cleanup on Back. Open the editor
   with a controller and check both stick glyphs, the distinct right stick
   click, and the spacing of all seven actions on Xbox and PlayStation.

@@ -522,8 +522,10 @@ bool SplitPreview::Update(Obj,const mcm::Mod&,int index,int draft) {
     splitDraft=draft;
     return true;
 }
-bool ShowHeader(Obj, const mcm::Mod& mod, Obj (&widgets)[4], bool light,bool) {
+bool ShowHeader(Obj, const mcm::Mod& mod, Obj (&widgets)[5], bool light,bool field,bool) {
     assert(light == (origin == mcm::Origin::System));
+    assert(!field || light);
+    widgets[4]=field ? 101 : 0;
     assert(!widgets[0] && !headerCount);
     activeName = mod.name;
     ++headerCount;
@@ -544,10 +546,10 @@ bool ActionValue(Obj widget,mcm::ActionKind kind,const std::wstring& captionText
 void VortexBadge(Obj) {}
 bool Indicator(Obj,mcm::Presentation,bool,bool) { return true; }
 void Preview(Obj,const mcm::Mod&,Obj&,const std::wstring&) {}
-void RemoveHeader(Obj (&widgets)[4]) {
+void RemoveHeader(Obj (&widgets)[5]) {
     assert(widgets[0] == 99 && headerCount == 1);
     --headerCount;
-    widgets[0] = 0;
+    widgets[0] = widgets[4] = 0;
 }
 void Dim(Obj,bool) {}
 RowStyle rowStyle{};
@@ -788,6 +790,18 @@ int main() {
     buttons.rows[1] = {};
     assert(buttons.Hit(200,150) == -1);
     using settings::ui::FooterLayout;
+    using settings::ui::GlassLayout;
+    float offset=-14,span=-14;
+    GlassLayout::InsetAxis(offset,span,true,0);
+    assert(offset==0 && span==0);
+    offset=12; span=120;
+    GlassLayout::InsetAxis(offset,span,false,.5f);
+    assert(offset==12 && span==92);
+    assert(GlassLayout::y+GlassLayout::inset<110);
+    assert(GlassLayout::y+GlassLayout::height-GlassLayout::inset>180);
+    using settings::ui::FieldHelp;
+    assert(FieldHelp::x+FieldHelp::width<FooterLayout::Fit(0).StripLeft());
+    assert(FieldHelp::top+FieldHelp::lineHeight==FooterLayout::top);
     const auto single = FooterLayout::Fit(100), pair = FooterLayout::Fit(300);
     assert(FooterLayout::Fit(1320,true).width==1320 && FooterLayout::Fit(1320).width==970);
     assert(FooterLayout::Fit(3000,true).StripLeft()>0);
@@ -1974,7 +1988,9 @@ int main() {
     assert(FieldKey(menu,Key::Reset) && savedFavorites.count(L"example.field"));
     assert(guide.find(L"Unfavorite") != std::wstring::npos);
     assert(FieldKey(menu,Key::Reset) && savedFavorites.empty());
+    const auto beforeOpen=rowPasses;
     assert(FieldKey(menu,Key::Confirm) && optionCount==3);
+    assert(rowDepth==0 && rowPasses==beforeOpen+1);
     assert(settings::ui::fieldHelp==L"Tips");
     std::wstring worldLabel,worldValue,worldKeys;
     assert(settings::ui::splitVisible && settings::ui::splitIndex==0);

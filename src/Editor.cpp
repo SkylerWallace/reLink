@@ -440,6 +440,8 @@ void Editor::LayoutTabs(const Mod& mod,const std::wstring& active) {
 }
 
 bool Editor::Open(int count, int index) {
+    using Clock=std::chrono::steady_clock;
+    const auto start=Clock::now();
     if (visible || count <= 0 || index < 0 || index >= static_cast<int>(mods.size()) ||
         list != ui::Find(listPanel, "SettingList")) return false;
     parents.clear();
@@ -454,6 +456,11 @@ bool Editor::Open(int count, int index) {
             status==shader_cache::Rebuild::Available ? 0 : 2;
     }
     UpdateJoinedView();
+    // Share validated memory regions through synchronous row setup and
+    // selection. Start after provider calls, and release before returning.
+    rebirth_addr::LiveReadBatch reads;
+    ui::WidgetBatch draw;
+    const auto ready=Clock::now();
     focused = 0;
     const auto& mod = Current();
     stockCount = count;
@@ -461,7 +468,7 @@ bool Editor::Open(int count, int index) {
     visible = busy = true;
     failed = false;
     if (WantsSplit(mod,rows.scope)) split.Open(menu,mod,rows.scope);
-    inset = ui::ShowHeader(menu, mod, header, lightBackground,!!split.panel) ? 96.f : 0.f;
+    inset = ui::ShowHeader(menu, mod, header, lightBackground,fieldMode,!!split.panel) ? 96.f : 0.f;
     if (!inset) split.Clear(menu);
     LayoutTabs(mod);
     Trace("MCM page id=%ls header=%d banner=%d", mod.id.c_str(), inset > 0, header[2] != 0);
@@ -478,7 +485,9 @@ bool Editor::Open(int count, int index) {
     busy = false;
     if (ok && !failed) { ListenForMouse(menu); Artwork(focused); Hints(true); }
     if (ok && !failed && mod.framework) reportStart=ui::SampleGameFrames();
-    Trace("MCM settings open ok=%d fields=%zu", ok && !failed, mod.fields.size());
+    using Ms=std::chrono::duration<double,std::milli>;
+    Trace("MCM settings open ok=%d fields=%zu prepare=%.2fms draw=%.2fms", ok && !failed, mod.fields.size(),
+          Ms(ready-start).count(),Ms(Clock::now()-ready).count());
     return ok && !failed;
 }
 
@@ -592,7 +601,7 @@ bool Editor::Render(const Event& e) {
             rebirth_addr::LiveReadBatch reads;
             ui::Indicator(e.cell,Presentation::Native,false);
             if (divider) return ui::ActionRow(e.cell,rows.Position(e.index),
-                                              lightBackground ? ui::RowStyle::BackedHeading : ui::RowStyle::Heading,0,
+                                              ui::RowStyle::Heading,0,
                                               L"\u2014\u2014   Mod Settings   \u2014\u2014");
             const auto& field=mod.fields[e.index];
             std::wstring label=field.saved ? L"Enabled" : L"Disabled";

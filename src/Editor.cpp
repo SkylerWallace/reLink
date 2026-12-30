@@ -1277,7 +1277,7 @@ bool Editor::Key(const char* name, bool repeat) {
         !std::strcmp(name,"Gamepad_LeftStick_Up")) return Adjust(10);
     if (!std::strcmp(name,"Down") || !std::strcmp(name,"Gamepad_DPad_Down") ||
         !std::strcmp(name,"Gamepad_LeftStick_Down")) return Adjust(-10);
-    if (!std::strcmp(name, "Gamepad_FaceButton_Bottom")) {
+    if (!std::strcmp(name, ui::NativeAcceptRight() ? "Gamepad_FaceButton_Right" : "Gamepad_FaceButton_Bottom")) {
         if (!repeat && !Finish(true)) failed = true;
         return true;
     }

@@ -1,4 +1,5 @@
 #include "Controls.h"
+#include "../sdk/OverlayUI.h"
 #include "RegisteredPagesTests.h"
 #include "../examples/Native/BeaconClient.h"
 #include <algorithm>
@@ -43,6 +44,13 @@ int main(int argc, char** argv) {
         // without initializing Unreal or using the test executable's API.
         const auto dll = LoadLibraryW(fs::absolute(argv[2]).c_str());
         assert(dll);
+        const auto pointer=reinterpret_cast<RF_GetOverlayUIFn>(GetProcAddress(dll,"RF_GetOverlayUI"));
+        const auto bridge=reinterpret_cast<RF_GetOverlayBridgeFn>(GetProcAddress(dll,"RF_GetOverlayBridge"));
+        assert(pointer && bridge && !pointer(0) && !bridge(0));
+        const auto old=pointer(RF_OVERLAY_UI_V1);
+        const auto service=bridge(RF_OVERLAY_BRIDGE_V1);
+        assert(old && old->frame && old->frame2D && old->size>=sizeof(RF_OverlayUI));
+        assert(service && service->size>=sizeof(*service) && service->input && service->finish && service->mouse);
         const auto add=reinterpret_cast<RF_RegisterPage>(GetProcAddress(dll,"RF_RegisterSettingsPage"));
         assert(add && add(&native_test::page) && !native_test::reads);
         BeaconClient restarted;

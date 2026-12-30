@@ -160,6 +160,106 @@ uintptr_t InputQuery(const ue::ClassSites& system,const char* name) {
     }
     return InSection(target,32,".text") ? target : 0;
 }
+
+// The two predicates read the live key names. The setter selects opposite
+// physical keys for them. Only inspect its references, never call it.
+uintptr_t MenuReference(const ue::ClassSites& menu,const char* method,const char* pattern,
+                        unsigned span,unsigned next) {
+    const auto wrapper=ue::native(menu,method);
+    if (!wrapper || !InSection(wrapper.exec,span,".text")) return 0;
+    uintptr_t match{};
+    // Both signatures fit in a 20-byte window inside their wrapper.
+    for (auto p=wrapper.exec;p+20<=wrapper.exec+span;++p) {
+        if (!ue::pattern_at(p,pattern)) continue;
+        if (match) return 0;
+        match=p;
+    }
+    return match ? Relative(match+next) : 0;
+}
+}
+
+VirtualKeys FindVirtualKeys() {
+    const auto menu=ue::class_sites("EndMenuAPI");
+    if (!menu) return {};
+    constexpr auto compare="48 8B 05 ?? ?? ?? ?? 48 39 01 48 8B 5C 24 ?? 0F 94 C0 88 07";
+    const auto accept=MenuReference(menu,"Key_IsVirtualAccept",compare,0xc0,7);
+    const auto back=MenuReference(menu,"Key_IsVirtualBack",compare,0xc0,7);
+    const auto setter=MenuReference(menu,"SetVirtualAcceptRight",
+        "0F 95 C1 48 39 5F 20 0F 95 C3 48 01 5F 20 E8 ?? ?? ?? ??",0x78,19);
+    if (!accept || !back || !InSection(setter,0x63,".text")) return {};
+
+    // Steam 1.005: test bRight, load Right and Bottom, and conditionally
+    // assign both FKeys with the same copy operator. Resolve all RIP-relative
+    // operands inside that validated instruction sequence.
+    const auto p=setter+0x18;
+    if (!ue::pattern_at(p,
+        "84 C9 48 8D 35 ?? ?? ?? ?? 40 8A F9 48 8D 1D ?? ?? ?? ?? 48 8B D6 "
+        "48 8D 0D ?? ?? ?? ?? 48 0F 44 D3 E8 ?? ?? ?? ?? 40 84 FF "
+        "48 8D 0D ?? ?? ?? ?? 48 0F 44 DE 48 8B D3 48 8B 5C 24 30 "
+        "48 8B 74 24 38 48 83 C4 20 5F E9 ?? ?? ?? ??")) return {};
+    const auto copy=Relative(p+38);
+    if (!InSection(copy,1,".text") || Relative(p+75)!=copy ||
+        Relative(p+29)!=accept || Relative(p+48)!=back) return {};
+    VirtualKeys keys{accept,back,Relative(p+19),Relative(p+9)};
+    const uintptr_t addresses[]{keys.accept,keys.back,keys.bottom,keys.right};
+    for (unsigned i=0;i<4;++i) {
+        const auto key=addresses[i];
+        if (key%8 || !InSection(key,24,".data")) return {};
+        for (unsigned j=0;j<i;++j)
+            if (key<addresses[j]+24 && addresses[j]<key+24) return {};
+    }
+    return keys;
+}
+
+// Resolve the FGenericApplicationMessageHandler table from Slate's
+// constructor independently of its current callbacks. Verify the stock
+// analog, press, and release functions and their shared user lookup too.
+ControllerBinding FindController() {
+    const auto table=ue::run_rule(
+        "P48 8D 05 ?? ?? ?? ?? 41 83 C8 FF 48 89 86 18 01 00 00 4C 89 A6 20 01 00 00|@3|Tr");
+    constexpr unsigned analogSlot=17; // FGenericApplicationMessageHandler::OnControllerAnalog
+    if (!table || !InSection(table.address,(analogSlot+6)*sizeof(void*),".rdata")) return {};
+    auto slots=reinterpret_cast<void**>(table.address)+analogSlot;
+    if (slots[3]!=slots[5] || !InSection(uintptr_t(slots[3]),1,".text") ||
+        !InSection(uintptr_t(slots[4]),1,".text")) return {};
+    const char* patterns[]{
+        "48 89 5C 24 10 55 56 57 48 8D 6C 24 B9 B8 B0 00 00 00 E8 ?? ?? ?? ?? "
+        "48 2B E0 C5 F8 29 B4 24 A0 00 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 "
+        "48 89 45 27 48 8B F1 4C 8D 4D 07 48 8B 89 ?? ?? ?? ?? 48 8B DA C5 F9 EF C0 "
+        "C5 F8 28 F3 48 8B 01 48 89 55 07 48 8D 55 1F C5 FA 7F 45 0F FF 50 10",
+        "48 89 55 17 45 8A F1 48 8B DA C5 F9 EF C0 48 8B CE "
+        "4C 8D 4D 17 48 8D 55 2F C5 FA 7F 45 1F E8 ?? ?? ?? ?? 80 7D 33 00",
+        "48 89 55 CF 45 8A F9 48 8B DA C5 F9 EF C0 49 8B CE "
+        "4C 8D 4D CF 48 8D 55 1F C5 FA 7F 45 D7 E8 ?? ?? ?? ?? 33 F6 40 38 75 23"
+    };
+    ue::Result matches[3]{};
+    ue::scan_batch(patterns,matches,3);
+    if (!matches[0] || !matches[1] || !matches[2]) return {};
+    const auto press=matches[1].address-53, release=matches[2].address-51;
+    if (!InSection(press,128,".text") || !InSection(release,128,".text") ||
+        !ue::pattern_at(press,"48 89 5C 24 10 48 89 74 24 20 55 57 41 56 48 8D 6C 24 B9") ||
+        !ue::pattern_at(release,"48 89 5C 24 10 55 56 57 41 56 41 57 48 8D 6C 24 C9") ||
+        Relative(press+88)!=Relative(release+86) || !InSection(Relative(press+88),1,".text")) return {};
+
+    ControllerBinding result{slots,slots[0],slots[1],slots[2]};
+    if (!result) return {};
+    if (uintptr_t(result.analog)==matches[0].address && uintptr_t(result.press)==press &&
+        uintptr_t(result.release)==release) return result;
+
+    // Accept a complete, distinct set from a single loaded DLL. Refuse
+    // partial replacements, mixed owners, and mismatched game functions.
+    if (result.analog==result.press || result.analog==result.release || result.press==result.release)
+        return {};
+    void* owner{};
+    void* handlers[]{result.analog,result.press,result.release};
+    for (auto handler:handlers) {
+        MEMORY_BASIC_INFORMATION page{};
+        if (!VirtualQuery(handler,&page,sizeof page) || (owner && page.AllocationBase!=owner) ||
+            !hooks::External(handler)) return {};
+        owner=page.AllocationBase;
+    }
+    result.external=true;
+    return result;
 }
 
 PauseBinding FindPauseAction() {

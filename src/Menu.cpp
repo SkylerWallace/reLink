@@ -895,6 +895,22 @@ bool OpenFieldOptions(Obj menu) {
     return true;
 }
 
+bool OverlayFromController() { return editor.UsingController(); }
+bool ModsOpenForOverlay() { return screen.view.open && Current(); }
+
+// Run after the launch action unwinds. Restoring stock lists during a
+// synchronous settings callback would invalidate the active row.
+Obj LeaveModsForOverlay() {
+    ui::WidgetBatch draw;
+    if (editor.fieldMode || !screen.view.open || !Current() || screen.updating || editor.busy) return 0;
+    if (editor.visible) {
+        screen.pendingOptionRefresh=true;
+        if (!editor.Close()) return 0;
+    }
+    Show(false);
+    return screen.view.open ? 0 : screen.menu;
+}
+
 void CloseFieldOptions(Obj menu) {
     if (menu && screen.menu==menu) {
         editor.split.Clear(menu);

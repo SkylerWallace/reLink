@@ -44,6 +44,10 @@ rem The tests and any child processes must never read the player's profiles.
 set "LOCALAPPDATA=%TEMP%\reLink-%CONTROL_TEST%"
 mkdir "%LOCALAPPDATA%" || exit /b 1
 powershell.exe -NoProfile -File ..\tests\AuthorCheck.ps1 -Directory "%CONTROL_TEST%\Author" || exit /b 1
+cl %FLAGS% ..\tests\DualStartupTests.cpp /Fe:"%CONTROL_TEST%\DualStartupTests.exe" || exit /b 1
+for %%M in (basic editor older no-page rejected) do (
+    "%CONTROL_TEST%\DualStartupTests.exe" %%M || exit /b 1
+)
 cl %FLAGS% ..\tests\ControlTests.cpp %MANAGEMENT% /Fe:"%CONTROL_TEST%\ControlTests.exe" || exit /b 1
 pushd "%CONTROL_TEST%" || exit /b 1
 ControlTests.exe ..\..\examples\SampleMod\settings.json || exit /b 1

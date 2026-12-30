@@ -30,6 +30,7 @@ struct Editor {
     bool FieldKey(int move,int side,bool enter);
     void Hints(bool open);
     void SetController(bool active);
+    bool UsingController() const { return controller; }
     float inset{};
     ui::ScrollRegion scroll;
     Edit edit;

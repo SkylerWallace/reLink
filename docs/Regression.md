@@ -9,6 +9,14 @@ the packaged pair on 1.004 and 1.005 with controls for startup failures.
 [Batches 5.10 and 5.11](ReleaseCandidate.md) record the candidate hashes,
 original Reunion coexistence, field entry, and native recovery results.
 
+### Controller removal
+
+* Unplug while dragging. The virtual drag and guide should end, the editor
+  should stay open for the mouse, and reconnecting must not steal focus.
+  Check a brief interruption, a long idle period, and an explicit restart.
+  On native input, removal detection relies on the last visible gamepad
+  disappearing. Additional physical or virtual devices can obscure removal.
+
 ### Compatibility tools and hands-free field testing
 
 In a private Steam 1.005 copy, compare a plain Paks folder with at least
@@ -283,6 +291,40 @@ DLL to verify that the result is independent of the filename. RegistrationTests
 checks forwarding, protection restoration, and a changed slot. For field
 input, test with a forwarding XInputGetState import installed first. Verify
 one poll per request, stick movement, and release after closing the menu.
+
+### Native controller capture
+
+On Steam 1.005, check for `Controller input native=1 virtualKeys=1` and
+`Native controller events received` in the settings log. Test a native
+PlayStation controller with Steam Input off, then an XInput controller.
+
+1. In title Options, open Mods, adjust a slider once per D-pad tap, hold
+   to repeat, confirm, and cancel. Swap Confirm and Back in Rebirth and
+   repeat. Check the guide glyphs against the actions.
+2. In the field, open live settings while walking, stop, and navigate.
+   Launch a custom UI with Confirm. Check for no opening click, then
+   move, drag, scroll, and right-click. Press the right stick to middle-click,
+   hold it while scrolling, and release. Tilt left and right over a wide
+   panel, then up and down over a tall one. Check that a diagonal tilt
+   only scrolls the dominant axis. Neither the character nor the
+   camera should move, and no gameplay command should fire.
+3. Release the cursor with mapped Back while deflecting both sticks.
+   Keep holding them. Verify no movement or pause, try a fresh unrelated
+   button, then center and move the sticks again. Repeat by closing
+   the UI, losing focus, and launching with the mouse.
+4. Check the XInput fallback with the native dispatch unavailable.
+   Verify that a second player still controls their own character.
+
+### Custom editor compatibility
+
+Run a previous SDK client and a bridge-enabled client separately. Verify
+movement, dragging, both scroll axes, right-click, middle-click, and mouse
+handoff. A host without the bridge must keep the original pointer path.
+Open a main window and a palette in the same context. Collapse one, close
+the other, and confirm capture remains. Close the last window while holding
+a button. Check that the guide disappears, the held input stays isolated
+until release, and a fresh gameplay action works. Reopen the editor,
+then test focus loss, Back, and a renderer shutdown.
 
 In a separate Steam profile, use the co-op author's UE4SS configuration
 with GuiConsoleEnabled off and the generic SplitScreenMod disabled. Open
@@ -2058,6 +2100,26 @@ Keep older title-only results separate from checks of the current DLL.
 3. Scroll the wheel on a slider. Only the preview should change. Check
    minimum, maximum, and the one-setting case. Confirm with a left click,
    cancel with a right click. Verify the wheel navigates rows again.
+   Launch a registered overlay from both menus with Confirm held.
+   Check that the first click requires a new press, the native list stays
+   still during pointer input, and holding Back on close cannot exit the
+   underlying page. Repeat with a disconnected pad and a mouse.
+   For the pointer service, verify that the field menu closes and stock
+   title Options returns before the external window appears. Open with a
+   controller and check the lower-right native prompts, left-stick movement,
+   trigger precision, primary drag, secondary click, and right-stick scroll.
+   Move the mouse during a controller drag. Check that the virtual pointer,
+   slider value, and native guide stay put. Release a stray mouse button
+   and check again. Back, a mouse click, or scrolling must keep the window
+   open, remove the guide, end the controller drag, and return the pad to
+   gameplay. Check that the first click hits the physical mouse position
+   and that a mouse drag works immediately. Close the window and test focus
+   loss. Reopen with Enter, a click, and the standalone hotkey. None should
+   capture the controller. With an opted-in editor, click Use Controller Cursor
+   at the title and in the field. Check the window stays open, Mods stays
+   closed, prompts appear, and no input reaches gameplay. Release with Back,
+   request again, and close the last window. Check that older hosts hide the
+   button and ordinary hotkey launches still leave the pad alone.
    In title and field menus, check that a wheel notch moves one step,
    Shift + wheel moves ten, and releasing Shift restores single steps.
    Check both directions, both limits, and normal scrolling in dropdowns.
@@ -2605,6 +2667,13 @@ open. Guest checks follow below.
   the roster fits. Keep custom thumb colors and the MCM styles intact.
 
 ## Dual-mode startup
+
+Run DualStartupTests for basic startup, an optional editor, older hosts,
+a missing page callback, and a rejected launcher. A standalone copy must
+decline managed startup. Reject short or incompatible hosts and recursive
+or duplicate attempts. After an exception or a failed worker start, retry
+successfully. Keep the hand-written C export in DualClient as a separate
+compatibility case. The author kit must include both DualMode headers.
 
 Run ArchiveTests with a root proxy and nested DLLs sharing the same
 filename. Check explicit enable, changed digest, disabled clients, page

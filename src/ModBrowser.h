@@ -63,9 +63,11 @@ struct Browser {
         if (m.internal || m.attachedPage) return false;
         if (mode==Live) {
             if (m.readOnly || (m.client && (!m.client.active || m.client.pausedAtStartup)) || (m.Managed() && !m.fields[m.manager.first].active)) return false;
-            const auto& fields=page ? page->fields : m.fields;
-            if (!std::any_of(fields.begin(),fields.end(),[](const Field& f) {
-                return f.apply==Apply::Live && f.command==Command::None && !f.action && !f.blocked;
+            const auto& source=page ? *page : m;
+            const auto& fields=source.fields;
+            const bool launcher=source.provider && !source.provider->preferences;
+            if (!std::any_of(fields.begin(),fields.end(),[launcher](const Field& f) {
+                return f.apply==Apply::Live && f.command==Command::None && (!f.action || launcher) && !f.blocked;
             })) return false;
         }
         if (mode == Enabled && !EnabledPackage(m)) return false;

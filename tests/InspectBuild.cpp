@@ -85,6 +85,14 @@ int wmain(int argc, wchar_t** argv) {
         Image image;
         image.open(argv[1]);
         rebirth_addr::bind_module(reinterpret_cast<uintptr_t>(image.base));
+        const auto controller=settings::mcm::FindController();
+        if (!controller) throw std::runtime_error("Missing native controller dispatch");
+        controller.slots[2]=controller.press;
+        if (settings::mcm::FindController()) throw std::runtime_error("Accepted altered controller table");
+        controller.slots[2]=controller.release;
+        if (settings::mcm::FindController().slots!=controller.slots)
+            throw std::runtime_error("Controller table did not recover");
+        std::puts("Native controller analog, press, and release dispatch verified");
         const auto pause=settings::mcm::FindPauseAction();
         std::printf("Native field pause action: %s\n",pause ? "verified" : "unavailable");
         if (pause) {
@@ -154,6 +162,19 @@ int wmain(int argc, wchar_t** argv) {
         entries[keySlot]=0; // Simulate a vtable hook installed before reLink.
         if (!settings::mcm::PrepareKeys()) throw std::runtime_error("Could not recover Options from earlier equipment hook");
         if (coop) {
+            // Stand-ins from an already loaded DLL, never executed.
+            controller.slots[0]=reinterpret_cast<void*>(coop);
+            if (settings::mcm::FindController()) throw std::runtime_error("Partial controller chain accepted");
+            controller.slots[1]=reinterpret_cast<void*>(coop+1);
+            controller.slots[2]=reinterpret_cast<void*>(coop+2);
+            const auto previous=settings::mcm::FindController();
+            if (!previous || !previous.external || previous.analog!=controller.slots[0] ||
+                previous.press!=controller.slots[1] || previous.release!=controller.slots[2])
+                throw std::runtime_error("Existing controller callbacks lost");
+            controller.slots[0]=controller.analog;
+            controller.slots[1]=controller.press;
+            controller.slots[2]=controller.release;
+            std::puts("External native controller dispatch preserved");
             const auto chained = settings::mcm::FindKeys(table);
             if (!chained || !chained.external || chained.original != reinterpret_cast<void*>(coop))
                 throw std::runtime_error("External DLL callback lost");
@@ -166,6 +187,30 @@ int wmain(int argc, wchar_t** argv) {
         if (settings::mcm::FindKeys(0)) throw std::runtime_error("Missing Options table accepted");
         const auto keys = settings::mcm::FindKeys(table);
         if (!keys || keys.external) throw std::runtime_error("Options key routing");
+        const auto mapped=settings::mcm::FindVirtualKeys();
+        if (!mapped || mapped.back!=keys.back) throw std::runtime_error("Virtual keys disagree with Options");
+        // Both predicates must agree with the setter. Redirect just the
+        // Accept comparison to Back in this nonexecuting inspection copy.
+        const auto menu=rebirth_addr::class_sites("EndMenuAPI");
+        const auto accept=rebirth_addr::native(menu,"Key_IsVirtualAccept");
+        if (!accept) throw std::runtime_error("Missing virtual Accept predicate");
+        auto* operand=reinterpret_cast<unsigned char*>(accept.exec);
+        unsigned changed=0;
+        for (unsigned i=0;i+10<=0xc0;++i) {
+            const auto p=accept.exec+i;
+            if (!rebirth_addr::pattern_at(p,"48 8B 05 ?? ?? ?? ?? 48 39 01")) continue;
+            int32_t old{};
+            std::memcpy(&old,operand+i+3,4);
+            if (p+7+old!=mapped.accept) continue;
+            const auto alternate=static_cast<int32_t>(mapped.back-(p+7));
+            std::memcpy(operand+i+3,&alternate,4);
+            if (settings::mcm::FindVirtualKeys()) throw std::runtime_error("Altered virtual Accept accepted");
+            std::memcpy(operand+i+3,&old,4);
+            ++changed;
+        }
+        if (changed!=1 || settings::mcm::FindVirtualKeys().accept!=mapped.accept)
+            throw std::runtime_error("Virtual key recovery");
+        std::puts("Virtual Confirm and Back verified against the game setter and Options");
 
         if (coop) {
             if (keys.back != stockBack) throw std::runtime_error("External DLL Back mismatch");

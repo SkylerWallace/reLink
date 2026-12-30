@@ -10,7 +10,7 @@
 #include "NativeIcons.h"
 static std::wstring drawnSprite;
 #include "MenuKeys.h"
-#include "SliderPad.h"
+#include "MenuPad.h"
 #include "SettingRows.h"
 #include "RegisteredPages.h"
 #include "Widgets.h"
@@ -329,6 +329,8 @@ bool Commit(Mod& mod, int index, int value) noexcept {
 }
 }
 namespace ui {
+bool acceptRight{};
+bool NativeAcceptRight() { return acceptRight; }
 std::wstring confirmLabel,confirmationText;
 bool Question(Obj owner, const wchar_t* message, const wchar_t*, const wchar_t* confirm, Answer callback) {
     confirmationText=message;
@@ -602,6 +604,32 @@ int main() {
         assert(slider.Sample(false,false,700,true,false)==10);
         assert(slider.Sample(true,false,730,true,false)==0);
         assert(slider.Sample(false,false,750,false,true)==-10);
+    }
+    {
+        MenuPad pad;
+        unsigned buttons{};
+        bool connected=true, fallbackConnected=true;
+        int reads{}, step{};
+        auto native=[&](unsigned& mask) { mask=buttons; return connected; };
+        auto fallback=[&](unsigned& mask) { ++reads; mask=MenuPad::left; return fallbackConnected; };
+        assert(pad.Sample(native,fallback,true,0,step) && !step && !reads);
+        buttons=MenuPad::right;
+        assert(pad.Sample(native,fallback,true,5,step,buttons) && step==1);
+        assert(pad.Sample(native,fallback,true,16,step) && !step); // timer after OnKey
+        assert(pad.Sample(native,fallback,true,335,step) && step==1);
+        assert(pad.Sample(native,fallback,true,336,step,buttons,true) && !step);
+        buttons=MenuPad::up;
+        assert(pad.Sample(native,fallback,false,350,step) && !step); // list owns vertical input
+        assert(pad.Sample(native,fallback,true,375,step) && step==10);
+        assert(pad.Sample(native,fallback,true,376,step,buttons) && !step && !reads);
+        connected=false;
+        assert(pad.Sample(native,fallback,true,400,step) && step==-1 && reads==1);
+        assert(!pad.Sample(native,fallback,true,410,step,MenuPad::right) && !step);
+        fallbackConnected=false;
+        assert(!pad.Sample(native,fallback,true,420,step,MenuPad::left) && !step);
+        connected=true;
+        assert(pad.Sample(native,fallback,true,440,step) && !step); // held during reconnect
+        assert(pad.Sample(native,fallback,true,455,step,buttons) && step==10);
     }
     {
         using namespace settings::mcm;
@@ -1283,6 +1311,21 @@ int main() {
         assert(PageKey(menu, true, false) && optionCount == 7);
         assert(PageKey(menu, true, false) && count == 9 && focus == 8);
     }
+    for (bool swapped : {true,false}) {
+        settings::ui::acceptRight=swapped;
+        Begin(8);
+        assert(Before(Category(PressCategory, 8)) == Action::Open);
+        assert(Before(Category(PressCategory, 0)) == Action::Consume);
+        assert(Before(Category(PressOption, 1)) == Action::Consume);
+        const int previous=commits;
+        const auto accept=swapped ? "Gamepad_FaceButton_Right" : "Gamepad_FaceButton_Bottom";
+        const auto back=swapped ? "Gamepad_FaceButton_Bottom" : "Gamepad_FaceButton_Right";
+        assert(EditorKey(menu,"Gamepad_DPad_Right",false));
+        assert(!EditorKey(menu,back,false) && commits==previous);
+        assert(EditorKey(menu,accept,true) && commits==previous);
+        assert(EditorKey(menu,accept,false) && commits==previous+1 && !wheelOwner);
+        assert(PageKey(menu,true,false) && PageKey(menu,true,false));
+    }
     origin = Origin::Title;
     ++menu;
     restartMode = true;
@@ -1807,5 +1850,12 @@ int main() {
     ++menu;
     Begin(7);
     assert(count==8);
+    assert(Before(Category(PressCategory,7))==Action::Open);
+    EditorKey(menu,"Gamepad_FaceButton_Bottom",false);
+    assert(OverlayFromController());
+    KeyboardMouseInput(menu);
+    assert(!OverlayFromController());
+    assert(LeaveModsForOverlay()==menu && !LeaveModsForOverlay());
+    assert(Before(Category(SetupOption,0))==Action::Stock);
     std::puts("MCM navigation, recycling, fallback, and stock routing passed");
 }

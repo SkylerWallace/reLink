@@ -14,6 +14,22 @@ struct KeyBinding {
 // Shared by offline inspection and runtime. Resolves an entry in the actual
 // Options table. No absolute address or per-version vtable number.
 bool PrepareKeys();
+// Stable addresses of four FKey globals. Read their FNames on the game
+// thread whenever the current mapping is needed. Never cache the swap.
+struct VirtualKeys {
+    uintptr_t accept{}, back{}, bottom{}, right{};
+    explicit operator bool() const { return accept && back && bottom && right; }
+};
+VirtualKeys FindVirtualKeys();
+struct ControllerBinding {
+    void** slots{};
+    void* analog{};
+    void* press{};
+    void* release{};
+    bool external{};
+    explicit operator bool() const { return slots && analog && press && release; }
+};
+ControllerBinding FindController();
 struct PauseBinding {
     uintptr_t site{}, pressed{}, key{}, down{};
     explicit operator bool() const { return site && pressed && key && down; }

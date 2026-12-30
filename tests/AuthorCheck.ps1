@@ -9,7 +9,7 @@ $zip="$work\AuthorKit.zip"
 $null=& "$root\tools\Build-AuthorKit.ps1" -OutputFile $zip
 [IO.Compression.ZipFile]::ExtractToDirectory($zip,$kit)
 if (!(Test-Path -LiteralPath "$kit\docs\ReunionClients.md")) { throw "Missing legacy Blueprint guide" }
-foreach ($doc in 'sdk\SettingsPage.h','sdk\DualMode.h','docs\NativeIcons.md','docs\NativeIcons.json','docs\IconBrowser.html','docs\Porting.md','examples\SettingControls\reLink.json','examples\RFSettings\reLink.json','examples\OptionalClient\OptionalClient.cpp') {
+foreach ($doc in 'sdk\SettingsPage.h','sdk\DualMode.h','sdk\DualMode.hpp','sdk\OverlayInput.h','sdk\OverlayUI.h','sdk\Overlay.hpp','sdk\ImGuiOverlay.hpp','docs\NativeIcons.md','docs\NativeIcons.json','docs\IconBrowser.html','docs\Porting.md','examples\SettingControls\reLink.json','examples\RFSettings\reLink.json','examples\OptionalClient\OptionalClient.cpp') {
     if (!(Test-Path -LiteralPath "$kit\$doc" -PathType Leaf)) { throw "Missing porting resource $doc" }
 }
 $gallery=[IO.File]::ReadAllText("$kit\docs\IconBrowser.html")

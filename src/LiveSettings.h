@@ -38,6 +38,9 @@ inline int Step(int index,int count,int direction) {
 namespace settings::mcm {
 bool OpenFieldOptions(uintptr_t menu);
 void CloseFieldOptions(uintptr_t menu);
+bool OverlayFromController();
+bool ModsOpenForOverlay();
+uintptr_t LeaveModsForOverlay();
 bool FieldKey(uintptr_t menu,live::Key key,bool controller=false);
 bool FieldWorldLine(uintptr_t menu,std::wstring& label,std::wstring& value,std::wstring& hint);
 }

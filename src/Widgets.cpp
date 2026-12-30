@@ -1493,17 +1493,28 @@ void Footer::Clear() {
 }
 
 void Footer::Show(Obj menu, const wchar_t* keys) {
+    ShowOn(menu,0,keys);
+}
+
+static bool MakeOptionsWidget(Obj context,Obj& widget);
+
+void Footer::ShowOn(Obj menu, Obj field, const wchar_t* keys) {
     // Keep the native brush for the current Mods visit. Selection changes
     // only replace the text and resize the strip when the action changes.
     if (label == keys) return;
     WidgetBatch draw;
     constexpr auto type = "EndTextBlock";
     if (!text) {
-        auto canvas = Find(menu,"All_Options_Top");
+        // The field Options widget is removed as soon as the editor opens.
+        // Attach the guide to the persistent HUD and borrow only the font.
+        // An already open editor has no Options panel. Borrow the font
+        // from an unattached widget without opening or closing any menu.
+        if (!menu && (!field || !MakeOptionsWidget(field,menu))) return;
+        auto canvas = field ? Property(Property(field,"WidgetTree"),"RootWidget") : Find(menu,"All_Options_Top");
         auto font = Property(Find(menu,"Txt_Title"),"Font");
         if (!IsA(canvas,"EndCanvasPanel") || !IsA(font,"EndFont")) return;
-        shade = GuideShade(menu,canvas);
-        text = Spawn(menu,type);
+        shade = GuideShade(field ? field : menu,canvas);
+        text = Spawn(field ? field : menu,type);
         uint8_t yes = 1, right = 2; // ETextJustify::Right
         if (!Invoke(text,type,"SetFont",&font,sizeof font) ||
             !Invoke(text,type,"SetAllowMacro",&yes,1) ||
@@ -3399,8 +3410,7 @@ void RemoveFieldOptions(Obj& widget) {
     widget=0;
 }
 
-bool CreateFieldOptions(Obj context,Obj& widget) {
-    WidgetBatch scope;
+static bool MakeOptionsWidget(Obj context,Obj& widget) {
     const auto type=ue::live_find_class("MainMenu_OptionsTop2_C");
     int cursor{};
     auto factory=ue::live_find_instance("WidgetBlueprintLibrary","Default__WidgetBlueprintLibrary",cursor);
@@ -3413,6 +3423,12 @@ bool CreateFieldOptions(Obj context,Obj& widget) {
     if (!Invoke(factory,"WidgetBlueprintLibrary","Create",&make,sizeof make) ||
         !IsA(make.widget,"EndMainOptionsMenu")) return false;
     widget=make.widget;
+    return true;
+}
+
+bool CreateFieldOptions(Obj context,Obj& widget) {
+    WidgetBatch scope;
+    if (!MakeOptionsWidget(context,widget)) return false;
     // Field menus live on the command HUD canvas. AddToViewport alone
     // constructs the lists but does not draw them in the field.
     const auto root=Property(Property(context,"WidgetTree"),"RootWidget");

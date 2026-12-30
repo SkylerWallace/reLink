@@ -9,6 +9,11 @@
 #include <cstdlib>
 #include <cstring>
 #include "LiveSettings.h"
+#include "OverlayCursor.h"
+#include "OverlayBridge.h"
+#include "NativePad.h"
+#include <mutex>
+#include <vector>
 #include "MenuKeys.h"
 #include "HookChain.h"
 #include "CallSite.h"
@@ -20,6 +25,7 @@
 #pragma comment(lib,"Dbghelp.lib")
 
 namespace settings::ui {
+static void ServiceCursorRequest();
 namespace {
 using namespace live;
 using Action=bool(*)();
@@ -36,32 +42,198 @@ constexpr unsigned noSample=0x10000;
 constexpr unsigned previousTab=0x20000, nextTab=0x40000;
 std::atomic<unsigned> buttons{noSample};
 
+// One temporary owner, using the same device and suppression path as
+// field settings. An overlay that stops drawing cannot strand the menu.
+struct OverlaySession {
+    static constexpr uint64_t timeout=8000;
+    std::mutex mutex;
+    uint64_t token{};
+    std::atomic<uint64_t> until{};
+    RF_OverlayPad pad{};
+    uint64_t disconnectedAt{};
+    ControllerCursor cursor{};
+    float height{};
+    bool pending{};
+    std::atomic<bool> controller{}, raw{};
+
+    bool Active() const {
+        const auto deadline=until.load();
+        return deadline && GetTickCount64()<deadline;
+    }
+    bool Record(const XINPUT_GAMEPAD* input,bool disconnected=false) {
+        if (!Active()) return false;
+        std::lock_guard<std::mutex> lock(mutex);
+        if (!Active() || !controller) return false;
+        if (input) disconnectedAt=0;
+        else if (disconnected && !disconnectedAt && pad.connected) disconnectedAt=GetTickCount64();
+        pad=input ? RF_OverlayPad{1,input->wButtons,input->bLeftTrigger,input->bRightTrigger,
+            input->sThumbLX,input->sThumbLY,input->sThumbRX,input->sThumbRY} : RF_OverlayPad{};
+        return true;
+    }
+} overlay;
+
+// Requests can originate on a renderer thread. Only the game thread may
+// resolve a controller, touch a widget, or change a menu.
+std::atomic<bool> cursorPump{};
+std::atomic<uint64_t> cursorRequest{};
+thread_local Obj titleOwner{};
+
+unsigned MenuButtons(const XINPUT_GAMEPAD& pad) {
+    unsigned mask=pad.wButtons;
+    if (pad.bLeftTrigger>128) mask|=previousTab;
+    if (pad.bRightTrigger>128) mask|=nextTab;
+    if (pad.sThumbLY>18000) mask|=XINPUT_GAMEPAD_DPAD_UP;
+    if (pad.sThumbLY<-18000) mask|=XINPUT_GAMEPAD_DPAD_DOWN;
+    if (pad.sThumbLX>18000) mask|=XINPUT_GAMEPAD_DPAD_RIGHT;
+    if (pad.sThumbLX<-18000) mask|=XINPUT_GAMEPAD_DPAD_LEFT;
+    return mask;
+}
+
+using AnalogEvent=bool(*)(void*,uint64_t,int,float);
+using ButtonEvent=bool(*)(void*,uint64_t,int,bool);
+AnalogEvent sendAnalog{};
+ButtonEvent sendPress{},sendRelease{};
+mcm::VirtualKeys virtualKeys;
+NativePad native;
+std::atomic<bool> nativeReady{}, nativeCapture{};
+
+bool NativeAnalog(void*,uint64_t,int,float);
+bool NativePress(void*,uint64_t,int,bool);
+bool NativeRelease(void*,uint64_t,int,bool);
+void** controllerSlots{};
+
+bool NativeAvailable() {
+    if (!nativeReady) return false;
+    if (controllerSlots && (controllerSlots[0]!=reinterpret_cast<void*>(NativeAnalog) ||
+        controllerSlots[1]!=reinterpret_cast<void*>(NativePress) ||
+        controllerSlots[2]!=reinterpret_cast<void*>(NativeRelease))) {
+        nativeReady=false;
+        nativeCapture=false;
+        Trace("Controller dispatch changed, using XInput");
+        return false;
+    }
+    return true;
+}
+
+bool Capturing() {
+    return capturePad || keyboardPad || (overlay.Active() && overlay.controller && !overlay.raw);
+}
+
+void PublishNative() {
+    const auto pad=MappedPad(native.pad,NativeAcceptRight());
+    const bool typing=keyboardPad || overlay.Record(&pad);
+    buttons=typing ? noSample : MenuButtons(pad);
+}
+
+// Only the game thread reads Slate state. The XInput import needs just
+// the routing flag, and the render thread gets the locked overlay sample.
+void StartNativeCapture() {
+    nativeCapture=NativeAvailable() && (native.Recent(GetTickCount64()) || (nativeCapture && overlay.Active() && capturePad));
+    if (nativeCapture) PublishNative();
+}
+
+NativePad::Control* Lookup(uint64_t id) {
+    if (!id) return nullptr;
+    for (auto& key:native.controls) {
+        if (key.name==id) return &key;
+        if (key.name) continue;
+        char name[96]{};
+        if (!rebirth_addr::live_name(uint32_t(id),uint32_t(id>>32),name,sizeof name)) return nullptr;
+        key=NativePad::Decode(id,name);
+        return &key;
+    }
+    return nullptr;
+}
+
+bool RouteController(void* self,uint64_t id,int user,float value,bool analog,bool repeat) {
+    if (!NativeAvailable() || user<0 || (overlay.Active() && overlay.raw)) return false;
+    if (!std::isfinite(value)) return Capturing();
+    const bool capture=Capturing();
+    if (!capture) nativeCapture=false;
+    if (capture && nativeCapture && native.owner!=user) return false;
+    auto key=Lookup(id);
+    if (!key) return capture;
+    const bool known=analog ? key->axis!=NativePad::None : key->button!=0;
+    if (native.owner!=user) {
+        if (!known || (analog ? std::abs(value)<.25f : !value || repeat)) return capture;
+        native.owner=user;
+        native.pad={};
+        for (auto& control:native.controls) control.held=control.blocked=control.forwarded=false;
+    }
+    const bool first=!native.last;
+    if (known) native.last=GetTickCount64();
+    if (first && native.last) Trace("Native controller events received user=%d",user);
+    if (capture && !nativeCapture && known) nativeCapture=true;
+    if (capture) {
+        // Cancel only states that actually reached Slate before capture.
+        // Never forward a release for a press owned entirely by reLink.
+        for (auto& held:native.controls) {
+            if (!held.forwarded) continue;
+            held.forwarded=false;
+            held.blocked=held.held;
+            if (held.axis!=NativePad::None) sendAnalog(self,held.name,user,0);
+            else sendRelease(self,held.name,user,false);
+        }
+    }
+    if (known) native.Update(*key,value);
+    else key->held=analog ? std::abs(value)>.1f : value!=0;
+    const bool consume=native.Consume(*key,capture);
+    if (!consume) key->forwarded=known && value!=0;
+    if (capture && known) PublishNative();
+    return consume;
+}
+
+bool NativeAnalog(void* self,uint64_t name,int user,float value) {
+    return RouteController(self,name,user,value,true,false) || sendAnalog(self,name,user,value);
+}
+bool NativePress(void* self,uint64_t name,int user,bool repeat) {
+    return RouteController(self,name,user,1,false,repeat) || sendPress(self,name,user,repeat);
+}
+bool NativeRelease(void* self,uint64_t name,int user,bool repeat) {
+    return RouteController(self,name,user,0,false,repeat) || sendRelease(self,name,user,repeat);
+}
+
+bool InstallController() {
+    const auto route=mcm::FindController();
+    if (!route) return false;
+    if (route.external) Trace("Controller input chaining existing native callbacks");
+    controllerSlots=route.slots;
+    DWORD error{};
+    auto install=[&](int i,void* expected,auto callback,auto& next) {
+        const bool ok=hooks::Install(route.slots+i,expected,callback,next,route.external,error);
+        if (error) Trace("Could not restore native input protection error=%lu",error);
+        return ok && !error;
+    };
+    // Partially installed callbacks only forward to their original handlers.
+    return install(0,route.analog,NativeAnalog,sendAnalog) &&
+           install(1,route.press,NativePress,sendPress) &&
+           install(2,route.release,NativeRelease,sendRelease);
+}
+
 // PauseMenu is owned by the game. Only isolate input while browsing, then
 // wait for the closing press to clear so it cannot also trigger a field action.
 DWORD WINAPI FieldPad(DWORD index,XINPUT_STATE* state) noexcept {
     const auto result=readPad(index,state);
     if (index || !state) return result;
+    // Leave hardware samples intact upstream when Slate owns suppression.
+    if (nativeCapture && Capturing() && NativeAvailable()) return result;
     thread_local WORD heldButtons{};
     thread_local bool left{},right{},lt{},rt{};
     thread_local DWORD packet{};
     if (result!=ERROR_SUCCESS) {
+        overlay.Record(nullptr,result==ERROR_DEVICE_NOT_CONNECTED);
         heldButtons=0;
         left=right=lt=rt=false;
         buttons=noSample;
         return result;
     }
-    const bool typing=keyboardPad.load();
+    const bool mappedInput=capturePad || (overlay.Active() && !overlay.raw);
+    const auto mapped=MappedPad(state->Gamepad,mappedInput && NativeAcceptRight());
+    const bool typing=keyboardPad.load() || overlay.Record(&mapped);
     const bool active=typing || capturePad.load();
     auto& pad=state->Gamepad;
     if (active) {
-        unsigned mask=pad.wButtons;
-        if (pad.bLeftTrigger>128) mask|=previousTab;
-        if (pad.bRightTrigger>128) mask|=nextTab;
-        if (pad.sThumbLY>18000) mask|=XINPUT_GAMEPAD_DPAD_UP;
-        if (pad.sThumbLY<-18000) mask|=XINPUT_GAMEPAD_DPAD_DOWN;
-        if (pad.sThumbLX>18000) mask|=XINPUT_GAMEPAD_DPAD_RIGHT;
-        if (pad.sThumbLX<-18000) mask|=XINPUT_GAMEPAD_DPAD_LEFT;
-        buttons=typing ? noSample : unsigned(mask);
+        buttons=typing ? noSample : MenuButtons(mapped);
         heldButtons=pad.wButtons;
         left=right=lt=rt=true;
     }
@@ -242,6 +414,7 @@ struct FieldSession {
         previous=Key::None;
         buttons=noSample;
         capturePad=true;
+        StartNativeCapture();
         showing=true;
         rebirth_addr::LiveReadBatch reads;
         WidgetBatch widgets;
@@ -292,7 +465,9 @@ struct FieldSession {
         }
         // Mouse-wheel slider updates can arrive outside the field key path.
         if (strip.panel) RefreshStrip();
-        const auto sample=buttons.exchange(noSample);
+        if (OverlayActive()) { neutral=false; previous=Key::None; return; }
+        const auto sample=nativeCapture && NativeAvailable() && !keyboardPad ?
+            MenuButtons(MappedPad(native.pad,NativeAcceptRight())) : buttons.exchange(noSample);
         if (sample==noSample) return;
         const auto key=Button(sample);
         if (key==Key::None) neutral=true;
@@ -311,7 +486,7 @@ thread_local FieldSession hud;
 bool FieldPause() {
     const auto request=reinterpret_cast<Action>(binding.pressed)();
     if (!hud.owner || !hud.eligible) return request;
-    if (hud.showing || hud.wantOpen) return false;
+    if (hud.showing || hud.wantOpen || OverlayActive()) return false;
 #ifdef RF_FIELD_MENU_TEST
     // Test DLL only. Ask the game to take its own short-press branch once,
     // after the field has settled. Never generate a system key or pad event.
@@ -343,7 +518,8 @@ bool InstallPause() {
         Trace("Live pause action mismatch name=%s",label);
         return false;
     }
-    if (!readPad && !ConnectPad()) return false;
+    PrepareNativePad();
+    if (!readPad && !ConnectPad() && !nativeReady) return false;
     auto relay=AllocateRelay();
     if (!relay) return false;
     CallSite call{route.site,5};
@@ -391,6 +567,7 @@ LRESULT CALLBACK FieldKeys(HWND hwnd,UINT msg,WPARAM key,LPARAM data,UINT_PTR id
         if (consumed[key] && repeat) return 0;
         consumed[key]=false;
     }
+    if (OverlayActive()) return DefSubclassProc(hwnd,msg,key,data);
     if (hud.showing && GetForegroundWindow()==hwnd) {
         Key input=Key::None;
         if (msg==WM_KEYDOWN) {
@@ -435,22 +612,330 @@ void CALLBACK PollField(HWND,UINT,UINT_PTR,DWORD) {
     if (hud.busy) return;
     hud.busy=true;
     try {
-        if (hud.owner) AttachKeyboard();
-        hud.Tick();
+        if (cursorRequest.load()) ServiceCursorRequest();
+        if (hud.owner) {
+            AttachKeyboard();
+            hud.Tick();
+        }
     } catch (...) { hud.Close(); }
     hud.busy=false;
 }
 
 }
 
+void PrepareNativePad() {
+    static std::once_flag once;
+    std::call_once(once,[] {
+        virtualKeys=mcm::FindVirtualKeys();
+        nativeReady=InstallController();
+        Trace("Controller input native=%d virtualKeys=%d",int(nativeReady.load()),int(bool(virtualKeys)));
+    });
+}
+
+bool NativePadDirections(unsigned& mask) {
+    if (!NativeAvailable() || !native.Recent(GetTickCount64())) return false;
+    mask=native.pad.wButtons&0xf;
+    return true;
+}
+
+bool NativeAcceptRight() {
+    if (!virtualKeys) return false;
+    auto name=[](uintptr_t address) {
+        uint64_t value{};
+        std::memcpy(&value,reinterpret_cast<const void*>(address),sizeof value);
+        return value;
+    };
+    const auto right=name(virtualKeys.right), bottom=name(virtualKeys.bottom);
+    return right && bottom && right!=bottom && name(virtualKeys.accept)==right &&
+           name(virtualKeys.back)==bottom;
+}
+
+bool OverlayActive() { return overlay.Active(); }
+
+static uint64_t ReserveOverlay(bool pending,bool controller,bool requested=false) {
+    std::lock_guard<std::mutex> lock(overlay.mutex);
+    if (keyboardPad || overlay.Active()) return 0;
+    overlay.pad={};
+    overlay.disconnectedAt=0;
+    overlay.cursor={};
+    overlay.height=0;
+    overlay.pending=pending;
+    overlay.controller=controller;
+    overlay.raw=!pending;
+    buttons=noSample;
+    ++overlay.token;
+    overlay.until=GetTickCount64()+OverlaySession::timeout;
+    if (requested) cursorRequest=overlay.token;
+    return overlay.token;
+}
+
+static void StartPointerCapture() {
+    StartNativeCapture();
+    Trace("Overlay controller native=%d acceptRight=%d",int(nativeCapture.load()),int(NativeAcceptRight()));
+}
+
+static uint64_t AcquireOverlay(bool pending,bool controller) {
+    if (keyboardPad || (controller && !readPad && !ConnectPad() && !(pending && nativeReady))) return 0;
+    const auto token=ReserveOverlay(pending,controller);
+    if (token) hud.neutral=false;
+    if (token && pending && controller) StartPointerCapture();
+    return token;
+}
+
+extern "C" __declspec(dllexport) uint64_t RF_RequestOverlayCursor(uint32_t version) {
+    if (version!=RF_OVERLAY_UI_V1 || !cursorPump || capturePad) return 0;
+    return ReserveOverlay(true,false,true);
+}
+
+static uint64_t BeginOverlay() { return AcquireOverlay(false,true); }
+
+static int SampleOverlay(uint64_t token, RF_OverlayPad* pad) {
+    if (!token || !pad) return 0;
+    std::lock_guard<std::mutex> lock(overlay.mutex);
+    if (overlay.token!=token || !overlay.Active()) return 0;
+    *pad=overlay.pad;
+    overlay.until=GetTickCount64()+OverlaySession::timeout;
+    return 1;
+}
+
+static int OwnsOverlay(uint64_t token) {
+    std::lock_guard<std::mutex> lock(overlay.mutex);
+    return token && overlay.token==token && overlay.Active();
+}
+
+static void EndOverlay(uint64_t token) {
+    std::lock_guard<std::mutex> lock(overlay.mutex);
+    if (token && overlay.token==token) overlay.until=0;
+}
+
+// Native input reports changes, so an idle pad is indistinguishable from
+// a silent one. Confirm that the last gamepad left the Windows device list.
+// No raw input registration is needed, and we never read device reports.
+static int GamepadCount() {
+    UINT count{};
+    if (GetRawInputDeviceList(nullptr,&count,sizeof(RAWINPUTDEVICELIST))!=0 || count>4096) return -1;
+    if (!count) return 0;
+    std::vector<RAWINPUTDEVICELIST> devices(count);
+    const auto found=GetRawInputDeviceList(devices.data(),&count,sizeof(RAWINPUTDEVICELIST));
+    if (found>devices.size()) return -1;
+    int pads=0;
+    for (UINT i=0;i<found;++i) {
+        if (devices[i].dwType!=RIM_TYPEHID) continue;
+        RID_DEVICE_INFO info{};
+        UINT size=info.cbSize=sizeof(info);
+        if (GetRawInputDeviceInfoW(devices[i].hDevice,RIDI_DEVICEINFO,&info,&size)==UINT(-1)) return -1;
+        if (info.hid.usUsagePage==1 && (info.hid.usUsage==4 || info.hid.usUsage==5)) ++pads;
+    }
+    return pads;
+}
+
+struct DevicePresence {
+    bool seen{};
+    uint64_t check{},missing{};
+    bool Lost(int count,uint64_t now) {
+        check=now+500;
+        if (count>0) seen=true;
+        if (!seen || count!=0) { missing=0; return false; }
+        if (!missing) missing=now;
+        return now-missing>=500;
+    }
+};
+
+// Only the game thread owns native widgets. Defer teardown until after
+// the action returns, and keep the renderer waiting until Mods has closed.
+struct OverlayGuide {
+    UINT_PTR timer{};
+    uint64_t token{};
+    bool field{}, controller{}, opened{};
+    Obj editorOwner{};
+    DevicePresence devices;
+    Footer footer;
+    void Clear() {
+        if (timer) KillTimer(nullptr,timer);
+        footer.Clear();
+        *this={};
+    }
+};
+static thread_local OverlayGuide guide;
+
+static void CALLBACK UpdateOverlay(HWND,UINT,UINT_PTR timer,DWORD) {
+    if (!timer || timer!=guide.timer) return;
+    try {
+        if (!OwnsOverlay(guide.token)) return guide.Clear();
+        const auto now=GetTickCount64();
+        if (guide.controller && now>=guide.devices.check && guide.devices.Lost(GamepadCount(),now) && nativeCapture) {
+            // Clear stale held inputs before a controller can reconnect.
+            native={};
+            nativeCapture=false;
+            std::lock_guard<std::mutex> lock(overlay.mutex);
+            if (overlay.token==guide.token) overlay.controller=false;
+        }
+        if (guide.editorOwner && (guide.editorOwner!=(hud.owner ? hud.owner : titleOwner) ||
+            (!guide.opened && !IsA(guide.editorOwner,hud.owner ? "EndFieldCommandMenu" : "EndStartMenu")))) {
+            EndOverlay(guide.token);
+            return guide.Clear();
+        }
+        if (guide.opened || hud.busy) return;
+        const auto menu=guide.editorOwner ? 0 : guide.field ? hud.options : mcm::LeaveModsForOverlay();
+        if ((!guide.editorOwner && !menu) || (guide.field && !hud.showing)) {
+            EndOverlay(guide.token);
+            return guide.Clear();
+        }
+        if (guide.controller) {
+            guide.footer.ShowOn(menu,guide.editorOwner ? guide.editorOwner : guide.field ? hud.owner : 0,
+                L"Left Stick\u00a0Move    <button=L2>\u00a0Precision    Right Stick\u00a0Scroll    "
+                L"<button=R3>\u00a0Middle-click    "
+                L"<button=decide>\u00a0Select / Drag    <button=square>\u00a0Right-click    <button=cancel>\u00a0Release Cursor");
+        }
+        if (guide.field) hud.Close();
+        guide.opened=true;
+        std::lock_guard<std::mutex> lock(overlay.mutex);
+        if (overlay.token==guide.token) overlay.pending=false;
+    } catch (...) {
+        EndOverlay(guide.token);
+        guide.Clear();
+    }
+}
+
+static uint64_t StartGuide(uint64_t token,bool controller,Obj editorOwner=0) {
+    if (!token) return 0;
+    guide.Clear();
+    guide.token=token;
+    guide.editorOwner=editorOwner;
+    guide.field=!editorOwner && hud.showing;
+    guide.controller=controller;
+    guide.timer=SetTimer(nullptr,0,16,UpdateOverlay);
+    if (!guide.timer) {
+        if (!editorOwner) EndOverlay(token);
+        return 0;
+    }
+    return token;
+}
+
+static uint64_t BeginPointer() {
+    const bool controller=mcm::OverlayFromController();
+    return StartGuide(AcquireOverlay(true,controller),controller);
+}
+
+static void ServiceCursorRequest() {
+    const auto token=cursorRequest.exchange(0);
+    if (!OwnsOverlay(token)) return;
+    const auto owner=hud.owner ? hud.owner : titleOwner;
+    bool accepted=false;
+    try {
+        accepted=!keyboardPad && !hud.showing && !hud.wantOpen && !mcm::ModsOpenForOverlay() &&
+            IsA(owner,hud.owner ? "EndFieldCommandMenu" : "EndStartMenu") &&
+            (readPad || ConnectPad() || nativeReady) && StartGuide(token,true,owner);
+    } catch (...) {}
+    {
+        std::lock_guard<std::mutex> lock(overlay.mutex);
+        if (overlay.token!=token || !overlay.Active()) return;
+        // A declined request releases the cursor without closing the editor.
+        overlay.controller=accepted;
+        if (!accepted) overlay.pending=false;
+    }
+    if (accepted) StartPointerCapture();
+}
+
+static int PointerFrame2D(uint64_t token, const RF_OverlayView* view, RF_OverlayPointer* out, int32_t* wheelX) {
+    if (wheelX) *wheelX=0;
+    std::lock_guard<std::mutex> lock(overlay.mutex);
+    if (!token || overlay.token!=token || !overlay.Active()) return 0;
+    if (!view || !out || !view->focused) {
+        overlay.until=0;
+        return RF_OVERLAY_CLOSED;
+    }
+    if (overlay.pending) return RF_OVERLAY_PENDING;
+    // A transient poll error already releases drags. Sustained device
+    // loss hands the editor back to the mouse until an explicit restart.
+    if (!overlay.controller || view->mouseUsed ||
+        (overlay.disconnectedAt && GetTickCount64()-overlay.disconnectedAt>=750)) {
+        overlay.until=0;
+        return RF_OVERLAY_RELEASED;
+    }
+    overlay.height=view->height;
+    if (!overlay.cursor.Frame(overlay.pad,*view,*out,wheelX)) {
+        overlay.until=0;
+        return overlay.cursor.close ? RF_OVERLAY_RELEASED : RF_OVERLAY_CLOSED;
+    }
+    overlay.until=GetTickCount64()+OverlaySession::timeout;
+    return RF_OVERLAY_CURSOR;
+}
+
+static int PointerFrame(uint64_t token, const RF_OverlayView* view, RF_OverlayPointer* out) {
+    return PointerFrame2D(token,view,out,nullptr);
+}
+
+// The service shares the original session, native input owner, and guide.
+// Keep calls into the mod outside the lock, including on close and timeout.
+static int BridgeInput(uint64_t token,const RF_OverlayView* view,const RF_OverlayTarget* target) {
+    if (!bridge::Valid(target)) {
+        EndOverlay(token);
+        return RF_OVERLAY_CLOSED;
+    }
+    RF_OverlayPointer point{};
+    int32_t wheelX{};
+    const int result=PointerFrame2D(token,view,&point,&wheelX);
+    if (result==RF_OVERLAY_CURSOR) bridge::Input(*target,point,wheelX);
+    else if (result!=RF_OVERLAY_PENDING) target->release(target->context);
+    return result;
+}
+
+static int BridgeFinish(uint64_t token,uint32_t openWindows,const RF_OverlayTarget* target) {
+    if (!bridge::Valid(target)) {
+        EndOverlay(token);
+        return 0;
+    }
+    ControllerCursor cursor{};
+    float height{};
+    bool active{};
+    {
+        std::lock_guard<std::mutex> lock(overlay.mutex);
+        if (token && token==overlay.token && overlay.Active()) {
+            if (!openWindows) overlay.until=0;
+            else {
+                active=true;
+                cursor=overlay.cursor;
+                height=overlay.height;
+            }
+        }
+    }
+    if (!active) target->release(target->context);
+    else if (cursor.visible) bridge::Draw(*target,cursor.x,cursor.y,height,cursor.Buttons()!=0);
+    return active;
+}
+
+static int BridgeMouse(uint64_t token,const RF_OverlayMouse* event) {
+    if (!event || event->size<sizeof(*event) || !OwnsOverlay(token)) return RF_MOUSE_FORWARD;
+    return bridge::Mouse(*event);
+}
+
+extern "C" __declspec(dllexport) const RF_OverlayBridge* RF_GetOverlayBridge(uint32_t version) {
+    static const RF_OverlayBridge api{sizeof(api),RF_OVERLAY_BRIDGE_V1,BridgeInput,BridgeFinish,BridgeMouse};
+    return version==api.version ? &api : nullptr;
+}
+
+extern "C" __declspec(dllexport) const RF_OverlayUI* RF_GetOverlayUI(uint32_t version) {
+    static const RF_OverlayUI api{sizeof(RF_OverlayUI),RF_OVERLAY_UI_V1,
+        BeginPointer,PointerFrame,OwnsOverlay,EndOverlay,PointerFrame2D};
+    return version==api.version ? &api : nullptr;
+}
+
+extern "C" __declspec(dllexport) const RF_OverlayInput* RF_GetOverlayInput(uint32_t version) {
+    static const RF_OverlayInput api{sizeof(RF_OverlayInput),RF_OVERLAY_INPUT_V1,
+        BeginOverlay,SampleOverlay,OwnsOverlay,EndOverlay};
+    return version==api.version ? &api : nullptr;
+}
+
 // Reuse the same input owner for title Options and the live field menu.
 // A keyboard dismissal must not also choose a result or leave the menu.
 void CaptureKeyboardPad(bool active) {
-    if (active && !readPad && !ConnectPad()) {
+    if (active && !readPad && !ConnectPad() && !nativeReady) {
         Trace("MCM Steam keyboard controller capture unavailable");
         return;
     }
     keyboardPad=active;
+    if (active) StartNativeCapture();
     buttons=noSample;
     if (hud.showing) hud.neutral=false;
 }
@@ -458,23 +943,31 @@ void CaptureKeyboardPad(bool active) {
 void LiveField(Obj context) noexcept {
     try {
         if (IsA(context,"EndStartMenu")) {
+            titleOwner=context;
+            if (!hud.timer) hud.timer=SetTimer(nullptr,0,16,PollField);
+            cursorPump=hud.timer!=0;
+            PrepareNativePad();
             hud.owner=0;
             hud.eligible=false;
             hud.Close();
             return;
         }
         if (mcm::startup::Safe() || !IsA(context,"EndFieldCommandMenu")) return;
+        titleOwner=0;
+        static const bool connected=[] {
+            if (InstallPause()) {
+                Trace("Live settings native PauseMenu connected");
+                return true;
+            }
+            Trace("Live native pause or input capture unavailable");
+            return false;
+        }();
+        if (!connected) return;
         if (!hud.timer) {
-            static const bool connected=[] {
-                if (InstallPause()) return true;
-                Trace("Live native pause or input capture unavailable");
-                return false;
-            }();
-            if (!connected) return;
             hud.timer=SetTimer(nullptr,0,16,PollField);
             if (!hud.timer) return;
-            Trace("Live settings native PauseMenu connected");
         }
+        cursorPump=true;
         AttachKeyboard();
         if (hud.owner==context && hud.identity==Name(context)) return;
         hud.Close();

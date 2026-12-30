@@ -34,7 +34,7 @@ foreach ($file in 'examples/FirstSetting/Camera.ini','examples/OptionalDLL/Optio
          'examples/LiveClient/LiveClient.cpp','examples/OptionalClient/OptionalClient.cpp') {
     $entries[$file]=$file
 }
-foreach ($name in 'reLink.hpp','reLink.h','SettingsPage.h','DynamicSettings.hpp','DualMode.h','Plugin.h','Archives.h','ArchiveCore.hpp',
+foreach ($name in 'reLink.hpp','reLink.h','SettingsPage.h','DynamicSettings.hpp','OverlayInput.h','OverlayUI.h','Overlay.hpp','ImGuiOverlay.hpp','DualMode.h','DualMode.hpp','Plugin.h','Archives.h','ArchiveCore.hpp',
          'BlueprintConfig.h','Catalog.h','NativeUI.h','NativeUI.hpp','SharedLists.h') {
     $entries["sdk/$name"]="sdk/$name"
 }

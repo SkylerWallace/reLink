@@ -45,7 +45,11 @@ inline bool Register(const RF_SettingsPage* p, bool duringStartup=false) {
         !_wcsicmp(p->id,L"framework") || !_wcsicmp(p->id,L"compatibility") ||
         !Text(p->name,40) || !Text(p->description,160) || !Text(p->author,40) ||
         !Text(p->productVersion,32) || !Text(p->icon,64) || !p->fields || !p->read ||
-        !p->save || !p->preferences || p->preferences>p->count || p->count>maxSettings) return false;
+        !p->save || p->preferences>p->count || p->count>maxSettings) return false;
+    // An external editor can expose a single launch button without a
+    // synthetic preference. Keep ordinary page validation below.
+    if (!p->preferences && (p->version!=RF_SETTINGS_PAGE_V1 || p->count!=1 ||
+        p->fields[0].flags!=(RF_PAGE_DROPDOWN|RF_PAGE_BUTTON))) return false;
     for (unsigned i=0;i<used;++i) if (!_wcsicmp(providers[i]->id,p->id)) return false;
     for (unsigned i=0;i<p->count;++i) {
         const auto& f=p->fields[i];

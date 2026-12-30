@@ -44,6 +44,50 @@ extern "C" __declspec(dllexport) int RF_StartDual(const RF_DualHost* host) {
 }
 ```
 
+### Optional C++17 startup helper
+
+Include [DualMode.hpp](../sdk/DualMode.hpp) alongside the C headers.
+The helper is header-only and uses the existing `RF_DUAL_V1` host.
+The C export above remains supported. In a managed copy, pass the module
+handle recorded by DllMain and a callback that returns true after starting
+the mod. Keep proxy forwarding, standalone initialization, and cleanup in
+the mod. Never call the managed helper from DllMain.
+
+```cpp
+#include "DualMode.hpp"
+
+extern "C" __declspec(dllexport) int RF_StartDual(const RF_DualHost* host) noexcept {
+    return rf::StartDual(host, self, [&] {
+        return StartManaged(host->archives, host->registerPage);
+    });
+}
+```
+
+For an optional editor, use an adapter with the same Register signature
+as `rf::Overlay<Tag>`. The example uses the ImGui adapter. StartWorker
+has signature `bool StartWorker()`. Supply process-lifetime strings.
+The final help string is optional.
+
+```cpp
+#include "DualMode.hpp"
+#include "ImGuiOverlay.hpp"
+
+extern "C" __declspec(dllexport) int RF_StartDual(const RF_DualHost* host) noexcept {
+    return rf::StartDual<rf::ImGuiOverlay>(host, self, StartWorker, {
+        L"example.dual", L"Example Loader", L"Team", L"1.0", L"tools", L"Open Editor"
+    });
+}
+```
+
+The helper validates the host and rejects standalone, recursive, and
+duplicate starts. Registration runs synchronously before the worker starts.
+If the host lacks overlay support or rejects the page, the mod can still
+start and use its hotkey. Use the basic overload for mandatory registration
+and check its result in your callback. A false return or exception reports
+failure to reLink, which rolls back registrations. A later call can retry,
+so clean up any partial mod initialization on failure. The host pointer is
+borrowed only for the call.
+
 An installed native package starts automatically in the Default profile. Set
 `"autoStart": false` in `management` for manual activation and approval of
 each changed build. See [startup and updates](Management.md#native-startup-and-updates).
@@ -66,6 +110,175 @@ work before returning 0. The DLL remains resident until exit.
 Test both placements with identical bytes. Ship the nested package without
 the framework, approval state, or a second DLL. Users can extract the DLL
 alone for standalone use. Never activate both modes in one process.
+
+### Open a custom editor from Mods
+
+[Overlay.hpp](../sdk/Overlay.hpp) exposes a launcher for a process-lifetime
+dual-mode DLL. reLink closes the field browser or returns title Options to its
+stock category list before the first visible frame. Launching from Mods
+with a controller starts a virtual pointer. Mouse movement leaves the
+pointer and any drag alone. Back, a mouse button press, or scrolling
+returns the controller to gameplay and leaves the editor open. Closing
+the window, losing focus, or a rendering timeout also ends capture.
+Reopen from Mods with a controller or use the optional editor button
+to start another session. The lower-right guide uses game widgets.
+
+For Win32 and Dear ImGui, include [ImGuiOverlay.hpp](../sdk/ImGuiOverlay.hpp)
+in the mod. In `RF_StartDual`, pass persistent strings and the package ID.
+
+```cpp
+using Editor = rf::ImGuiOverlay;
+Editor::Register(host,L"example",L"Example",L"Team",L"1.0",L"graphics",
+                 L"Open Editor",L"Open the editor with the current input device.");
+```
+
+Call `Editor::Ready(canDraw)` before skipping a hidden frame. Draw when
+`visible || Editor::Requested()`. After the backend frame calls, use
+`bool open=Editor::BeginFrame(visible,focused)`. Between ImGui's NewFrame
+and Render, draw only when open, pass &open to Begin, optionally call
+`Editor::CenterWindow()` inside the main window, and finish with
+`Editor::EndFrame(open,visible)`. Forward window messages before hotkeys
+through `Editor::Handle(hwnd,msg,wParam,lParam,toggleKey,handler,result)`.
+Return result if handled. Signal Ready(false) on shutdown or renderer failure.
+
+For other renderers use `rf::Overlay<MyTag>` and the same Register, Ready,
+and Requested methods. With an existing settings page, call Attach(host)
+and append Button(id,label,help) to the actions only on success. Older hosts
+can still start the mod and use its original hotkey. The host retains no
+renderer pointers. See [OverlayUI.h](../sdk/OverlayUI.h) for the C ABI.
+
+#### Editors with several windows
+
+One session covers all windows sharing the same ImGui context and input
+surface. Call BeginFrame and EndFrame once per group, including when the
+last window closes. Track the open flags passed to ImGui::Begin. A false
+return from Begin can mean the window is collapsed or clipped.
+
+```cpp
+// visible controls the group outside controller mode. The editor owns
+// the persistent open flags and chooses which panels to open on launch.
+const bool draw = Editor::BeginFrame(visible, focused);
+ImGui::NewFrame();
+if (draw) {
+    if (mainOpen) {
+        if (ImGui::Begin("Editor", &mainOpen)) {
+            Editor::CenterWindow();
+            drawControls();
+        }
+        ImGui::End();
+    }
+    if (paletteOpen) {
+        if (ImGui::Begin("Palette", &paletteOpen)) drawPalette();
+        ImGui::End();
+    }
+}
+Editor::EndFrame({draw && mainOpen, draw && paletteOpen}, visible);
+ImGui::Render();
+```
+
+Use `Editor::EndWindows(openCount, visible)` for a dynamic collection.
+Count independent interactive windows. Exclude tooltips, background HUDs,
+and child panels that cannot stay open by themselves. If closing the main
+window should close the entire editor, pass only its open flag. When
+reopening, initialize the desired panels once on launch. Separate native
+windows or ImGui contexts need their own focus and coordinate routing.
+
+#### Host-controlled input and drawing
+
+The ImGui adapter automatically looks for `RF_GetOverlayBridge` on the
+host module. A mod built with this adapter can receive changes to input
+policy, button assignments, mouse handoff, and cursor styling through
+reLink updates. New operations outside the supported callbacks may require
+a newer adapter. Existing binaries can keep using `RF_GetOverlayUI` and
+`RF_GetOverlayInput`. An older host still works through the snapshot path.
+
+For another renderer, use `rf::Overlay<MyTag>` and check `HasBridge()`
+after Attach. C clients request `RF_OVERLAY_BRIDGE_V1`, validate the size,
+version, and three callbacks, and use the same token from the V1 UI service.
+
+1. Supply an `RF_OverlayTarget` with its size, version, context, supported
+   mouse button count, and move, button, and release callbacks. Release only
+   synthetic inputs and tolerate repeated cleanup. Use null for unsupported
+   callbacks. Wheel values are positive right and up. Key commands use Win32
+   virtual keys, including modifiers. Return zero for unsupported keys.
+   Text uses Unicode code points. Circle and line coordinates are logical
+   display units. Without a circle callback, use the toolkit cursor.
+2. Call `Input(view, target)` once before processing UI input. It returns
+   the same states as Frame. Wait through PENDING. For CURSOR, draw the
+   group and call `Finish(openCount, target)` before presenting. A zero
+   count releases capture immediately. Never call Frame and Input together.
+3. Classify physical mouse events with `Mouse(event)`. Suppress ignored
+   events. On HANDOFF, release any virtual drag, restore the physical pointer
+   position, forward the event once, and set mouseUsed for the next input
+   call. FORWARD passes the event through without ending capture.
+
+Callbacks run synchronously on the caller's thread. Keep the target valid
+through each call, allow no exceptions across the ABI, and clean up held
+inputs before destroying the renderer. The host never retains the target.
+Use the following snapshot fallback when the bridge is unavailable.
+
+```cpp
+RF_OverlayView view{width,height,seconds,focused,mouseClickedOrScrolled};
+RF_OverlayPointer p{};
+switch (Editor::Frame(view,p)) { // Editor is rf::Overlay<MyTag>
+case RF_OVERLAY_PENDING: return; // wait for the menu to close
+case RF_OVERLAY_CURSOR:
+    if (p.visible) movePointer(p.x,p.y);
+    updateButtons(p.down,p.pressed,p.released);
+    scroll(p.wheel);
+    break;
+case RF_OVERLAY_RELEASED: cancelDrag(); useNormalMouse(); break;
+case RF_OVERLAY_CLOSED: cancelDrag(); hideWindow(); break;
+}
+```
+
+On Win32, use `rf::OverlayMouseAction(msg,wParam)` to detect a button press
+or nonzero wheel delta. Remember the event until the next Frame call.
+Ignore mouse movement and button releases during capture. On handoff,
+use the physical mouse position for the first click or scroll.
+
+Call Frame once per requested frame, including during the handoff. Call
+Close when the window closes. Never synthesize a system mouse event.
+The host handles stick acceleration, precision, bounds, button transitions,
+the opening press, and disconnection. The old raw service remains available.
+
+### Request the controller cursor from an open editor
+
+An editor already using the ImGui adapter can add this inside its visible window.
+
+```cpp
+rf::ImGuiOverlay::CursorButton();
+```
+
+The button defaults to **Use Controller Cursor**. Pass a translated label if
+needed. It stays hidden without a compatible host or during a session.
+Activating it explicitly requests capture without opening or closing Mods.
+Back releases the controller and leaves the editor open for another request.
+
+For a custom control, check `Editor::CanRequestCursor()` and call
+`Editor::RequestCursor()` on activation from the drawing thread.
+For C clients, resolve the optional `RF_RequestOverlayCursor` export using
+`RF_RequestOverlayCursorFn` and pass `RF_OVERLAY_UI_V1`. Keep the editor
+visible while pending, use the normal frame and end calls, and leave the
+editor usable on rejection. Zero means the host declined the request.
+
+### Temporarily route input to a mod overlay
+
+Resolve `RF_GetOverlayInput` on the host module using
+[OverlayInput.h](../sdk/OverlayInput.h) and request `RF_OVERLAY_INPUT_V1`.
+Hide the launch button on older hosts. Check the table size and version.
+Call `begin` on the menu thread only when the player activates the button.
+A zero token means capture is unavailable. Keep the menu usable in that case.
+
+Use `sample` on each frame the overlay draws. It returns the first controller's
+XInput state before suppression. Ignore the opening press until release.
+A disconnected device has `connected == 0`. A failed sample ends ownership.
+When the overlay owns input, reLink pauses menu shortcuts and passes window
+messages through to the mod. Handle keyboard and pointer input in the mod's
+window handler and forward unrelated messages. Check `active` without renewing
+the token there. Call `end` on close, rendering failure, or teardown. A token
+expires after eight seconds without a sample. Never resume an expired session
+without a new user action.
 
 ## Register a page from a process-lifetime module
 

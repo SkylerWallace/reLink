@@ -4,7 +4,7 @@
 #include "MenuKeys.h"
 #include "HookChain.h"
 #include "GameWindow.h"
-#include "SliderPad.h"
+#include "MenuPad.h"
 #include <xinput.h>
 #include <shellapi.h>
 #pragma comment(lib, "shell32.lib")
@@ -114,31 +114,48 @@ void WatchKeyboard(bool open) {
     }
 }
 
-// The native Options screen can swallow horizontal D-pad presses. Read
-// controller zero only for the lifetime of a regular Options slider, long Mods list, or scrolling dropdown.
+// Watch directions only for a regular Options slider, long Mods list, or scrolling dropdown.
 // The field browser already receives these events through FieldPad.
+static_assert(MenuPad::up==XINPUT_GAMEPAD_DPAD_UP && MenuPad::down==XINPUT_GAMEPAD_DPAD_DOWN &&
+              MenuPad::left==XINPUT_GAMEPAD_DPAD_LEFT && MenuPad::right==XINPUT_GAMEPAD_DPAD_RIGHT);
 struct GaugeInput {
     uintptr_t menu{};
     UINT_PTR timer{};
     decltype(&XInputGetState) read{};
-    SliderPad pad;
+    MenuPad pad;
 };
 thread_local GaugeInput gauge;
 
-void CALLBACK PollGauge(HWND,UINT,UINT_PTR timer,DWORD) {
-    if (!gauge.timer || timer!=gauge.timer) return;
-    if (keyboard.active || GetForegroundWindow() != mouse.window) { gauge.pad={}; return; }
+bool ReadXInput(unsigned& mask) {
     XINPUT_STATE state{};
-    if (gauge.read(0,&state)!=ERROR_SUCCESS) {
+    if (!gauge.read || gauge.read(0,&state)!=ERROR_SUCCESS) return false;
+    mask=state.Gamepad.wButtons;
+    return true;
+}
+
+bool SampleGauge(unsigned key=0, bool repeat=false) {
+    if (ui::OverlayActive() || keyboard.active || GetForegroundWindow() != mouse.window) {
         gauge.pad={};
-        return;
+        return true;
     }
-    const auto mask=state.Gamepad.wButtons;
-    const int step=gauge.pad.Sample((mask&XINPUT_GAMEPAD_DPAD_LEFT)!=0,
-        (mask&XINPUT_GAMEPAD_DPAD_RIGHT)!=0,GetTickCount64(),
-        mouse.input.slider && (mask&XINPUT_GAMEPAD_DPAD_UP),mouse.input.slider && (mask&XINPUT_GAMEPAD_DPAD_DOWN));
+    int step{};
+    if (!gauge.pad.Sample(ui::NativePadDirections,ReadXInput,mouse.input.slider,GetTickCount64(),
+                          step,key,repeat)) return false;
     if (step) EditorKey(gauge.menu,step==10 ? "Gamepad_DPad_Up" : step==-10 ? "Gamepad_DPad_Down" :
                         step>0 ? "Gamepad_DPad_Right" : "Gamepad_DPad_Left",false);
+    return true;
+}
+
+void CALLBACK PollGauge(HWND,UINT,UINT_PTR timer,DWORD) {
+    if (gauge.timer && timer==gauge.timer) SampleGauge();
+}
+
+unsigned GaugeKey(const char* key) {
+    if (!_stricmp(key,"Gamepad_DPad_Right")) return MenuPad::right;
+    if (!_stricmp(key,"Gamepad_DPad_Left")) return MenuPad::left;
+    if (mouse.input.slider && !_stricmp(key,"Gamepad_DPad_Up")) return MenuPad::up;
+    if (mouse.input.slider && !_stricmp(key,"Gamepad_DPad_Down")) return MenuPad::down;
+    return 0;
 }
 
 void WatchGauge(uintptr_t menu) {
@@ -148,10 +165,8 @@ void WatchGauge(uintptr_t menu) {
     if (!menu) return;
     auto module=GetModuleHandleW(L"xinput1_3.dll");
     auto read=module ? reinterpret_cast<decltype(gauge.read)>(GetProcAddress(module,"XInputGetState")) : nullptr;
-    if (read) {
-        const auto timer=SetTimer(nullptr,0,16,PollGauge);
-        if (timer) gauge={menu,timer,read,{}};
-    }
+    const auto timer=SetTimer(nullptr,0,16,PollGauge);
+    if (timer) gauge={menu,timer,read,{}};
     Trace("MCM D-pad polling=%d",gauge.timer!=0);
 }
 
@@ -260,7 +275,7 @@ bool ArrowJump(const MSG& msg) {
 LRESULT CALLBACK OnMouse(int code, WPARAM action, LPARAM data) {
     const auto message = reinterpret_cast<MSG*>(data);
     if (code == HC_ACTION && action == PM_REMOVE && mouse.menu && message->hwnd == mouse.window &&
-        GetForegroundWindow() == mouse.window) {
+        GetForegroundWindow() == mouse.window && !ui::OverlayActive()) {
         // Native navigation can consume a key or click before OnKey.
         // Ignore repeated cursor notifications at the same location.
         const auto msg=message->message;
@@ -291,6 +306,8 @@ LRESULT CALLBACK OnMouse(int code, WPARAM action, LPARAM data) {
 }
 
 void* OnKey(uintptr_t menu, void* reply, const void* geometry, const unsigned char* event) {
+    if (reply && ui::OverlayActive())
+        return reinterpret_cast<Handled>(listener.keys.handled)(reply);
     if (event && reply) {
         uint64_t name, back;
         std::memcpy(&name, event + 0x18, sizeof name);
@@ -299,11 +316,9 @@ void* OnKey(uintptr_t menu, void* reply, const void* geometry, const unsigned ch
         char key[80]{};
         const bool named=name!=back &&
             rebirth_addr::live_name(uint32_t(name),uint32_t(name>>32),key,sizeof key);
-        // If the native callback also fires, consume it without a second step.
-        const bool polled=named && gauge.menu==menu &&
-            (!_stricmp(key,"Gamepad_DPad_Right") || !_stricmp(key,"Gamepad_DPad_Left") ||
-             (mouse.input.slider && (!_stricmp(key,"Gamepad_DPad_Up") || !_stricmp(key,"Gamepad_DPad_Down"))));
-        if (polled || (named && EditorKey(menu,key,repeat)) || PageKey(menu,back && name==back,repeat))
+        const auto direction=named && gauge.menu==menu ? GaugeKey(key) : 0;
+        if ((direction && SampleGauge(direction,repeat)) || (named && EditorKey(menu,key,repeat)) ||
+            PageKey(menu,back && name==back,repeat))
             return reinterpret_cast<Handled>(listener.keys.handled)(reply);
     }
     return listener.stock(menu, reply, geometry, event);
@@ -369,6 +384,7 @@ void ListenForMouse(uintptr_t menu, bool arrows, bool slider) {
 }
 
 bool BindKeys(uintptr_t menu) {
+    ui::PrepareNativePad();
     const auto table = *reinterpret_cast<uintptr_t*>(menu);
     if (listener.stock) {
         const bool same = listener.keys.slot && *listener.keys.slot == reinterpret_cast<void*>(&OnKey) &&

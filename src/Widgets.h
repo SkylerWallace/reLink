@@ -71,6 +71,7 @@ struct Footer {
         Show(menu, keys.c_str());
     }
     void Show(Obj menu, const wchar_t* keys);
+    void ShowOn(Obj menu, Obj field, const wchar_t* keys);
     void Clear();
 };
 void Notice(Obj menu, Obj& widget, const wchar_t* label, bool light);
@@ -88,6 +89,10 @@ void VisitBlueprintWorld(Obj context) noexcept;
 enum class DresscodeState { NoReunion, Waiting, Present };
 DresscodeState InspectDresscode(Obj context);
 void LiveField(Obj context) noexcept;
+bool OverlayActive();
+bool NativePadDirections(unsigned& mask);
+bool NativeAcceptRight();
+void PrepareNativePad();
 void CaptureKeyboardPad(bool active);
 bool CreateFieldOptions(Obj owner,Obj& widget);
 void RemoveFieldOptions(Obj& widget);

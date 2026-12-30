@@ -15,6 +15,7 @@ $entries=[ordered]@{
     'tools/check_blueprint_provider.py'='tools/check_blueprint_provider.py'
     'examples/SampleMod/settings.json'='examples/SampleMod/settings.json'
     'docs/NativeIcons.md'='docs/NativeIcons.md'
+    'docs/GetLeid.json'='docs/GetLeid.json'
     'docs/NativeIcons.json'='docs/NativeIcons.json'
     'docs/IconBrowser.html'='docs/IconBrowser.html'
     'reLinkCheck.exe'='build/reLinkCheck.exe'

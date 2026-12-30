@@ -243,6 +243,42 @@ Activation order controls initialization. See [startup phases](Archives.md)
 for preMount, postMount, gameReady, and uiReady plugins. Early handlers
 require restarting even when the manifest requests hot loading.
 
+### Shader cache revisions
+
+A native plugin that starts at `preMount` can request a fresh game driver
+cache by declaring a top-level `shaderCache` object in `reLink.json`.
+Use this only when the plugin needs to observe shader compilation.
+
+```json
+{
+  "schema": 2,
+  "id": "example.materials",
+  "name": "Material effects",
+  "description": "Replaces material shaders before rendering.",
+  "shaderCache": { "revision": "1" },
+  "management": { "type": "native", "phase": "preMount" }
+}
+```
+
+Use a string of 1–64 ASCII letters, digits, dots, underscores, or hyphens.
+The first character cannot be a dot. Tokens are case sensitive. Keep the
+same token across compatible releases. Change it when an upgrade needs a
+rebuild. Downgrading to a different token also requests a rebuild. Use the
+same manifest for both layouts of a dual-mode DLL.
+
+The declaration works for ordinary pre-mount plugins, `loadLibrary`,
+and `dualMode`. It needs no SDK callback. Later phases cannot prove
+activation in time. A mod cannot supply a cache path or a deletion pattern.
+Test your package with `reLinkCheck --staged` and a private game installation.
+
+reLink compares the set of active IDs and revisions after pre-mount startup.
+First activation, removal, disabling, and revision changes share one reset
+per launch. A missing blob already satisfies the request. reLink records a
+pending change in `Saved/reLink/ShaderCache.txt` and confirms it at a healthy
+title screen with a nonempty cache. An interrupted startup can resume
+verification without deleting the newly generated cache a second time.
+All profiles that use the same Saved directory share this history.
+
 ### Self-initializing DLLs
 
 Use `loadLibrary` for an existing Windows x64 DLL that starts when loaded

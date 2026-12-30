@@ -12,6 +12,7 @@
 #include "Controls.h"
 #include "AuthorReview.h"
 #include "AuthorKeys.h"
+#include "ShaderCache.h"
 #include "NativeIcons.h"
 #include "RegisteredPages.h"
 #include "Ini.h"
@@ -764,6 +765,17 @@ Mod ParseManifest(const Path& manifest, Document& document, AuthorReview* offlin
     }
     if (offline) offline->section="management";
     if (managed) ManagementFields(next, data, offline);
+    if (data.contains("shaderCache")) {
+        if (offline) offline->section="shaderCache";
+        auto& m=next.manager;
+        const auto& request=AsObject(data.at("shaderCache"));
+        if (!managed || m.type!=Package::Native || m.phase!=RF_PRE_MOUNT ||
+            request.size()!=1 || !request.contains("revision"))
+            throw std::runtime_error("shaderCache requires a preMount native plugin and only a revision");
+        m.shaderRevision=JsonText(request.at("revision"));
+        if (!shader_cache::ValidRevision(m.shaderRevision))
+            throw std::runtime_error("expected a shader cache revision token");
+    }
     if (next.fields.size() > maxSettings) throw std::runtime_error("too many rows");
     return next;
 }
@@ -1089,6 +1101,7 @@ Registry ScanRoots(DiscoveryReport& report, legacy::AdapterScan mode) {
     std::map<std::wstring, int> counts;
     const auto bin = GameBin();
     const Vortex vortex(bin);
+    if (!vortex.complete) report.cacheUncertain=true;
     // Verified clients retain their identity before registration and when disabled.
     const auto group=InspectReunion(bin);
     auto verifiedClient=[&](const Mod& page) {
@@ -1144,6 +1157,7 @@ Registry ScanRoots(DiscoveryReport& report, legacy::AdapterScan mode) {
                     Trace("MCM Vortex package id=%ls name=%ls", mod.id.c_str(), package->name.c_str());
                 }
                 mod.readOnly = true;
+                if (!mod.manager.shaderRevision.empty()) report.cacheUncertain=true;
                 if (!mod.manager.standalone || !report.legacyFiles) mod.manager = {};
                 else mod.proxy.locked=true;
                 mod.live = mod.restart = false;
@@ -1249,7 +1263,7 @@ static Registry Discover(bool includeLegacy, legacy::AdapterScan mode) noexcept 
         if (includeLegacy) report.legacyFiles.emplace();
         auto mods = ScanPackages(report,mode);
         try { isolation::Current().Apply(mods); }
-        catch (...) { Trace("Isolation state unreadable. Using the saved loadout."); }
+        catch (...) { report.cacheUncertain=true; Trace("Isolation state unreadable. Using the saved loadout."); }
         PublishDiscovery(std::move(report));
         SyncRuntime(mods);
         Describe(mods);
@@ -1392,6 +1406,7 @@ static bool CheckManagement(const Mod& before, const Mod& after, bool validateOn
             before.manager.settingsFunction != current.manager.settingsFunction ||
             before.manager.legacyParty != current.manager.legacyParty || before.manager.events != current.manager.events || before.manager.followWorld != current.manager.followWorld ||
             before.manager.automaticStartup != current.manager.automaticStartup ||
+            before.manager.shaderRevision != current.manager.shaderRevision ||
             before.manager.standaloneSha256 != current.manager.standaloneSha256 || current.manager.standalone ||
             before.manager.dualBinary != current.manager.dualBinary || before.manager.loadBinary != current.manager.loadBinary ||
             before.manager.initializeAsi != current.manager.initializeAsi || before.manager.patches != current.manager.patches ||

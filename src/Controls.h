@@ -150,7 +150,8 @@ struct Management {
     bool automaticStartup{};
     std::wstring dualBinary;
     std::wstring standaloneSha256; // Opt in to settings-only attachment beside the executable.
-    bool standalone{};
+    bool standalone{}, attached{};
+    std::wstring shaderRevision;
     std::wstring loadBinary; // Explicit pre-mount DLL with no host callbacks.
     std::wstring adapterFile, adapterHash; // Manifest-free module or Blueprint group
     blueprint::Clients reunion;

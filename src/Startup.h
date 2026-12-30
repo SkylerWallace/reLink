@@ -9,6 +9,7 @@ bool Safe() noexcept;
 void Note(const wchar_t* kind, const wchar_t* name) noexcept;
 void Capture(const Registry& mods) noexcept;
 void Failed() noexcept;
+void PrepareShaderCache(const Registry& mods) noexcept;
 bool Incomplete() noexcept;
 // True exactly once when the game can present the safe-mode menu.
 bool TitleReady() noexcept;

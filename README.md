@@ -108,6 +108,24 @@ Keep the copyright and license notices with distributed copies.
 See [Third-party notices](ThirdPartyNotices.txt) for bundled dependencies.
 The license does not cover game assets or third-party mods.
 
+### Shader cache
+
+Mods can [request shader recompilation](docs/Management.md#shader-cache-revisions)
+on first activation or when their cache revision changes. A complete
+disable or uninstall also requests one rebuild on the next normal launch.
+Keep reLink installed for that launch. Use your mod manager to remove the
+DLL and manifest together. Manual standalone installations without reLink
+still need the mod author's cache instructions.
+
+A rebuild can make startup take longer. If the cache is already missing,
+the game recreates it normally. reLink checks the game's own Saved folder
+through Windows Documents or the game's absolute `-UserDir` override.
+It targets only one recognized `D3DDriverByteCodeBlob_*.ushaderprecache`
+file. Steam's cache, GPU driver caches, saved games, and mod files are
+outside the reset. Safe Mode, isolation, failed discovery, and ambiguous
+cache files can defer the request. Check the session log for `Shader cache`
+events if shader preparation does not run as expected.
+
 ### Support reports
 
 Select **Create Bug Report** to open one local text file with mod settings,

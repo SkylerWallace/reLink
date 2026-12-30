@@ -532,8 +532,8 @@ void StartPhase(uint32_t phase) noexcept {
             }
 #endif
             mods = DiscoverStartupMods();
-            for (const auto& mod : mods) if (mod.manager.standalone) {
-                const bool attached=AttachStandalone(mod);
+            for (auto& mod : mods) if (mod.manager.standalone) {
+                const bool attached=mod.manager.attached=AttachStandalone(mod);
                 Trace("MCM standalone settings id=%ls attached=%d",mod.id.c_str(),int(attached));
             }
             const auto& discovery = CurrentDiscovery();
@@ -586,6 +586,9 @@ void StartPhase(uint32_t phase) noexcept {
             }
             CacheManagement(m);
         }
+        if (phase==RF_PRE_MOUNT && std::all_of(plan.errors.begin(),plan.errors.end(),
+                [](const auto& error) { return error.empty(); }))
+            startup::PrepareShaderCache(mods);
         if (phase == RF_UI_READY) {
             // Blocked dependencies never enter plan.order. Verify every
             // enabled package before publishing the recovery candidate.

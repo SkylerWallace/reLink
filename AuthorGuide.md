@@ -164,6 +164,10 @@ radio choices, numbers, editable text, filtering, groups, and artwork.
 
 ## Who starts your DLL?
 
+If a pre-mount DLL needs a fresh game shader cache, add a
+[shader cache revision](docs/Management.md#shader-cache-revisions)
+to its manifest. Keep the revision stable across compatible releases.
+
 **Another loader already starts it.** Choose one of these commands.
 
 ```powershell

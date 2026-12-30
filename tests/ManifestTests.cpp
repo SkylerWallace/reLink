@@ -65,7 +65,15 @@ void CheckSettings(const fs::path& examples) {
     Put(manifest, "\xef\xbb\xbf" R"({"id":"unicode","name":"\u96ea\ud83c\udf1f","settings":[{"id":"x","default":true}]})");
     mods = DiscoverMods();
     assert(Find(mods, L"unicode").name == L"\u96ea\U0001f31f");
+    Put(manifest,R"({"id":"material","name":"Materials","description":"Example","shaderCache":{"revision":"a.1"},"management":{"type":"native","phase":"preMount"}})");
+    mods=DiscoverMods();
+    assert(Find(mods,L"material").manager.shaderRevision==L"a.1");
     const char* invalid[] = {
+        R"("shaderCache":{"revision":"1"},"settings":[{"id":"guide","default":true}])",
+        R"("shaderCache":{"revision":"1"},"management":{"type":"native","phase":"gameReady"})",
+        R"("shaderCache":{"revision":1},"management":{"type":"native","phase":"preMount"})",
+        R"("shaderCache":{"revision":"../cache"},"management":{"type":"native","phase":"preMount"})",
+        R"("shaderCache":{"revision":"a","path":"X"},"management":{"type":"native","phase":"preMount"})",
         R"("schema":true,"settings":[{"id":"x","default":true}])",
         R"("settings":{"id":"x","default":true})",
         R"("name":"\ud800","settings":[{"id":"x","default":true}])",

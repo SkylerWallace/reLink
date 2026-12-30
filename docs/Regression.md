@@ -186,6 +186,24 @@ the checkpoint, and restored Mods. The list included retroFITS, and Back
 returned to Options without a restart prompt. This run covered Retry
 Loadout only. The player's full mod combination remains unverified.
 
+### Shader cache revisions
+
+Use two disposable Steam roots with private `-UserDir` folders. Start with
+a copy of a working cache, a decoy file, portable profiles, and one clean
+installation per DLL layout. Record the mapped DLL, pre-mount trace, file
+sizes, title confirmation, and process exit. Check the persisted owners.
+
+- First launch removes the old blob once. The title confirms a nonempty
+  replacement. Relaunch and upgrade the DLL without changing its revision.
+  Both launches keep the blob. Change only the token and verify one reset.
+- Remove the package, keep reLink, and verify one reset and an empty owner
+  set. Reboot without the package and verify no further invalidation.
+- Install with a missing cache and a synthetic Vortex hard-link deployment.
+  Compare every deployed file and receipt before and after startup.
+- Test safe mode, interrupted startup, incomplete discovery, missing proxy
+  manifests, multiple cache candidates, hard links, and locked files.
+  Check the private cache and profile selector separately under Proton.
+
 ### Bug report startup events
 
 Generate a report after repeated menu navigation. Check that both the

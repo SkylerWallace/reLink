@@ -17,7 +17,7 @@ inline void Keys(const Json& object, std::initializer_list<std::wstring_view> al
 
 inline void CheckKeys(const Json& data, bool legacy, std::string& section) {
     Keys(data,{L"schema",L"id",L"name",L"description",L"version",L"author",L"icon",L"banner",
-               L"management",L"config",L"settings",L"capabilities",L"layout"});
+               L"management",L"config",L"settings",L"capabilities",L"layout",L"shaderCache"});
     if (legacy && (data.contains("management") || data.contains("config") || data.contains("capabilities")))
         throw std::runtime_error("use reLink.json for schema 2 features");
     if (data.contains("management")) {

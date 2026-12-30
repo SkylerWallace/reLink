@@ -4,6 +4,7 @@
 #include <shellapi.h>
 #include <shlobj.h>
 #include "Startup.h"
+#include "ShaderCache.h"
 #include "GameWindow.h"
 #include "ReportDisplay.h"
 #include "DllVersion.h"
@@ -57,21 +58,8 @@ bool GraphicsLoop(const std::string& error, const std::string& xml) {
 
 namespace {
 fs::path CrashFolder() {
-    int count{};
-    auto args = CommandLineToArgvW(GetCommandLineW(), &count);
-    fs::path user;
-    if (args) {
-        for (int i = 1; i < count; ++i)
-            if (!_wcsnicmp(args[i], L"-UserDir=", 9)) user = args[i] + 9;
-        LocalFree(args);
-    }
-    if (user.empty()) {
-        wchar_t documents[MAX_PATH]{};
-        if (FAILED(SHGetFolderPathW(nullptr, CSIDL_PERSONAL, nullptr, 0, documents))) return {};
-        user = fs::path(documents) / L"My Games/FINAL FANTASY VII REBIRTH";
-    }
-    if (!user.is_absolute() || user.lexically_normal() != user) return {};
-    return user / L"Saved/Crashes";
+    auto saved=shader_cache::SavedFolder();
+    return saved.empty() ? fs::path{} : saved/L"Crashes";
 }
 
 // Include only a matching game's error and stack fingerprint. Never copy
@@ -246,7 +234,7 @@ void ReportEvents(std::ostream& out, const fs::path& path, bool uiOnly=false) {
                 continue;
             }
             if (uiOnly || line.size()>300 || line.find(':')!=line.npos) continue;
-            const bool boot=matches({"Archive discovery ","Archive routes ","Archive adapter ",
+            const bool boot=matches({"Shader cache ","Archive discovery ","Archive routes ","Archive adapter ",
                 "Archive pre-mount ","Archive loader ","Archive phase callback ",
                 "MCM missed startup phase ","MCM DLL load failed ","MCM startup ","MCM plugin id=","MCM plugin unavailable ",
                 "MCM editor ","EndStartMenu ","Game restart parent=","Restart handoff failed.",

@@ -2,6 +2,8 @@
 #define NOMINMAX
 #include <windows.h>
 #include "Startup.h"
+#include "ShaderCache.h"
+#include "Isolation.h"
 #include "Restart.h"
 #include "StartupLoadout.h"
 #include "Management.h"
@@ -17,6 +19,7 @@ struct Session {
     std::wstring details;
     bool enabled{}, safe{};
     bool failed{}, finished{}, captured{};
+    shader_cache::Transition cache;
     std::mutex io;
 };
 Session session;
@@ -148,6 +151,49 @@ bool Incomplete() noexcept {
     return session.enabled && session.finished && !session.safe && session.failed;
 }
 
+void PrepareShaderCache(const Registry& mods) noexcept {
+    try {
+        std::lock_guard lock(session.io);
+        if (session.progress==INVALID_HANDLE_VALUE || session.safe || session.finished || session.failed ||
+            CurrentDiscovery().cacheUncertain || isolation::Current().Locked()) return;
+        const auto bin=GameBin();
+        const auto libraries=ReadLibraries(bin);
+        if (!libraries.valid || libraries.Pending()) return;
+        if (libraries.current.enabled) for (const auto& dir:libraries.current.entries)
+            if (dir.enabled && !Available(bin,dir.path)) return;
+
+        shader_cache::Owners active;
+        for (const auto& mod:mods) {
+            const auto& m=mod.manager;
+            if (m.shaderRevision.empty()) continue;
+            if (m.standalone) {
+                if (!m.attached) {
+                    const auto proxy=bin/m.dualBinary;
+                    const fs::path disabled=proxy.wstring()+L".disabled";
+                    if (GetFileAttributesW(proxy.c_str())==INVALID_FILE_ATTRIBUTES &&
+                        GetLastError()==ERROR_FILE_NOT_FOUND && !GetModuleHandleW(proxy.c_str()) &&
+                        Digest(disabled)==m.standaloneSha256) continue;
+                    Trace("Shader cache deferred, standalone attachment unavailable");
+                    return;
+                }
+            } else {
+                if (!mod.Managed() || mod.isolated || m.digest.empty()) return;
+                const auto& enabled=mod.fields.at(m.first);
+                if (enabled.active!=enabled.saved) return;
+                if (!enabled.active) continue;
+            }
+            auto proxy=m.standaloneSha256.empty() ? std::wstring{} : m.dualBinary;
+            if (!active.emplace(mod.id,std::make_pair(m.shaderRevision,proxy)).second) return;
+        }
+        using shader_cache::Action;
+        auto action=session.cache.Prepare(shader_cache::SavedFolder(),bin,active);
+        if (action==Action::Unchanged && active.empty()) return;
+        const char* result=action==Action::Removed ? "removed" : action==Action::Absent ? "absent" :
+            action==Action::Resuming ? "pending" : action==Action::Unchanged ? "unchanged" : "deferred";
+        Trace("Shader cache %s owners=%zu",result,active.size());
+    } catch (...) { Trace("Shader cache deferred, discovery unavailable"); }
+}
+
 void Capture(const Registry& mods) noexcept {
     std::lock_guard lock(session.io);
     if (session.progress == INVALID_HANDLE_VALUE || Safe() || session.finished) return;
@@ -184,6 +230,8 @@ bool TitleReady() noexcept {
     session.finished = true;
     Trace("Recovery title ready safe=%d", Safe());
     if (Safe()) return true;
+    if (!session.failed && session.captured && !session.snapshot.empty() && !session.cache.state.empty())
+        Trace("Shader cache confirmed=%d",session.cache.Confirm());
     // Reaching the title clears the crash marker even for a degraded launch.
     // Only a fully initialized loadout may replace the last good checkpoint.
     if (session.failed) Trace("Recovery checkpoint withheld: startup incomplete");

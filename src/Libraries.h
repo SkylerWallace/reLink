@@ -35,7 +35,7 @@ struct DiscoveryReport {
     std::vector<std::wstring> duplicates, skipped;
     // Options requests these alongside the mod list. Startup and previews skip them.
     std::optional<std::vector<legacy::Finding>> legacyFiles;
-    bool failed{};
+    bool failed{}, cacheUncertain{};
 };
 Registry ScanRoots(DiscoveryReport& report, legacy::AdapterScan mode = legacy::AdapterScan::Standard);
 Registry ScanPackages(DiscoveryReport& report, legacy::AdapterScan mode = legacy::AdapterScan::Standard);

@@ -16,9 +16,9 @@ RegistrationTests.exe || exit /b 1
 call :versionResource || exit /b 1
 cl %FLAGS% /LD reLink.res ..\src\Bootstrap.cpp ..\src\Observer.cpp ..\src\Registration.cpp Discovery.obj rebirth_addr.obj /link /OUT:D3DCompiler_43.dll || exit /b 1
 cl /nologo /O2 /MT /W3 /c ..\third_party\puff\puff.c || exit /b 1
-cl %FLAGS% /c ..\src\ArchiveIntegrity.cpp ..\src\BlueprintConfig.cpp ..\src\BlueprintData.cpp ..\src\BlueprintGraph.cpp ..\src\Blueprints.cpp ..\src\Controls.cpp ..\src\Runtime.cpp ..\src\Ini.cpp ..\src\Layouts.cpp ..\src\AutoArchives.cpp ..\src\Profiles.cpp ..\src\Libraries.cpp ..\src\Picker.cpp ..\src\LibraryPage.cpp ..\src\Vortex.cpp ..\src\StandaloneDll.cpp ..\src\Plan.cpp ..\src\Compatibility.cpp ..\src\LegacyDiscovery.cpp ..\src\LegacyDatabase.cpp ..\src\LegacyAdapter.cpp ..\src\Manager.cpp ..\src\ArchiveService.cpp ..\src\Archives.cpp ..\src\Restart.cpp ..\src\Startup.cpp ..\src\StartupLoadout.cpp ..\src\StartupReport.cpp || exit /b 1
+cl %FLAGS% /c ..\src\ArchiveIntegrity.cpp ..\src\ShaderCache.cpp ..\src\BlueprintConfig.cpp ..\src\BlueprintData.cpp ..\src\BlueprintGraph.cpp ..\src\Blueprints.cpp ..\src\Controls.cpp ..\src\Runtime.cpp ..\src\Ini.cpp ..\src\Layouts.cpp ..\src\AutoArchives.cpp ..\src\Profiles.cpp ..\src\Libraries.cpp ..\src\Picker.cpp ..\src\LibraryPage.cpp ..\src\Vortex.cpp ..\src\StandaloneDll.cpp ..\src\Plan.cpp ..\src\Compatibility.cpp ..\src\LegacyDiscovery.cpp ..\src\LegacyDatabase.cpp ..\src\LegacyAdapter.cpp ..\src\Manager.cpp ..\src\ArchiveService.cpp ..\src\Archives.cpp ..\src\Restart.cpp ..\src\Startup.cpp ..\src\StartupLoadout.cpp ..\src\StartupReport.cpp || exit /b 1
 cl %FLAGS% /c ..\src\ManagedMerge.cpp ..\tools\CookedTable.cpp ..\tools\CookedArchive.cpp ..\tools\CookedHash.cpp || exit /b 1
-set "MANAGEMENT=ArchiveIntegrity.obj puff.obj BlueprintConfig.obj BlueprintData.obj BlueprintGraph.obj Blueprints.obj ManagedMerge.obj CookedTable.obj CookedArchive.obj CookedHash.obj Controls.obj Runtime.obj Ini.obj Layouts.obj AutoArchives.obj Profiles.obj Libraries.obj Picker.obj LibraryPage.obj Vortex.obj StandaloneDll.obj Plan.obj Compatibility.obj LegacyDiscovery.obj LegacyDatabase.obj LegacyAdapter.obj Manager.obj ArchiveService.obj Archives.obj Restart.obj Startup.obj StartupLoadout.obj StartupReport.obj user32.lib shell32.lib"
+set "MANAGEMENT=ArchiveIntegrity.obj ShaderCache.obj puff.obj BlueprintConfig.obj BlueprintData.obj BlueprintGraph.obj Blueprints.obj ManagedMerge.obj CookedTable.obj CookedArchive.obj CookedHash.obj Controls.obj Runtime.obj Ini.obj Layouts.obj AutoArchives.obj Profiles.obj Libraries.obj Picker.obj LibraryPage.obj Vortex.obj StandaloneDll.obj Plan.obj Compatibility.obj LegacyDiscovery.obj LegacyDatabase.obj LegacyAdapter.obj Manager.obj ArchiveService.obj Archives.obj Restart.obj Startup.obj StartupLoadout.obj StartupReport.obj user32.lib shell32.lib"
 cl %FLAGS% ..\tools\AuthorCheck.cpp %MANAGEMENT% CheckerVersion.res /Fe:reLinkCheck.exe || exit /b 1
 powershell.exe -NoProfile -File ..\tools\DllVersion.ps1 -Verify reLinkCheck.exe || exit /b 1
 cl %FLAGS% ..\tools\BlueprintExport.cpp BlueprintData.obj CookedHash.obj /Fe:reLinkBlueprintExport.exe || exit /b 1
@@ -157,6 +157,8 @@ copy /y reLinkHost.exe "%HOST_TEST%\" >nul || exit /b 1
 set "STARTUP_TEST=%CONTROL_TEST%\Startup\End\Binaries\Win64"
 mkdir "%STARTUP_TEST%" || exit /b 1
 cl %FLAGS% /LD ..\tests\AbortStartup.cpp /link /OUT:AbortStartup.dll || exit /b 1
+cl %FLAGS% ..\tests\ShaderCacheTests.cpp %MANAGEMENT% /Fe:"%STARTUP_TEST%\ShaderCacheTests.exe" || exit /b 1
+"%STARTUP_TEST%\ShaderCacheTests.exe" || exit /b 1
 cl %FLAGS% ..\tests\StartupTests.cpp %MANAGEMENT% /Fe:"%STARTUP_TEST%\StartupTests.exe" || exit /b 1
 "%STARTUP_TEST%\StartupTests.exe" clean || exit /b 1
 "%STARTUP_TEST%\StartupTests.exe" offline || exit /b 1

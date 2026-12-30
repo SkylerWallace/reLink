@@ -256,6 +256,21 @@ layout result, refresh and tick flags, four actual categories, and at least
 one compact recovery even after leaving the picker. With a complete layout
 expect normal spacing and zero compact recoveries.
 
+In a separate copy, change only the requested Images property to images.
+Expect full resolution, a case match showing the actual spelling in the
+equipment layout report, two columns of Attributes, and a working FITS
+picker on both visits. Check the inventory contains the SHA-256 of the
+game executable, including when it matches a known Steam build.
+
+Repeat with only EndImageSet.Images missing. Expect normal spacing, a
+diagnostic about skipping the icon range check, and no compact recovery.
+For both fault cases, back out twice to Main Menu without returning to
+the field. Reopen Materia & Equipment twice, select Cloud, wrap upward
+from Weapon, and open the FITS picker. Expect exactly one selectable
+outfit row on every visit. For a required field failure, verify the
+compact list can refill three items in its retained four slots while
+leaving an unrelated four-slot list alone.
+
 ### Failed activation and compatibility scanning
 
 - Run InspectBuild on the Steam 1.004 and 1.005 executables. Its private

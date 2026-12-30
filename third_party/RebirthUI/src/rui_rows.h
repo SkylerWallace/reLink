@@ -131,6 +131,25 @@ inline LayoutPlan PlanLayout(int cells, int rows_fit = 0)
     return {LayoutSqueezed, cells, kVisibleRows, kSqueezedPitch, kSqueezedIconScale, cells > kVisibleRows};
 }
 
+// On re-entry the game can rebuild just the three items while retaining
+// our compact capacity and pitch. Only reclaim the list we actually fitted.
+struct CompactEquipmentList {
+    uintptr_t window{}, box{};
+
+    bool Matches(uintptr_t owner, uintptr_t widget, int desired, int orientation, float bottom) const
+    {
+        return window && box && owner == window && widget == box && desired == kVisibleRows &&
+               orientation == 1 && bottom == kSqueezedPitch - kCellPx;
+    }
+
+    bool CanRestore(uintptr_t owner, uintptr_t widget, int count, int desired,
+                    int orientation, float bottom) const
+    {
+        if (CanFitOutfit(count, desired, orientation)) return true;
+        return count == kVanillaRows && Matches(owner, widget, desired, orientation, bottom);
+    }
+};
+
 // Another mod's layout: the box keeps its padding and visible rows (`desired`, as that mod left it); only the count grows.
 inline LayoutPlan PlanForeign(int cells, int desired)
 {

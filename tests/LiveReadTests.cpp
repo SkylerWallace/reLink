@@ -56,6 +56,11 @@ int main() {
         auto text = block + kNameHeader + sizeof header;
         std::memcpy(text, "AB", 2);
         assert(live_name(0, buf, sizeof buf) && std::strcmp(buf,"AB") == 0);
+        assert(!name_eq({0,0}, "ab", 2)); // Class and function names stay exact.
+        assert(name_eq({0,0}, "aB", 2, true));
+        assert(name_eq({0,69}, "ab_68", 5, true));
+        assert(!name_eq({0,69}, "ab_69", 5, true));
+        assert(!name_eq({0,0}, "a", 1, true));
         header |= 1;
         std::memcpy(block + kNameHeader, &header, sizeof header);
         std::memcpy(text, L"CD", 2 * sizeof(wchar_t));

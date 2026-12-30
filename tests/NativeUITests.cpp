@@ -1,5 +1,6 @@
 #include "../sdk/NativeUI.hpp"
 #include "rui_rows.h"
+#include "rui_layout.h"
 #include "rui_left.h"
 #include <cassert>
 #include <cstdio>
@@ -33,6 +34,27 @@ int main() {
     static_assert(rui::CanFitOutfit(3,3,1));
     static_assert(!rui::CanFitOutfit(4,3,1) && !rui::CanFitOutfit(3,4,1));
     static_assert(!rui::CanFitOutfit(-1,3,1) && !rui::CanFitOutfit(3,3,0));
+    rui::LayoutResult layout{};
+    layout.missing=1;
+    layout.first_missing=int(rui::LayoutId::InfoBaseBlack);
+    assert(!rui::OnlyIconDiagnosticMissing(layout));
+    layout.first_missing=int(rui::LayoutId::ImageSetImages);
+    assert(rui::OnlyIconDiagnosticMissing(layout));
+    layout.missing=2;
+    assert(!rui::OnlyIconDiagnosticMissing(layout));
+
+    rui::CompactEquipmentList fitted{};
+    const auto plan=rui::PlanLayout(4);
+    const auto pad=plan.row_pitch-rui::kCellPx;
+    assert(fitted.CanRestore(1,2,3,3,1,-9));
+    assert(!fitted.CanRestore(1,2,3,4,1,pad));
+    fitted={1,2};
+    assert(fitted.CanRestore(1,2,3,plan.desired_count,1,pad));
+    assert(!fitted.CanRestore(1,2,4,4,1,pad));
+    assert(!fitted.CanRestore(1,2,3,4,1,-9));
+    assert(!fitted.CanRestore(1,2,3,4,0,pad));
+    assert(!fitted.CanRestore(3,2,3,4,1,pad));
+    assert(!fitted.CanRestore(1,3,3,4,1,pad));
     rui::EquipmentRecovery recovery;
     int first{}, second{};
     assert(!recovery.Probe(&first,false,true));

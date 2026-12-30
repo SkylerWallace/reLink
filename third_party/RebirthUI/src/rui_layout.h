@@ -2,8 +2,8 @@
 // (rui_layout.cpp). Once, on the first equipment window the screen sees, the walk collects the classes reachable from
 // that window (each live object's class, its supers and metaclass, the declared types of its object, class, struct
 // and array properties, and the objects its object properties hold), then finds every entry of rui_layout_table.inc
-// by class and property name. Until every entry is found the layout is not ready, and the screen leaves the window
-// alone; LayoutStatus() names what is missing.
+// by class and property name. The screen needs every entry except the optional icon range diagnostic.
+// LayoutStatus() names any missing fields.
 //
 // Engine layout the walk relies on (UE 4.26, checked as it goes; see LayoutEngine below): UObjectBase ClassPrivate
 // +0x10, NamePrivate +0x18; UStruct SuperStruct +0x40, ChildProperties +0x50, PropertiesSize +0x58; FField
@@ -36,6 +36,7 @@ using LayoutNameText = bool (*)(uint32_t index, uint32_t number, char* out, size
 struct LayoutResult {
     int found = 0;      // entries resolved
     int missing = 0;    // entries not resolved (their values stay 0)
+    int first_missing = -1;
     int differ = 0;     // resolved entries whose value isn't the 1.005 one (used anyway: that's the point)
     int classes = 0;    // classes and structs the walk collected
     int objects = 0;    // live objects it visited
@@ -78,7 +79,14 @@ struct WindowOffset {
     operator uint32_t() const { return get(); }
 };
 
-// True once every entry has been found.
+// ImageSetImages is used only by icon diagnostics. Keep the strict walk result
+// for other consumers and tolerate only this specific omission on the screen.
+constexpr bool OnlyIconDiagnosticMissing(const LayoutResult& result)
+{
+    return result.missing == 1 && result.first_missing == int(LayoutId::ImageSetImages);
+}
+
+// True once every required entry has been found.
 bool LayoutReady();
 // True once a walk has run and the layout still isn't complete (the screen leaves windows alone meanwhile).
 bool LayoutFailed();

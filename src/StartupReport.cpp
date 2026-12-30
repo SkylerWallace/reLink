@@ -331,7 +331,8 @@ Snapshot CaptureSupportReport(const Registry& mods,double fps) noexcept {
         if (report::firstFailure[0]) out << "First equipment failure: " << report::firstFailure << "\r\n";
         if (report::lastLayout[0]) out << "Latest equipment " << report::lastLayout << "\r\n";
         out << "Compact equipment list recoveries=" << report::compactRecoveries
-            << " last check=" << report::compact << "\r\n";
+            << " last check=" << report::compact
+            << " capacity before check=" << count(report::compactDesired) << "\r\n";
         out << archives::ArchiveSummary();
         const auto plan=Resolve(mods);
         std::ostringstream inventory;

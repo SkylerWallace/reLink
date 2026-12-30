@@ -1218,7 +1218,8 @@ void HoldIconWhite(void* widget)
 void NoteIconRange(void* image, int set, int32_t set_index, int32_t row)
 {
     int32_t images = 0;
-    if (g_page.icon_range_logged || !ReadI32(image, P::kImageSetImages + 8, &images) || images <= 0 || set_index < images) return;
+    if (g_page.icon_range_logged || !P::kImageSetImages) return;
+    if (!ReadI32(image, P::kImageSetImages + 8, &images) || images <= 0 || set_index < images) return;
     g_page.icon_range_logged = 1;
     Log("page %u: row %d's icon %s %d is past the set's %d images (0-%d): nothing draws there", g_page.handle, row,
         kIconImageNames[set], set_index, images, images - 1);
@@ -2878,8 +2879,11 @@ void ProbeSockets(void* window)
             ReadColor(icon, P::kUserWidgetColor, rgba);
             int32_t images = -1;
             void* image = set >= 0 ? IconImage(icon, set) : nullptr;
-            void* array = ReadPtr(image, P::kImageSetImages);
-            ReadI32(image, P::kImageSetImages + 8, &images);
+            void* array = nullptr;
+            if (P::kImageSetImages) {
+                array = ReadPtr(image, P::kImageSetImages);
+                ReadI32(image, P::kImageSetImages + 8, &images);
+            }
             void* res = index >= 0 && index < images ? ReadPtr(array, 0xB0u * uint32_t(index) + 0x48u) : nullptr;  // FEndMenuImage::Brush.ResourceObject
             ProbeLog("probe socket %d/%d: Icon_Item vis %u colour (%.2f, %.2f, %.2f, %.2f); %d images; texture %s", l + 1, c,
                      unsigned(Vis(icon)), rgba[0], rgba[1], rgba[2], rgba[3], images, ObjectNameText(res, tex, sizeof tex));

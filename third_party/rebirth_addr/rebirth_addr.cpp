@@ -1,5 +1,6 @@
 // rebirth_addr.cpp - see rebirth_addr.h. MIT licence.
 #include "rebirth_addr.h"
+#include "../../src/PropertyName.h"
 
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -1805,7 +1806,7 @@ bool name_of(uint32_t idx, uint32_t number, char* buf, size_t size) {
 }
 
 // The name equals want (UTF-8) in full ("Image_68" is the entry "Image" with number 69).
-bool name_eq(Name nm, const char* want, size_t want_len) {
+bool name_eq(Name nm, const char* want, size_t want_len, bool property = false) {
     size_t base = want_len;
     if (nm.number) {
         char suffix[16];
@@ -1817,7 +1818,8 @@ bool name_eq(Name nm, const char* want, size_t want_len) {
     }
     char buf[4 * 1024 + 1];
     size_t len = 0;
-    return entry_utf8(nm.index, buf, sizeof(buf), len) && len == base && std::memcmp(buf, want, len) == 0;
+    if (!entry_utf8(nm.index, buf, sizeof(buf), len) || len != base) return false;
+    return property ? reflection::SameProperty(buf, want, len) : std::memcmp(buf, want, len) == 0;
 }
 
 uintptr_t object_at(uintptr_t objects, int32_t i) {
@@ -2042,17 +2044,18 @@ int32_t live_property_offset(const char* class_name, const char* property_name) 
         int32_t size = 0;
         uintptr_t p = 0, super = 0;
         if (!rd(st + kStructSize, size) || size <= 0 || !rd(st + kStructChildProps, p)) return -1;
+        int32_t match = -1;
         for (int guard = 0; p && guard < 4096; ++guard) {
             Name nm;
             uintptr_t owner;
-            int32_t off;
             if (!rd(p + kFFieldName, nm) || !rd(p + kFFieldOwner, owner) || owner != st) return -1;
-            if (name_eq(nm, property_name, len)) {
-                if (!rd(p + kPropOffset, off) || off < 0 || off >= size) return -1;
-                return off;
+            if (name_eq(nm, property_name, len, true)) {
+                if (match >= 0 || !rd(p + kPropOffset, match) || match < 0 || match >= size) return -1;
             }
             if (!rd(p + kFFieldNext, p)) return -1;
         }
+        if (p) return -1;  // Truncated chain, uniqueness unknown.
+        if (match >= 0) return match;
         if (!rd(st + kStructSuper, super)) return -1;
         st = super;
     }

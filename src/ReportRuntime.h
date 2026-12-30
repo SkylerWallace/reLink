@@ -6,7 +6,7 @@ namespace settings::report {
     inline const char* equipment = "not attempted";
     inline const char* hooks = "unknown";
     inline bool refreshSeen{}, tickSeen{};
-    inline int layoutAttempts{}, compactRecoveries{};
+    inline int layoutAttempts{}, compactRecoveries{}, compactDesired = -1;
     inline char firstFailure[640]{}, lastLayout[640]{};
     inline const char* compact = "not needed";
     inline void RecordLayout(bool ready, const char* status) {

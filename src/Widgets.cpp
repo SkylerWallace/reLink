@@ -3170,8 +3170,15 @@ extern "C" const char* RF_CompactEquipment(void* window) {
         !LayoutValue(box,scrollType,"SlotPadding",padding) ||
         !std::isfinite(padding.left) || !std::isfinite(padding.right) ||
         !std::isfinite(padding.top) || !std::isfinite(padding.bottom)) return "list properties unavailable";
+    static rui::CompactEquipmentList fitted;
     report::actual=count;
-    if (!rui::CanFitOutfit(count,desired,orientation))
+    report::compactDesired=desired;
+    report::refresh="compact list unchanged";
+    if (count==rui::kVanillaRows+1 && fitted.Matches(owner,box,desired,orientation,padding.bottom))
+        return "FITS already present";
+    const bool eligible=fitted.CanRestore(owner,box,count,desired,orientation,padding.bottom);
+    fitted={};
+    if (!eligible)
         return count>rui::kVanillaRows ? "existing extra rows" : "nonstandard list";
     auto* widget=reinterpret_cast<void*>(box);
     const auto& game=rui::Game();
@@ -3184,6 +3191,7 @@ extern "C" const char* RF_CompactEquipment(void* window) {
     if (game.set_desired_count(widget,plan.desired_count) &&
         game.set_item_count(widget,plan.item_count) && game.refresh_items(widget) &&
         LayoutValue(box,scrollType,"ItemCount",report::actual) && report::actual==plan.item_count) {
+        fitted={owner,box};
         ++report::compactRecoveries;
         report::refresh="recovered with compact list";
         return "restored FITS";

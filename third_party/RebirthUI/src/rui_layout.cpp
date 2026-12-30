@@ -13,6 +13,7 @@
 #include "../../../src/ReportRuntime.h"
 #endif
 #include "rui_layout.h"
+#include "../../../src/PropertyName.h"
 #include "rui_build.h"
 #include "rui_sites.h"
 #include "rui_internal.h"
@@ -232,26 +233,50 @@ public:
         return nullptr;
     }
 
-    // A property by name in s or its supers; owner gets the struct that declares it.
-    const void* Property(const void* s, const char* name, size_t name_len, const void** owner) const
+    // Require a unique spelling in the nearest declaring class, even for exact matches.
+    const void* Property(const void* s, const char* name, size_t len, const void** owner,
+                         char* why, size_t why_size, char* spelling, size_t capacity) const
     {
-        int supers = 0;
-        for (; s && supers < kMaxSupers; s = Ptr(s, kStructSuper), ++supers) {
-            int n = 0;
-            for (const void* f = Ptr(s, kStructChildProps); f && n < kMaxFields; f = Ptr(f, kFieldNext), ++n) {
+        int classes = 0, decoded = 0, unreadable = 0, undecodable = 0;
+        auto miss = [&](const char* reason) -> const void* {
+            Fail(why, why_size, "%s %.*s, classes=%d decoded=%d unreadable=%d undecodable=%d",
+                 reason, int(len), name, classes, decoded, unreadable, undecodable);
+            return nullptr;
+        };
+        for (; s && classes < kMaxSupers;) {
+            ++classes;
+            const void* f = nullptr;
+            if (!Read(s, kStructChildProps, &f, sizeof f)) return miss("unreadable property list for");
+            const void* match = nullptr;
+            for (int n = 0; f && n < kMaxFields; ++n) {
                 char text[128];
-                if (!Name(static_cast<const uint8_t*>(f) + kFieldName, text, sizeof text)) continue;
-                if (strlen(text) == name_len && !memcmp(text, name, name_len)) {
-                    *owner = s;
-                    return f;
+                uint32_t id[2];
+                if (!Read(f, kFieldName, id, sizeof id)) ++unreadable;
+                else if (!names_(id[0], id[1], text, sizeof text)) ++undecodable;
+                else {
+                    ++decoded;
+                    if (strlen(text) == len && reflection::SameProperty(text, name, len)) {
+                        if (match) return miss("ambiguous property");
+                        match = f;
+                        if (!*spelling && memcmp(text, name, len))
+                            snprintf(spelling, capacity, "%.*s=%s", int(len), name, text);
+                    }
                 }
+                if (!Read(f, kFieldNext, &f, sizeof f)) return miss("unreadable field link for");
             }
+            if (f) return miss("field limit reached for");
+            if (match) {
+                *owner = s;
+                return match;
+            }
+            if (!Read(s, kStructSuper, &s, sizeof s)) return miss("unreadable superclass for");
         }
-        return nullptr;
+        return miss(s ? "superclass limit reached for" : "no property");
     }
 
     // One entry against one struct: false with why when a name is missing or an offset falls outside its owner.
-    bool Value(const void* s, const char* path, int32_t add, uint32_t* out, char* why, size_t why_size)
+    bool Value(const void* s, const char* path, int32_t add, uint32_t* out, char* why, size_t why_size,
+               char* spelling, size_t capacity)
     {
         if (!*path) {
             const int32_t size = Val<int32_t>(s, kStructSize, -1);
@@ -267,8 +292,8 @@ public:
             const char* dot = static_cast<const char*>(memchr(seg, '.', size_t(end - seg)));
             const size_t len = size_t((dot ? dot : end) - seg);
             const void* owner = nullptr;
-            const void* f = Property(s, seg, len, &owner);
-            if (!f) return Fail(why, why_size, "no property %.*s", int(len), seg);
+            const void* f = Property(s, seg, len, &owner, why, why_size, spelling, capacity);
+            if (!f) return false;
             const int32_t at = Val<int32_t>(f, kPropOffset, -1);
             const int32_t element = Val<int32_t>(f, kPropElementSize, -1);
             const int32_t dim = Val<int32_t>(f, kPropArrayDim, -1);
@@ -378,32 +403,38 @@ bool ResolveLayout(const void* root, const LayoutEntry* entries, int count, uint
     result->classes = walk.structs();
     result->objects = walk.objects();
 
-    char missing[400] = "", differ[400] = "";
+    char missing[400] = "", differ[400] = "", first_case[160] = "";
+    int case_matches = 0;
     for (int e = 0; e < count; ++e) {
         out[e] = 0;
         const LayoutEntry& entry = entries[e];
         char why[160] = "not reached from the window";
         uint32_t value = 0;
         bool ok = false, ambiguous = false;
+        char recovered[128] = "";
         for (int nth = 0;; ++nth) {
             const void* s = walk.Find(entry.cls, nth);
             if (!s) break;
             uint32_t v = 0;
-            char w[160];
-            if (!walk.Value(s, entry.path, entry.add, &v, w, sizeof w)) {
+            char w[160], spelling[128] = "";
+            if (!walk.Value(s, entry.path, entry.add, &v, w, sizeof w, spelling, sizeof spelling)) {
                 if (!ok) memcpy(why, w, sizeof why);
                 continue;
             }
+            if (*spelling) snprintf(recovered, sizeof recovered, "%s", spelling);
             if (ok && v != value) ambiguous = true;
             value = v;
             ok = true;
         }
         if (ambiguous) { ok = false; snprintf(why, sizeof why, "two classes of that name disagree"); }
         if (!ok) {
+            if (!result->missing) result->first_missing = e;
             ++result->missing;
             Append(missing, sizeof missing, "%s%s.%s (%s)", result->missing > 1 ? ", " : "", entry.cls, entry.path, why);
             continue;
         }
+        if (*recovered && ++case_matches == 1)
+            snprintf(first_case, sizeof first_case, "%s.%s", entry.cls, recovered);
         out[e] = value;
         ++result->found;
         if (value != entry.expect) {
@@ -415,8 +446,9 @@ bool ResolveLayout(const void* root, const LayoutEntry* entries, int count, uint
     snprintf(result->status, sizeof result->status, "layout: %d of %d found (%d classes, %d objects%s)", result->found,
              count, result->classes, result->objects, walk.full() ? ", walk limit reached" : "");
     if (!result->differ && !result->missing) Append(result->status, sizeof result->status, ", all equal to 1.005");
-    if (result->differ) Append(result->status, sizeof result->status, "; %d differ from 1.005: %s", result->differ, differ);
     if (result->missing) Append(result->status, sizeof result->status, "; missing: %s", missing);
+    if (case_matches) Append(result->status, sizeof result->status, ", case match %s (total=%d)", first_case, case_matches);
+    if (result->differ) Append(result->status, sizeof result->status, "; %d differ from 1.005: %s", result->differ, differ);
     walk.~Walk();
     return result->missing == 0;
 }
@@ -460,6 +492,10 @@ bool LayoutResolveFrom(const void* window)
     LARGE_INTEGER t0, t1, f;
     QueryPerformanceCounter(&t0);
     g_ready = ResolveLayout(window, kLayoutEntries, int(LayoutId::Count), g_layout, GameNameText, &g_result);
+    if (!g_ready && OnlyIconDiagnosticMissing(g_result)) {
+        g_ready = true;
+        Append(g_result.status, sizeof g_result.status, ", icon range diagnostics skipped");
+    }
     QueryPerformanceCounter(&t1);
     QueryPerformanceFrequency(&f);
     Log("%s; %.1f ms (try %d of %d)", g_result.status, double(t1.QuadPart - t0.QuadPart) * 1000.0 / double(f.QuadPart),

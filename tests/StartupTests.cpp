@@ -186,6 +186,8 @@ int main(int argc, char** argv) {
         std::ofstream(future/"dstorage.dll") << "new version";
         const auto unknown=scan::Inventory(newRoot);
         assert(unknown.find("Unrecognized executable.")!=unknown.npos);
+        assert(unknown.find("ff7rebirth_.exe sha256="+scan::Hash(future/"ff7rebirth_.exe")+"\r\n")!=unknown.npos);
+        assert(contents.find("ff7rebirth_.exe sha256=")==contents.npos);
         assert(unknown.find("Unverified End/Binaries/Win64/ff7rebirth_.exe bytes=14 sha256=")!=unknown.npos);
         assert(unknown.find("Unverified End/Binaries/Win64/new-game-library.dll")!=unknown.npos);
         assert(unknown.find("Unverified End/Binaries/Win64/dstorage.dll")!=unknown.npos);
@@ -203,9 +205,10 @@ int main(int argc, char** argv) {
         sample.front().fields.assign(3000,Field{L"effect",L"",L"",Control::Dropdown,{L"off",L"on"}});
         Sleep(20); // filenames use the process tick count
         settings::report::RecordLayout(false,"layout: missing EquipInfo_C.Base_Black");
-        settings::report::RecordLayout(true,"layout: complete");
+        settings::report::RecordLayout(true,"layout: complete, case match EndImageSet.Images=images");
         settings::report::tickSeen=true;
         settings::report::compactRecoveries=1;
+        settings::report::compactDesired=4;
         settings::report::compact="existing extra rows";
         settings::report::expected=4;
         settings::report::actual=3;
@@ -219,9 +222,10 @@ int main(int argc, char** argv) {
         assert(full.size()>65536 && full.find("Report truncated")==full.npos);
         assert(full.find("running=1 settingsRegistered=1 equipmentPaired=1")!=full.npos);
         assert(full.find("First equipment failure: layout: missing EquipInfo_C.Base_Black")!=full.npos);
-        assert(full.find("Latest equipment layout: complete")!=full.npos);
+        assert(full.find("Latest equipment layout: complete, case match EndImageSet.Images=images")!=full.npos);
         assert(full.find("refresh=0 tick=1 layout attempts=2")!=full.npos);
         assert(full.find("Compact equipment list recoveries=1 last check=existing extra rows")!=full.npos);
+        assert(full.find("last check=existing extra rows capacity before check=4")!=full.npos);
         assert(full.find("expected=4 actual=3")!=full.npos);
         assert(!fs::exists(first.replace_extension(L"part2.txt")));
         assert(full.find("Runtime integration")!=full.npos && full.find("Installation inventory")!=full.npos);

@@ -189,6 +189,7 @@ uintptr_t live_find_class(const char* class_name);
 uintptr_t live_find_function(const char* class_name, const char* function_name, uintptr_t* func = nullptr);
 // The offset of a property (UPROPERTY) of a class, its super classes included, or -1. Works
 // for native and Blueprint classes ("Equip_C") once the class is loaded.
+// Property names ignore ASCII case and must be unique in the declaring class.
 int32_t live_property_offset(const char* class_name, const char* property_name);
 // An FName's text, as UTF-8 (the pool keeps non-ASCII names as UTF-16). False if the index is
 // not valid. This form gives the base name only; pass the FName's number too for the full name

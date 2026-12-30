@@ -209,6 +209,8 @@ if errorlevel 1 exit /b 1
 lib /nologo /OUT:EmbeddedRebirthUI.lib @RebirthUI.rsp || exit /b 1
 cl %FLAGS% %UIFLAGS% ..\tests\NativeUITests.cpp /Fe:NativeUITests.exe || exit /b 1
 NativeUITests.exe || exit /b 1
+cl %FLAGS% %UIFLAGS% ..\tests\LayoutTests.cpp rui_layout.obj /Fe:LayoutTests.exe || exit /b 1
+LayoutTests.exe || exit /b 1
 cl %FLAGS% %UIFLAGS% ..\tests\SharedListsTests.cpp ..\src\SharedLists.cpp /Fe:SharedListsTests.exe || exit /b 1
 SharedListsTests.exe || exit /b 1
 cl %FLAGS% ..\tests\RetroFitsTests.cpp /Fe:RetroFitsTests.exe || exit /b 1

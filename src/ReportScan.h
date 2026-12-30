@@ -94,6 +94,7 @@ inline std::string Inventory(const fs::path& root, const legacy::ReportHashes& h
     const bool matched=legacy || buildHash==Lookup(exe,false)->hash;
     std::ostringstream out;
     out << "\r\nInstallation inventory (binaries and shaders, SHA-256)\r\n";
+    if (!buildHash.empty()) out << "ff7rebirth_.exe sha256=" << buildHash << "\r\n";
     if (matched) out << (legacy ? "Steam 1.004" : "Steam 1.005") << "\r\n";
     else {
         out << (buildHash.empty() ? "Executable fingerprint unavailable." : "Unrecognized executable.")

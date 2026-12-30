@@ -1,3 +1,15 @@
+# reLink 2.3.0
+
+- **Load Order and Compatibility.** Load Order uses the full row for mod names. Focus a name that still overflows to scroll it while the rank stays fixed. Compatibility also keeps full names for scrolling.
+- **Live settings.** Hold Pause in free roam to open settings. Pages open faster, use the game’s glass panels, and show help for the selected setting. Supported mods can offer tabs, previews, and a controller cursor for custom editors.
+- **Shortcuts.** Assign keyboard and controller shortcuts in supported mods. Keyboard bindings show native key icons and warn about conflicts with game controls. Latency pings no longer trigger a shortcut assignment.
+- **Standalone DLLs and Vortex.** reLink recognizes supported standalone DLLs beside the game executable. You can switch manual installs on or off for the next launch. Manage Vortex-deployed DLLs in that location through Vortex. A Vortex badge and lock explanations make ownership clearer.
+- **Shader cache.** Participating mods can request a rebuild when their shaders change or when the mod is removed. They can also offer a confirmed rebuild on the next launch.
+- **Compatibility and diagnostics.** Improved Reunion client controls, Get Lei’d support, FITS availability when returning to equipment, and duplicate ASI detection. Bug reports now include embedded RebirthUI events.
+- **Author Kit.** Added setup templates, package validation, and C++ helpers for settings, overlays, and optional standalone integration.
+
+Download **reLink.zip**. See the [installation guide](docs/Installation.md).
+
 # reLink 2.2.0
 
 - **Conflict Inspector.** Open **Options → Mods → Compatibility** to compare archives that share assets, check planned load order, and jump to a mod’s settings. Shared assets can be intentional.

@@ -74,6 +74,21 @@ Enter to open Cloud's FITS picker. Check the field request trace. Repeat
 with the normal build and verify the menu stays closed until requested.
 Never distribute the field test DLL.
 
+### 2.3.0 release checks
+
+The Windows x64 player DLL
+`29fffcda973b9c9422b80041d50f044b20bbaf1090065f977c39440a8109b6ef`
+reached the normal title checkpoint on Steam 1.004 and 1.005, both
+standalone and with retroFITS 2.0.4. An interrupted 1.004 standalone
+launch also exercised Startup Recovery. The installer passed upgrade
+from 2.2.0, rollback, and removal in a temporary game tree.
+
+On 1.005, open Options → Mods → Load Order with a 32-character name
+and a second name wider than the entire row. The first fit without an
+ellipsis. Highlighting the second scrolled the name while its rank stayed
+fixed. Moving focus and backing out returned to Mods. These checks used
+isolated installations and did not repeat the full field or Proton tests.
+
 ### 2.2.0 release checks
 
 On December 27, 2026, the Windows x64 player DLL

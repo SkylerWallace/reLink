@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # Only reviewed images can cross the binary check. A new image, even
 # under the same name, needs review for paths, personal data, and overlays.
 REVIEWED_IMAGES = {
+    "third_party/Vortex/vortex.png": "49468995133eb3f57f28d99dfa8090219f1df393b3f85ef9622d950c1c2d954d",
     "docs/screenshots/mods.png": "63ea622d151e4f10923c9845c4e87041402e9d850fedc9a9f8b61c51ca4945cd",
     "docs/screenshots/live-mods.png": "aa4dd104bf28bf4b410d391349fda3c1a4527053921197aecba35447e21bbba5",
     "docs/screenshots/profiles.png": "6264155dc013ba300be3c88e3435eb83fb4e30b4435b50afb58af6b0554f909b",

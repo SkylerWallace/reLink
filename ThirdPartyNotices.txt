@@ -94,3 +94,12 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+Vortex application icon
+
+Nexus Mods, Vortex. The unmodified application icon identifies Vortex
+deployments. Source and upstream GPL v3 license at revision
+4836d298db21ac27debe39e954b94065edc16c00
+https://github.com/Nexus-Mods/Vortex/blob/4836d298db21ac27debe39e954b94065edc16c00/assets/images/vortex.png
+https://github.com/Nexus-Mods/Vortex/blob/4836d298db21ac27debe39e954b94065edc16c00/LICENSE.md
+The player DLL embeds the original PNG and license in resources 2 and 3.

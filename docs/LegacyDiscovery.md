@@ -10,6 +10,32 @@ An entry in Legacy findings alone never starts an actor.
 For [Dresscode with original Reunion](ReunionClients.md#dresscode-with-original-reunion),
 check its Mods page in the field for the game instance and actor status.
 
+## Standalone startup
+
+**All Mods** lists supported proxy filenames beside the executable,
+including disabled copies. No dedicated folder or manifest is required.
+The name, author, and version come from the associated dual-mode
+`reLink.json` when available. Each missing field falls back independently to
+Product Name, Company Name, and Product Version. File Version is the
+last version fallback. Unnamed files appear as `[UNKNOWN DLL] filename.dll`.
+Inspect the filename before confirming. File properties describe a DLL
+and cannot establish who installed it.
+
+For a manually installed proxy, **Enabled** renames the file in place
+between `filename.dll` and `filename.dll.disabled` on confirmation. Restart
+to apply the change. reLink does not load or unload the file on demand.
+The choice affects all profiles that use the installation. Disabling a
+loader can also prevent its plugins from starting. If reLink is removed,
+a manually disabled file stays disabled. Restore its original name only
+if the original path is free and you installed it manually.
+
+The Vortex icon marks deployed files. The switch stays visible and dimmed
+when startup is locked. Use Vortex for deployed standalone DLLs. A
+reLink-managed package can still use a profile switch without changing
+deployed files. Unverified ownership, hardlinks, reparse points, conflicting
+copies, and changed files block a rename. Reopen Options after resolving a
+conflict. The reLink compiler proxy and game support libraries are excluded.
+
 ## Other DLL loaders
 
 For a proxy beside the game executable, the detail line distinguishes a

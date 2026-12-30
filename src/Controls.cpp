@@ -21,6 +21,7 @@
 #include "Isolation.h"
 #include "Profiles.h"
 #include "Vortex.h"
+#include "StandaloneDll.h"
 #include "Management.h"
 #include "AutoArchives.h"
 #include "LegacyAdapter.h"
@@ -1125,6 +1126,7 @@ Registry ScanRoots(DiscoveryReport& report, legacy::AdapterScan mode) {
                 IsBlueprintConfig(mod) && !vortex.Owns(mod.dataFolder) &&
                 vortex.VerifiedBlueprintSource(mod.folder);
             const auto* package = unknown ? nullptr : vortex.Identify(source.path);
+            mod.vortex=vortex.Owns(source.path) || (source.manifest && vortex.Owns(folder));
             if (package && !mod.menuName.empty() && package->name != mod.fileStem &&
                 labels::UsefulTitle(package->name))
                 mod.menuName = package->name.find(L'_') == std::wstring::npos ?
@@ -1142,7 +1144,8 @@ Registry ScanRoots(DiscoveryReport& report, legacy::AdapterScan mode) {
                     Trace("MCM Vortex package id=%ls name=%ls", mod.id.c_str(), package->name.c_str());
                 }
                 mod.readOnly = true;
-                mod.manager = {};
+                if (!mod.manager.standalone || !report.legacyFiles) mod.manager = {};
+                else mod.proxy.locked=true;
                 mod.live = mod.restart = false;
                 mod.fields = {{L"", L"Managed by", mod.description, Control::Dropdown, {L"Vortex"}}};
                 Trace("MCM Vortex ownership id=%ls", mod.id.c_str());
@@ -1216,19 +1219,26 @@ Registry ScanRoots(DiscoveryReport& report, legacy::AdapterScan mode) {
         Trace("MCM skipped %ls (duplicate ID %ls)", Path(mod.folder).filename().c_str(), mod.id.c_str());
         return true;
     }), mods.end());
-    mods.erase(std::remove_if(mods.begin(),mods.end(),[](const Mod& mod) {
+    // The editor joins the switch to its provider. API snapshots keep just the provider.
+    if (!report.legacyFiles) mods.erase(std::remove_if(mods.begin(),mods.end(),[](const Mod& mod) {
         if (mod.manager.standalone)
             for (unsigned i=0;i<pages::used;++i)
                 if (!_wcsicmp(pages::providers[i]->id,mod.id.c_str())) return true;
         return false;
     }),mods.end());
     pages::Add(mods);
+    if (report.legacyFiles) {
+        DiscoverStandalone(mods,bin,vortex);
+        // External mod status is an editor decoration, never an SDK field or a tool row.
+        for (auto& mod:mods) mod.fixedStartup=!mod.Managed() && !mod.proxy && !mod.client &&
+            !mod.framework && !mod.inspect && (mod.provider || !mod.folder.empty());
+    }
     labels::Distinguish(mods);
     std::sort(mods.begin(), mods.end(), [](const Mod& a, const Mod& b) {
         const int order = CompareStringOrdinal(a.name.c_str(), -1, b.name.c_str(), -1, TRUE);
         return order == CSTR_EQUAL ? a.id < b.id : order == CSTR_LESS_THAN;
     });
-    for (auto& mod : mods) for (auto& field : mod.fields) field.active = field.saved;
+    for (auto& mod : mods) if (!mod.proxy) for (auto& field : mod.fields) field.active = field.saved;
     ActiveArchives(mods, GameBin());
     return mods;
 }

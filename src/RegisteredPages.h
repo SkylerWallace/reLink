@@ -223,17 +223,20 @@ inline void LinkMenuPages(Registry& mods) {
         m.attachedPage=false;
     }
     for (auto& package:mods) {
-        if (package.manager.dualBinary.empty() || package.manager.first || package.readOnly) continue;
+        if (package.manager.dualBinary.empty() || package.manager.first || (package.readOnly && !package.proxy)) continue;
         constexpr std::wstring_view suffix=L" Loader";
-        if (package.name.size()>suffix.size() && package.name.compare(package.name.size()-suffix.size(),suffix.size(),suffix)==0)
+        if (!package.proxy && package.manager.standaloneSha256.empty() &&
+            package.name.size()>suffix.size() && package.name.compare(package.name.size()-suffix.size(),suffix.size(),suffix)==0)
             package.menuName=package.name.substr(0,package.name.size()-suffix.size());
         for (int i=0;i<int(mods.size());++i) {
             auto& page=mods[i];
             if (!page.provider || page.attachedPage || _wcsicmp(page.provider->id,package.id.c_str())) continue;
             package.menuPage=i;
             page.attachedPage=true;
-            package.menuName=page.name;
-            package.description=page.description;
+            if (!package.proxy && package.manager.standaloneSha256.empty()) {
+                package.menuName=page.name;
+                package.description=page.description;
+            }
             if (package.icon.empty()) package.icon=page.icon;
             break;
         }
@@ -245,6 +248,15 @@ inline void LinkMenuPages(Registry& mods) {
 inline Mod JoinedView(const Mod& package,const Mod& page) {
     Mod view=page;
     view.manager=package.manager;
+    view.fixedStartup=false;
+    view.proxy=package.proxy;
+    view.vortex=package.vortex;
+    if (package.proxy || !package.manager.standaloneSha256.empty()) {
+        view.name=package.name;
+        view.author=package.author;
+        view.version=package.version;
+        if (package.proxy) view.description=package.description;
+    }
     view.manager.first=view.fields.size();
     view.fields.insert(view.fields.end(),package.fields.begin(),package.fields.end());
     return view;

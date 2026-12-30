@@ -5,6 +5,7 @@
 #include "Management.h"
 #include "Libraries.h"
 #include "Startup.h"
+#include <algorithm>
 #include <cassert>
 #include <cstdio>
 #include <fstream>
@@ -84,12 +85,16 @@ int main(int argc,char** argv) {
     const auto alias=bin/"plugins/Fix/Second.asi";
     fs::copy_file(nested,alias);
     auto current=DiscoverMods(true);
-    assert(current.size()==5);
+    assert(current.size()==(real ? 6u : 5u));
+    if (real) assert(std::count_if(current.begin(),current.end(),[](const auto& m){
+        return m.proxy.file==L"dinput8.dll";
+    })==1);
     unsigned duplicates{};
     for (const auto& row:CurrentDiscovery().legacyFiles.value())
         if (row.status==L"Duplicate ASI") ++duplicates;
     assert(duplicates==(disabled ? 0u : 2u));
     for (const auto& m:current) {
+        if (m.proxy) continue;
         if (m.id==L"copy" && disabled) { assert(m.fields.front().active); continue; }
         const auto expected=m.id==L"copy" ? L"Identical external ASI" :
             m.id==L"missing" ? L"Windows 126" : m.id==L"invalid" ? L"Windows 193" :

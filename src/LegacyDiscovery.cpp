@@ -30,7 +30,7 @@ bool Plain(const fs::path& path, bool directory) {
 bool IsProxy(const std::wstring& name) {
     for (auto file : {L"dwmapi.dll", L"xinput1_3.dll", L"xinput9_1_0.dll", L"version.dll",
                       L"dinput8.dll", L"dxgi.dll", L"winmm.dll", L"dsound.dll", L"d3dcompiler_43.dll",
-                      L"d3d11.dll", L"d3d12.dll", L"xinput1_4.dll", L"winhttp.dll"})
+                      L"d3d9.dll", L"d3d11.dll", L"d3d12.dll", L"xinput1_4.dll", L"winhttp.dll"})
         if (Same(name,file)) return true;
     return false;
 }

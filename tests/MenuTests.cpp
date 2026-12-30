@@ -162,6 +162,7 @@ bool ScrollWheel(int delta,bool shift=false) {
     return SliderWheel(wheelOwner,mouseInput.Wheel(delta,120,shift));
 }
 static bool varyingOptions{},startupTest{};
+bool RenameStandalone(Mod&,bool,std::wstring&) noexcept { assert(false); return false; }
 static int clientSaves{};
 bool SaveClientStartup(Mod& page,bool enabled) noexcept {
     assert(page.client && page.fields.size()==3);
@@ -295,6 +296,7 @@ Registry DiscoverMods(bool) noexcept {
         page.fields=bindingFields;
         page.count=1;
         mod.provider=&page;
+        mod.fixedStartup=mod.vortex=true;
         mod.fields[0]=pages::MakeField(bindingFields[0],true);
     }
     if (startupTest) {
@@ -505,6 +507,7 @@ bool ActionValue(Obj widget,mcm::ActionKind kind,const std::wstring& captionText
     lastColumn=kind;
     return SetText(Find(widget,"Txt_AbilityName"),captionText.c_str());
 }
+void VortexBadge(Obj) {}
 bool Indicator(Obj,mcm::Presentation,bool,bool) { return true; }
 void Preview(Obj,const mcm::Mod&,Obj&,const std::wstring&) {}
 void RemoveHeader(Obj (&widgets)[3]) {
@@ -680,6 +683,23 @@ int main() {
         assert(joined.manager.first==3 && joined.fields.size()==5 &&
                joined.fields[3].command==Command::Enabled);
         assert(pack.manager.first==0 && pack.fields.size()==2 && page.fields.size()==3);
+        {
+            auto locked=entries;
+            auto& external=locked[0];
+            external.manager.type=Package::External;
+            external.proxy={L"dsound.dll",L"",true};
+            external.readOnly=external.vortex=true;
+            external.fields.resize(1);
+            external.name=L"Manifest name";
+            external.menuName.clear();
+            pages::LinkMenuPages(locked);
+            const auto view=pages::JoinedView(external,locked[1]);
+            SettingRows visible;
+            visible.Build(view);
+            assert(external.menuPage==1 && !CanToggle(external) && EnabledPackage(external));
+            assert(view.StartupLocked() && view.vortex && !view.readOnly && view.name==external.name);
+            assert((visible.items==std::vector<int>{3,SettingRows::divider,0,1,2}));
+        }
         SettingRows rows;
         rows.Build(joined);
         assert((rows.items==std::vector<int>{3,SettingRows::divider,0,1,2}));
@@ -951,6 +971,8 @@ int main() {
         assert(Before(Category(PressCategory,7))==Action::Open);
         Before(Category(PressCategory,0));
         Before(Category(PressOption,0));
+        assert(!listening && !answer && optionCount==5);
+        Before(Category(PressOption,2));
         assert(listening && !answer && bound==45);
         BindingKey('Q',RF_KEY_CTRL,true,false);
         BindingKey('Q',0,false,false);
@@ -958,12 +980,12 @@ int main() {
         assert(settings::ui::confirmationText.find(L"Ctrl + Q")!=std::wstring::npos);
         Reply(1);
         assert(bound==(RF_KEY_CTRL|'Q'));
-        Before(Category(PressOption,0));
+        Before(Category(PressOption,2));
         BindingKey(8,0,true,false);
         assert(answer && !listening);
         Reply(0);
         assert(bound==(RF_KEY_CTRL|'Q'));
-        Before(Category(PressOption,0));
+        Before(Category(PressOption,2));
         BindingPad(0,RF_PAD_RIGHT_FACE,1000,true);
         BindingPad(0,RF_PAD_RIGHT_FACE,16000,true);
         assert(!answer && !listening && bound==(RF_KEY_CTRL|'Q'));

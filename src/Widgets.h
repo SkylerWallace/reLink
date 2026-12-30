@@ -269,6 +269,7 @@ bool SetPath(Obj text,const std::vector<std::wstring>& parts,bool banner=false);
 bool ShowHeader(Obj menu, const mcm::Mod& mod, Obj (&widgets)[3], bool light,bool split);
 bool LabelIcon(Obj cell,const wchar_t* path,bool divider=false);
 bool ChoiceIcon(Obj cell,const wchar_t* path);
+void VortexBadge(Obj cell);
 bool Indicator(Obj cell,mcm::Presentation style,bool checked,bool popup=false);
 void Preview(Obj menu,const mcm::Mod& mod,Obj& image,const std::wstring& name);
 void RemoveHeader(Obj (&widgets)[3]);

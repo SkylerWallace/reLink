@@ -6,14 +6,21 @@
 namespace settings::mcm {
 inline bool EnabledPackage(const Mod& mod) {
     if (mod.client) return mod.client.saved && !mod.client.paused;
-    return mod.Managed() && mod.fields[mod.manager.first].saved != 0;
+    return mod.fixedStartup || ((mod.Managed() || mod.proxy) && mod.fields[mod.manager.first].saved != 0);
 }
 
 inline bool CanToggle(const Mod& mod) {
-    return mod.client || (mod.Managed() && !mod.readOnly);
+    return mod.client || ((mod.Managed() || mod.proxy) && !mod.StartupLocked());
 }
 inline bool SwitchOn(const Mod& mod) {
     return mod.client ? mod.client.saved : EnabledPackage(mod);
+}
+
+inline std::wstring ProxyQuestion(const Mod& mod,bool enable) {
+    return std::wstring(enable ? L"Enable " : L"Disable ")+mod.DisplayName()+
+        L" on next launch?\nRename "+mod.proxy.file+(enable ? L".disabled to " : L" to ")+
+        mod.proxy.file+(enable ? L"" : L".disabled")+
+        L" for all profiles. Confirm only for a manual installation.";
 }
 
 inline bool Pending(const Mod& mod) {
@@ -62,7 +69,7 @@ struct Browser {
     bool InFilter(const Mod& m, int i, const Mod* page=nullptr) const {
         if (m.internal || m.attachedPage) return false;
         if (mode==Live) {
-            if (m.readOnly || (m.client && (!m.client.active || m.client.pausedAtStartup)) || (m.Managed() && !m.fields[m.manager.first].active)) return false;
+            if ((m.readOnly && !page) || (m.client && (!m.client.active || m.client.pausedAtStartup)) || (m.Managed() && !m.fields[m.manager.first].active)) return false;
             const auto& source=page ? *page : m;
             const auto& fields=source.fields;
             const bool launcher=source.provider && !source.provider->preferences;
@@ -71,7 +78,7 @@ struct Browser {
             })) return false;
         }
         if (mode == Enabled && !EnabledPackage(m)) return false;
-        if (mode == Disabled && ((!m.Managed() && !m.client) || EnabledPackage(m))) return false;
+        if (mode == Disabled && ((!m.Managed() && !m.client && !m.proxy) || EnabledPackage(m))) return false;
         if (mode == Conflicts && plan.errors[i].empty() && !m.FailedStartup()) return false;
         if (mode == Restart && !Pending(m) && !(page && Pending(*page))) return false;
         return true;

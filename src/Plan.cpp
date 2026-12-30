@@ -175,6 +175,13 @@ bool Manage(Registry& mods, int selected, int row, int index, std::wstring& reas
         return false;
     }
     auto& mod = mods[selected];
+    if (mod.proxy && !mod.internal && row==0 && mod.Contains(row) && mod.fields[row].Contains(index)) {
+        for (const auto& page:mods) if (page.libraryPending) {
+            reason=L"Restart to switch directories first";
+            return false;
+        }
+        return RenameStandalone(mod,index!=0,reason);
+    }
     if (mod.internal || !mod.Managed() || !mod.Contains(row) || mod.fields[row].command == Command::None ||
         !mod.fields[row].Contains(index)) return false;
     if (mod.fields[row].saved == index) return true;

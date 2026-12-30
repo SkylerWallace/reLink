@@ -184,6 +184,13 @@ struct ClientStartup {
     }
 };
 
+// A change to the executable directory is global and never part of a profile.
+struct StandaloneDll {
+    std::wstring file, stamp;
+    bool locked{}, loaded{};
+    explicit operator bool() const { return !file.empty(); }
+};
+
 struct Mod {
     std::wstring folder, id, name, description, version, author, icon;
     uintptr_t thumbnail{}; // Weak texture, revalidated at render time.
@@ -201,6 +208,9 @@ struct Mod {
     // Indices belong only to the current editor snapshot.
     int menuPage{-1};
     bool attachedPage{};
+    StandaloneDll proxy;
+    bool vortex{}, fixedStartup{};
+    bool StartupLocked() const { return fixedStartup || proxy.locked || readOnly; }
     bool reunionWardrobe{}; // Recognized read-only Dresscode client.
     bool internal{}; // Verified runtime services stay out of player-facing lists.
     bool isolated{}, isolationLock{};

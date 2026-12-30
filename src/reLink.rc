@@ -17,6 +17,8 @@
 
 #if !defined(RF_HOST) && !defined(RF_CHECKER)
 1 RCDATA "..\\ThirdPartyNotices.txt"
+2 RCDATA "..\\third_party\\Vortex\\vortex.png"
+3 RCDATA "..\\third_party\\Vortex\\LICENSE.md"
 #endif
 
 VS_VERSION_INFO VERSIONINFO

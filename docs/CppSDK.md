@@ -40,7 +40,9 @@ an already loaded, matching module. Validate the host and standalone
 location, register one static page with the manifest ID, and return 1.
 The archive pointer is null. Keep the worker running independently, and
 publish callbacks safely to any existing render and input threads.
-The managed layout gets profile and order controls. Safe Mode skips attachment. A disabled
+The managed layout gets profile and order controls. The standalone layout
+can use the [global startup switch](LegacyDiscovery.md#standalone-startup)
+for supported manual installations. Safe Mode skips attachment. A disabled
 sibling reserves its original proxy name. Duplicate copies or a mismatched
 hash block integration.
 A Vortex deployment must identify both files as the same package.

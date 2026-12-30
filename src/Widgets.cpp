@@ -1631,7 +1631,7 @@ void Preview(Obj menu,const mcm::Mod& mod,Obj& image,const std::wstring& name) {
 // The settings list recycles cells. Keep one decoration per mounted cell,
 // separate from the title, button, cursor, and native selection animations.
 namespace {
-constexpr int labelMark = -2, dividerMark = -3, actionMark = -4;
+constexpr int labelMark = -2, dividerMark = -3, actionMark = -4, vortexMark = -5;
 struct Mark {
     Obj cell{},root{},image{};
     int key{};
@@ -1647,6 +1647,23 @@ struct Mark {
 };
 thread_local std::vector<Mark> marks;
 }
+// LabelIcon clears this noninteractive mark whenever the list reuses the cell.
+void VortexBadge(Obj cell) {
+    const auto root=Find(cell,"All_BattleSetting_Btn");
+    Obj image{};
+    HMODULE self{};
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                            reinterpret_cast<LPCWSTR>(&VortexBadge),&self)) return;
+    const auto resource=FindResourceW(self,MAKEINTRESOURCEW(2),MAKEINTRESOURCEW(10));
+    if (!resource) return;
+    const auto bytes=static_cast<const unsigned char*>(LockResource(LoadResource(self,resource)));
+    const auto size=SizeofResource(self,resource);
+    if (bytes && size && IsA(root,"EndCanvasPanel") && TextureImage(cell,bytes,int(size),image) &&
+        Place(root,image,1110.f,6.f,36.f,33.f))
+        marks.push_back({cell,root,image,vortexMark});
+    else Detach(image);
+}
+
 bool Indicator(Obj cell,mcm::Presentation style,bool checked,bool popup) {
     using mcm::Presentation;
     const int key=style==Presentation::Checkbox ? 1+checked : style==Presentation::Switch ? 3+checked :

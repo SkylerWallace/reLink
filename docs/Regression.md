@@ -78,6 +78,25 @@ test both layouts with and without reLink. Only managed startup exposes
 the profile switch. Compare Vortex hardlinks, hashes, and the receipt
 before and after a settings edit and shutdown.
 
+### Standalone DLL startup switch
+
+Run the ArchiveTests switch-proxy case in a disposable game tree. Verify
+a loaded proxy stays mapped across a rename, survives rediscovery as
+disabled, and restores without replacing a collision. Test an unexpected
+hardlink, a changed file, an incomplete receipt, claims on either path,
+and a second nested copy while Options is open.
+
+On Steam 1.005 use separate copies for FFVIIHook, UE4SS, Ultimate ASI
+Loader, Async Shader Compile, retroFITS, and Shader Injector. Check the
+standalone and dependent Shader Injector ZIPs against matching staged
+hardlinks and receipts. In Options, verify one page, manifest-first
+metadata, independent property fallbacks, and the filename fallback.
+Check the Vortex icon, dimmed switch, ignored Confirm and shortcut input,
+working provider rows, and return to stock Options. On a manual install
+cancel, confirm, reopen Options, restart, restore, and restart again.
+Check that profile-only changes preserve the deployed files and that
+the deployed links, staging files, and receipts remain unchanged.
+
 ### Optional compiler chain
 
 Run CompilerChainTests in a fresh directory per case. Only the approved

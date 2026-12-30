@@ -81,8 +81,8 @@ private:
     std::wstring clientPrompt;
     void UpdateJoinedView();
     bool ChangeManagement(int row,int value,std::wstring& error);
-    Mod& Current() { return tree.api ? tree.view : (joined.provider || joined.client) ? joined : mods[selected]; }
-    const Mod& Current() const { return tree.api ? tree.view : (joined.provider || joined.client) ? joined : mods[selected]; }
+    Mod& Current() { return tree.api ? tree.view : (joined.provider || joined.client || joined.fixedStartup) ? joined : mods[selected]; }
+    const Mod& Current() const { return tree.api ? tree.view : (joined.provider || joined.client || joined.fixedStartup) ? joined : mods[selected]; }
     bool CanReset(bool all) const;
     bool Navigate(int key);
     bool ShowPage(int key);

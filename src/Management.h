@@ -40,6 +40,7 @@ bool SwitchLive(Registry& current, Registry next, const std::function<bool()>& c
 void Describe(Registry& mods);
 bool SaveOrder(Registry& mods, const std::vector<size_t>& order, bool defaults, std::wstring& error);
 bool Manage(Registry& mods, int selected, int row, int index, std::wstring& reason);
+bool RenameStandalone(Mod& mod, bool enable, std::wstring& reason) noexcept;
 bool WriteRecoveryState(const Mod& mod);
 bool SaveManagement(const Mod& before, const Mod& after, bool validateOnly = false);
 bool Reconcile(const Registry& oldMods, Registry& next, size_t index, std::wstring& reason);

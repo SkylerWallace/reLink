@@ -150,7 +150,7 @@ void RootHints() {
         full=labels::Expanded(mod);
         if (!full.empty()) {
             if (browser.Favorite(mod)) full.insert(0,L"\u2605 ");
-            if ((mod.Managed() || mod.client) && !EnabledPackage(mod)) full+=(mod.isolated || (mod.client.paused && mod.client.saved)) ? L"  [Paused]" : L"  [Off]";
+            if ((mod.Managed() || mod.client || mod.proxy) && !EnabledPackage(mod)) full+=(mod.isolated || (mod.client.paused && mod.client.saved)) ? L"  [Paused]" : L"  [Off]";
             if (!browser.plan.errors[index].empty()) full+=L"  [Blocked]";
             else if (mod.FailedStartup()) full+=L"  [Failed]";
             if (Pending(mod)) full+=L"  [Pending]";
@@ -298,7 +298,8 @@ bool QuickToggle() {
         return true;
     }
     const auto& f = m.fields[m.manager.first];
-    if (f.apply == Apply::Restart && f.saved == f.active)
+    if (m.proxy) UtilityQuestion(false,ProxyQuestion(m,!f.saved));
+    else if (f.apply == Apply::Restart && f.saved == f.active)
         UtilityQuestion(false, (f.saved ? L"Disable " : L"Enable ") + m.DisplayName() + L" on next launch?");
     else Toggle(index);
     return true;
@@ -466,7 +467,7 @@ void Style(const Event& e) {
                     else if (mod.FailedStartup()) text += L"  [Failed]";
                     help = mod.manager.status + L"   " + help;
                 }
-                if (mod.client && !EnabledPackage(mod)) {
+                if ((mod.client || mod.proxy) && !EnabledPackage(mod)) {
                     dim=true;
                     text+=mod.client.saved ? L"  [Paused]" : L"  [Off]";
                 }

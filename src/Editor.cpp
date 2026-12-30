@@ -7,6 +7,7 @@
 #include "rebirth_addr.h"
 #include "RegisteredPages.h"
 #include "Management.h"
+#include "ModBrowser.h"
 #include "MenuKeys.h"
 #include "Widgets.h"
 #include <algorithm>
@@ -161,11 +162,11 @@ bool Editor::Navigate(int key) {
 
 bool Editor::Change(int row,int value,bool all,bool restore) {
     if (!tree.api) {
-        auto& target=joined.provider ? mods[mods[selected].menuPage] : mods[selected];
+        auto& target=mods[selected].menuPage>=0 ? mods[mods[selected].menuPage] : mods[selected];
         const auto& scope=rows.tab>=0 ? target.tabs[rows.tab].id : rows.scope;
         const bool saved=all ? RestoreAllDefaults(target,scope) : Commit(target,row,value);
         RefreshClientOptions(target);
-        if (joined.client || (saved && joined.provider)) UpdateJoinedView();
+        if (joined.client || (saved && (joined.provider || joined.fixedStartup))) UpdateJoinedView();
         return saved;
     }
     const auto& field=Current().fields[row];
@@ -226,6 +227,10 @@ bool Editor::Prepare(Obj owner, Obj options) {
     pages::Actions(mods,!lightBackground);
     if (!fieldMode) libraries.Insert(mods);
     pages::LinkMenuPages(mods);
+    if (fieldMode) for (auto& mod:mods) if (mod.proxy) {
+        mod.proxy.locked=true;
+        mod.fields.front().help=L"Use title Options to change standalone startup.";
+    }
     Trace("MCM registry count=%zu discovery_us=%lld total_us=%lld",mods.size(),
           static_cast<long long>(std::chrono::duration_cast<std::chrono::microseconds>(discovered-start).count()),
           static_cast<long long>(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-start).count()));
@@ -294,7 +299,8 @@ void Editor::Hints(bool open) {
         }
         const auto* row=mod.Contains(focused) ? &mod.fields[focused] : nullptr;
         const bool report=mod.framework && row && row->directory==-5;
-        const bool info=(mod.readOnly && !report && !(mod.inspect && row && !row->id.empty())) ||
+        const bool info=(row && row->command==Command::Enabled && mod.StartupLocked()) ||
+            (mod.readOnly && !report && !(mod.inspect && row && !row->id.empty())) ||
             (mod.framework && row && row->directory==-3);
         const wchar_t* confirm=L"Confirm";
         if (page) {
@@ -329,6 +335,18 @@ void Editor::Hints(bool open) {
 
 void Editor::UpdateJoinedView() {
     const auto& package=mods[selected];
+    if (package.fixedStartup) {
+        joined=package;
+        Field field{L"@enabled",L"Enabled",
+            package.vortex ? L"Managed by Vortex. Change deployment in Vortex." :
+                L"Startup is controlled outside reLink.",Control::Toggle,{L"Off",L"On"}};
+        field.command=Command::Enabled;
+        field.presentation=Presentation::Switch;
+        field.active=field.saved=field.initial=1;
+        joined.manager.first=joined.fields.size();
+        joined.fields.push_back(std::move(field));
+        return;
+    }
     if (!package.client) {
         joined=package.menuPage<0 ? Mod{} : pages::JoinedView(package,mods[package.menuPage]);
         return;
@@ -549,8 +567,12 @@ bool Editor::Render(const Event& e) {
             if (field.blocked) label+=L" (blocked)";
             else if (field.Pending()) label+=L" (pending restart)";
             else if (field.saved && mod.client.paused) label+=L" (paused)";
-            else if (field.saved && !field.active) label+=L" (inactive)";
-            if (!ui::ActionRow(e.cell,0,ui::RowStyle::Action,0,label)) return false;
+            else if (field.saved && (!field.active || (mod.proxy && !mod.proxy.loaded))) label+=L" (inactive)";
+            if (mod.StartupLocked()) label+=mod.vortex ? L" (managed by Vortex)" : L" (locked)";
+            else if (mod.vortex) label+=L" (Vortex)";
+            if (!ui::ActionRow(e.cell,0,mod.StartupLocked() ? ui::RowStyle::Muted : ui::RowStyle::Action,0,label))
+                return false;
+            if (mod.vortex) ui::VortexBadge(e.cell);
             ui::Indicator(e.cell,Presentation::Switch,field.saved!=0);
             return ui::SetHelp(ui::Find(e.cell,"BattleSetting_Btn"),field.help.c_str());
         }
@@ -818,7 +840,10 @@ bool Editor::Begin(int row, Mode next) {
         else prompt=mode == Mode::Directory ? libraries.question : resetAll ? L"Restore all settings for " + ((Nested() || rows.tab>=0) ? Caption() : mod.DisplayName()) + L"?" :
             L"Save " + target.label + L" as " + target.choices[requested] + L"?";
         if (mode==Mode::Restart && !resetAll && target.command==Command::Enabled &&
-            mod.client && mod.fileStem==blueprint::commandPlugin) {
+            mod.proxy) {
+            prompt=ProxyQuestion(mod,requested!=0);
+        } else if (mode==Mode::Restart && !resetAll && target.command==Command::Enabled &&
+                   mod.client && mod.fileStem==blueprint::commandPlugin) {
             clientPrompt=ClientQuestion(mods,mod,requested!=0);
             prompt=clientPrompt;
         } else if (mode == Mode::Restart) prompt += L"\nRestart the game to apply pending changes.";
@@ -1061,7 +1086,7 @@ bool Editor::Finish(bool save) {
         // variant is chosen when opening that prompt.
         const bool commands=mod.client && mod.fileStem==blueprint::commandPlugin && target.command==Command::Enabled;
         if (!resetAll && !target.Immediate(requested) && target.apply == Apply::Restart && requested != target.saved &&
-            (requested != target.active || commands)) {
+            (requested != target.active || commands || mod.proxy)) {
             if (field.type == Control::Slider && !ui::Panel(gaugePanel, false)) {
                 busy = false;
                 return false;
@@ -1248,7 +1273,7 @@ void Editor::Option(const Event& native) {
                 ui::SetText(title,L"Restore your loadout in Isolation Mode first");
                 return;
             }
-        if (mod.readOnly) return;
+        if (mod.readOnly || (mod.fields[e.index].command==Command::Enabled && mod.StartupLocked())) return;
         if (mod.framework && mod.fields[e.index].directory == -3) return;
         if (mod.framework && mod.fields[e.index].directory == -1)
             failed = !DirectoryEdit(e.index, 0, false, true);

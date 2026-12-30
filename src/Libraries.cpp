@@ -100,6 +100,7 @@ bool Transition(const fs::path& bin, Libraries& saved, bool finish, bool deploy,
                 Registry* proposed = nullptr, DiscoveryReport* proposedReport = nullptr,
                 const Libraries* target = nullptr) {
     DiscoveryReport prior, report;
+    if (proposedReport) report.legacyFiles.emplace();
     auto before = ScanPackages(prior);
     const Vortex previous(bin);
     ProfilePreview profile(target ? target->profiles : saved.profiles);

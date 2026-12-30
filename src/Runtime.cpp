@@ -187,6 +187,11 @@ void SyncRuntime(Registry& mods) {
                 }
         }
         auto old = Lookup(mod.id.c_str());
+        if (mod.proxy) {
+            if (old && old->proxy.file==mod.proxy.file && old->proxy.stamp==mod.proxy.stamp)
+                mod.fields.front().active=old->fields.front().active;
+            continue;
+        }
         if (old && (old->manager.loadBinary != mod.manager.loadBinary ||
                     old->manager.adapterFile != mod.manager.adapterFile ||
                     old->manager.adapterHash != mod.manager.adapterHash)) old = nullptr;

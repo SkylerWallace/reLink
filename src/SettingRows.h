@@ -39,7 +39,7 @@ struct SettingRows {
         links.clear();
         linkCounts.clear();
         const int first=int(mod.manager.first);
-        const bool clientSwitch=mod.client && mod.Contains(first) && mod.fields[first].command==Command::Enabled;
+        const bool clientSwitch=(mod.client || mod.proxy || mod.fixedStartup) && mod.Contains(first) && mod.fields[first].command==Command::Enabled;
         const int enabled=(mod.Managed() || clientSwitch) && scope.empty() ? first : -1;
         if (enabled>=0) items.push_back(enabled);
         if (tab>=0 && size_t(tab)<mod.tabs.size()) {

@@ -60,6 +60,15 @@ framework DLL and retroFITS.ini next to the executable.
 If the other mod only ships a standalone DLL, check its author's install
 instructions before moving it. Keep just one active copy.
 
+### Enable or disable a standalone DLL
+
+Open **Options → Mods** at the title screen. Select the mod and use its
+**Enabled** switch. For a supported manual installation, confirm the exact
+filename and restart. This changes startup for every profile. Re-enable a
+disabled DLL before updating or uninstalling it manually. A Vortex icon
+identifies a deployment. Use Vortex to change a locked deployment.
+See [standalone startup](LegacyDiscovery.md#standalone-startup) for details.
+
 ## Using other DLL loaders
 
 Leave FFVIIHook, UE4SS, and other loaders in their documented locations.

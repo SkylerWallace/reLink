@@ -3,6 +3,7 @@
 #include "ArchiveService.h"
 #include "ArchiveFixture.h"
 #include "Management.h"
+#include "ModBrowser.h"
 #include "Layouts.h"
 #include "Utf.h"
 #include "../sdk/ArchiveCore.hpp"
@@ -45,6 +46,61 @@ int main(int argc,char** argv) {
     assert(argc == 2);
     const auto bin = GameBin();
     const std::string stage = argv[1];
+    if (stage=="switch-proxy") {
+        assert(bin.parent_path().parent_path().parent_path().filename()=="switch-proxy");
+        const auto dll=bin/"dsound.dll", off=bin/"dsound.dll.disabled",other=bin/"backup";
+        const auto receipt=bin/"vortex.deployment.test.json";
+        const auto folder=bin.parent_path().parent_path()/"Mods/Test";
+        fs::copy_file("DualClient.dll",dll);
+        const auto digest=Digest(dll);
+        assert(LoadLibraryW(dll.c_str()));
+        auto read=[] {
+            auto mods=DiscoverMods(true);
+            assert(mods.size()==1 && mods[0].proxy && !mods[0].Managed());
+            return mods;
+        };
+        auto mods=read();
+        assert(mods[0].name==L"[UNKNOWN DLL] dsound.dll" && CanToggle(mods[0]));
+        std::wstring why;
+        assert(Manage(mods,0,0,0,why) && Pending(mods[0]) && !EnabledPackage(mods[0]));
+        assert(GetModuleHandleW(dll.c_str()) && !fs::exists(dll) && Digest(off)==digest);
+        mods=read();
+        assert(!EnabledPackage(mods[0]) && Pending(mods[0]));
+        std::ofstream(dll)<<"replacement";
+        assert(!CanToggle(read()[0]) && !Manage(mods,0,0,1,why) && fs::file_size(dll)==11);
+        fs::remove(dll);
+        assert(Manage(mods,0,0,1,why) && !Pending(mods[0]) && Digest(dll)==digest);
+        fs::create_hard_link(dll,other);
+        assert(!CanToggle(read()[0]) && !Manage(mods,0,0,0,why));
+        fs::remove(other);
+        std::ofstream(receipt)<<"{";
+        assert(!CanToggle(read()[0]) && !Manage(mods,0,0,0,why));
+        for (auto name:{"dsound.dll","dsound.dll.disabled"}) {
+            std::ofstream(receipt)<<R"({"files":[{"relPath":")"<<name<<R"("}]})";
+            auto owned=read();
+            assert(owned[0].vortex && !CanToggle(owned[0]) && !Manage(mods,0,0,0,why));
+            assert(fs::exists(receipt) && !fs::exists(off) && Digest(dll)==digest);
+        }
+        fs::remove(receipt);
+        fs::rename(dll,other);
+        fs::copy_file(other,dll);
+        assert(!Manage(mods,0,0,0,why));
+        fs::remove(dll);
+        fs::rename(other,dll);
+        fs::create_directories(folder);
+        std::ofstream(folder/"reLink.json") <<
+            R"({"schema":2,"id":"test.dual","name":"Test","author":"Tester","version":"2","description":"Test.","management":{"type":"native","phase":"preMount","adapter":"dualMode","binary":"dsound.dll","standaloneSha256":")"
+            << utf::Bytes(digest) << R"("}})";
+        mods=read();
+        assert(mods[0].name==L"Test" && mods[0].author==L"Tester" && mods[0].version==L"2");
+        assert(Manage(mods,0,0,0,why));
+        mods=read();
+        assert(mods[0].manager.standalone && !EnabledPackage(mods[0]) && Manage(mods,0,0,1,why));
+        fs::copy_file(dll,folder/"dsound.dll");
+        assert(!CanToggle(read()[0]) && !Manage(mods,0,0,0,why));
+        std::puts("Standalone DLL live switch, rediscovery, identity, collision, and ownership safeguards passed");
+        return 0;
+    }
     if (stage.find("attach-")==0) {
         const auto folder=bin.parent_path().parent_path()/"Mods/Test";
         const auto proxy=bin/"TestProxy.dll",nested=folder/proxy.filename();

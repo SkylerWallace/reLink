@@ -74,6 +74,19 @@ Enter to open Cloud's FITS picker. Check the field request trace. Repeat
 with the normal build and verify the menu stays closed until requested.
 Never distribute the field test DLL.
 
+### 2.3.1 release checks
+
+The Windows x64 player DLL built from `59d555a` matched the DLL in
+`reLink.zip` (DLL SHA-256
+`de3b2c251303af50f6b741e3a662a8b0ad6cee9e8acc0286797b88295e950e04`).
+On Steam 1.004 and 1.005, both standalone and with retroFITS, the
+packaged DLL reached the normal title checkpoint with unmodified
+Enemy Density and StoryStepsCore. All four runs applied the in-memory
+fix once per archive, mounted both archives, and preserved all six
+file hashes. The installer passed upgrade from 2.3.0, rollback, and
+removal in a temporary game tree. See [empty header compatibility](#empty-header-compatibility)
+for the separate development build save checks.
+
 ### 2.3.0 release checks
 
 The Windows x64 player DLL

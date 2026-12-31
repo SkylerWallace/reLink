@@ -249,7 +249,7 @@ struct WorldStrip {
 };
 bool PaintedBounds(Obj widget, Bounds& bounds);
 bool CategoryLabel(Obj text,const std::wstring& label,bool& shortened);
-bool ActionValue(Obj cell,mcm::ActionKind kind,const std::wstring& caption,bool split);
+bool ActionValue(Obj cell,mcm::ActionKind kind,const std::wstring& caption,bool split,int dialogLine=-1);
 bool SettingLabel(Obj cell,const std::wstring& label,bool split,bool& shortened);
 void TrackTitle(Obj cell=0, const std::wstring& full={});
 void RecycleTitle(Obj cell);
@@ -298,6 +298,8 @@ bool ShowHeader(Obj menu, const mcm::Mod& mod, Obj (&widgets)[5], bool light,boo
 bool LabelIcon(Obj cell,const wchar_t* path,bool divider=false);
 bool ChoiceIcon(Obj cell,const wchar_t* path);
 void VortexBadge(Obj cell);
+enum class ValueStyle { Dropdown, Folder, Toggle, Number, Text, Shortcut };
+bool ControlValue(Obj cell,ValueStyle style,const std::wstring& caption,bool split);
 bool Indicator(Obj cell,mcm::Presentation style,bool checked,bool popup=false);
 void Preview(Obj menu,const mcm::Mod& mod,Obj& image,const std::wstring& name);
 void RemoveHeader(Obj (&widgets)[5]);

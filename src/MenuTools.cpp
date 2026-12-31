@@ -9,6 +9,7 @@ namespace settings::mcm {
 namespace {
 constexpr int keyboardRow = 3;
 constexpr int searchRow = 0, dividerRow = 1, filterRow = 2, clearRow = 3;
+constexpr int FilterAction(int row) { return row==searchRow || row==clearRow ? row : -1; }
 constexpr int filterCount = int(std::size(Browser::names));
 const wchar_t* PackageLabel(const Mod& m) {
     if (m.manager.type == Package::Archive) return L"Archive";
@@ -77,7 +78,7 @@ bool MenuTools::Change(Editor& e, Page next, int index) {
 
 void MenuTools::Hints(Editor& e) {
     if (page==Filters && !busy) {
-        ui::FocusActionRow(list,focus==searchRow ? searchRow : -1);
+        ui::FocusActionRow(list,FilterAction(focus));
         if (e.search.caret) ui::Visibility(e.search.caret,Searching() ? 3 : 2);
     }
     const int index = draft.PackageAt(focus);
@@ -156,7 +157,7 @@ bool MenuTools::Paint(Editor& e, bool resize, const std::wstring& warning) {
         if (resize && page == Order && line == 0 && draft.Ranked(1))
             ok = ui::Select(list,1);
         if (ok) ok = ui::Select(list,line);
-        if (ok) ui::FocusActionRow(list,page==Filters && line!=searchRow ? -1 : line);
+        if (ok) ui::FocusActionRow(list,page==Filters ? FilterAction(line) : line);
     }
     busy = false;
     return ok && !renderFailed;
@@ -185,8 +186,8 @@ bool MenuTools::Render(Editor& e, const Browser& browser, const Event& event) {
             help = L"Shows all installed mods without changing their load order.";
         }
         return ui::SetText(ui::Find(event.cell,"Txt_Title"),name.c_str()) &&
-               (row==clearRow ? ui::ActionValue(event.cell,ActionKind::Apply,value,false) :
-                   ui::SetText(ui::Find(event.cell,"Txt_AbilityName"),value.c_str())) &&
+               (row==clearRow ? ui::ActionValue(event.cell,ActionKind::Apply,value,false,clearRow) :
+                   ui::ControlValue(event.cell,ui::ValueStyle::Dropdown,value,false)) &&
                ui::SetHelp(ui::Find(event.cell,"BattleSetting_Btn"),help.c_str());
     } else if (page == Position) {
         if (row == 0) name = L"Move Here";

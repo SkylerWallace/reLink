@@ -1,3 +1,11 @@
+# reLink 2.3.2
+
+- Reduced background menu checks and spread HUD indexing across frames to help reduce stutter in free roam.
+- Added dropdown arrows, clearer switches, full-width text and number fields, and keycap-style shortcut labels.
+- Updated action buttons to use the rounded style throughout reLink, including custom mod actions, Browse, Create, and Clear.
+
+Download **reLink.zip**. See the [installation guide](docs/Installation.md).
+
 # reLink 2.3.1
 
 - **Startup compatibility.** reLink now handles a damaged empty container header found in Enemy Density and StoryStepsCore. It applies the workaround in memory, leaving the original mod files and Vortex deployment untouched.

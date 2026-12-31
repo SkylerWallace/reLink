@@ -19,6 +19,19 @@
 namespace settings::mcm {
 namespace {
 using ui::Obj;
+
+// Keep the rounded button, list focus, and footer on the same command.
+const wchar_t* DialogButton(const Mod& mod,const Field& field) {
+    // Folder dropdowns still display their authored value and use Choose.
+    if (field.column==ActionKind::Folder)
+        return mod.framework || field.presentation==Presentation::Button ? L"Browse" : nullptr;
+    if (field.column!=ActionKind::Apply || !field.Contains(field.saved)) return nullptr;
+    if (mod.framework && field.directory==-5) return L"Create";
+    const auto caption=field.choices[field.saved].c_str();
+    if (!_wcsicmp(caption,L"Confirm")) return L"Confirm";
+    if (!_wcsicmp(caption,L"Apply") || !_wcsicmp(caption,L"OK")) return L"Apply";
+    return caption;
+}
 // Native Options uses 52 design units per setting and 49 per choice.
 constexpr int visibleSettings = 12;
 constexpr float rowHeight = 52.f;
@@ -310,12 +323,13 @@ void Editor::Hints(bool open) {
     }
     else if (visible) {
         const auto& mod = Current();
+        const auto* row=mod.Contains(focused) ? &mod.fields[focused] : nullptr;
+        const auto dialog=page && row ? DialogButton(mod,*row) : nullptr;
         if (page) {
-            const bool action=mod.Contains(focused) && (mod.fields[focused].presentation==Presentation::Radio ||
-                mod.fields[focused].command==Command::Enabled);
+            const bool action=row && (row->presentation==Presentation::Radio ||
+                row->command==Command::Enabled || dialog);
             ui::FocusActionRow(list,action ? rows.Position(focused)+radioChoice : -1);
         }
-        const auto* row=mod.Contains(focused) ? &mod.fields[focused] : nullptr;
         if (fieldMode) helpStrip.Show(menu,page && row ? SettingHelp(*row) : L"");
         const bool report=mod.framework && row && row->directory==-5;
         const bool info=(row && row->rebuildShaderCache && row->saved) || (row && row->command==Command::Enabled && mod.StartupLocked()) ||
@@ -324,10 +338,8 @@ void Editor::Hints(bool open) {
         const wchar_t* confirm=L"Confirm";
         if (page) {
             if (rows.Link(focused) || (row && row->column==ActionKind::Page)) confirm=L"Open";
-            else if (row && row->column==ActionKind::Folder)
-                confirm=mod.framework || row->presentation==Presentation::Button ? L"Browse" : L"Choose";
-            else if (row && row->rebuildShaderCache) confirm=L"Schedule";
-            else if (row && row->column==ActionKind::Apply) confirm=report ? L"Create" : L"Apply";
+            else if (dialog) confirm=dialog;
+            else if (row && row->column==ActionKind::Folder) confirm=L"Choose";
         }
         if (Capturing()) shortcut.Actions(menu,capture.device==RF_PAGE_CONTROLLER ?
             L"<button=cancel>  Cancel    Hold <button=cancel> 1s  Clear" : L"Backspace  Clear    Esc  Cancel");
@@ -646,21 +658,38 @@ bool Editor::Render(const Event& e) {
             const auto label=(labelIcon ? L"        " : L"")+field.label;
             if (!RowLabel(e.cell,e.index,label)) return false;
             if (field.column==ActionKind::None) {
-                const auto text=ui::Find(e.cell,"Txt_AbilityName");
-                if (field.hotkey==RF_PAGE_KEYBOARD && !field.blocked && !field.Pending())
-                    return ui::SetText(text,ui::KeyboardLabel(text,field.keyCode,value).c_str());
-                return ui::SetText(text,value.c_str());
+                using ui::ValueStyle;
+                const bool compact=!!split.panel;
+                if (mod.readOnly || (mod.inspect && !field.id.empty()) || (mod.framework && field.directory==-3))
+                    return ui::SetText(ui::Find(e.cell,"Txt_AbilityName"),value.c_str());
+                if (field.hotkey) {
+                    const auto caption=field.hotkey==RF_PAGE_KEYBOARD && !field.blocked && !field.Pending()
+                        ? ui::KeyboardLabel(ui::Find(e.cell,"Txt_AbilityName"),field.keyCode,value) : value;
+                    return ui::ControlValue(e.cell,ValueStyle::Shortcut,caption,compact);
+                }
+                switch (field.presentation) {
+                case Presentation::Number: return ui::ControlValue(e.cell,ValueStyle::Number,value,compact);
+                case Presentation::Text: return ui::ControlValue(e.cell,ValueStyle::Text,value,compact);
+                case Presentation::Checkbox:
+                case Presentation::Switch: return ui::ControlValue(e.cell,ValueStyle::Toggle,value,compact);
+                case Presentation::Native:
+                    // Only the native popup draws the slider track.
+                    if (field.type==Control::Slider)
+                        return ui::SetText(ui::Find(e.cell,"Txt_AbilityName"),value.c_str());
+                    // Native On/Off rows also open a choice list.
+                    [[fallthrough]];
+                case Presentation::Search: return ui::ControlValue(e.cell,ValueStyle::Dropdown,value,compact);
+                default: return ui::SetText(ui::Find(e.cell,"Txt_AbilityName"),value.c_str());
+                }
             }
             auto caption=value;
             if (field.column==ActionKind::Page && tree.api) caption=L"Open";
-            // Keep the authored value for folder dropdowns.
-            if (field.column==ActionKind::Folder && (mod.framework || field.presentation==Presentation::Button))
-                caption=L"Browse...";
-            if (field.column==ActionKind::Apply) {
-                if (mod.framework && field.directory==-5) caption=L"Create";
-                else if (!_wcsicmp(value.c_str(),L"OK")) caption=L"Apply";
-            }
-            return ui::ActionValue(e.cell,field.column,caption,!!split.panel);
+            const auto dialog=DialogButton(mod,field);
+            if (dialog && field.column==ActionKind::Folder) caption=L"Browse...";
+            else if (dialog && ((mod.framework && field.directory==-5) || !_wcsicmp(value.c_str(),L"OK")))
+                caption=dialog;
+            return ui::ActionValue(e.cell,field.column,caption,!!split.panel,
+                                   dialog ? rows.Position(e.index) : -1);
         };
         if (mod.framework || mod.readOnly) {
             return draw(field.choices[field.saved]) &&

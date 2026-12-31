@@ -97,7 +97,7 @@ bool SaveFavorites(const Favorites& before, const Favorites& next) noexcept {
 }
 int applied{};
 std::vector<size_t> lastOrder;
-bool reportTest{};
+bool reportTest{},dialogButtonTest{};
 void LibraryPage::Insert(Registry& mods) {
     if (!frameworkTest) return;
     Mod page;
@@ -106,6 +106,14 @@ void LibraryPage::Insert(Registry& mods) {
     page.name = L"reLink Settings";
     page.fields = {{L"", L"External Mod Directory", L"Browse", Control::Dropdown, {L"Not configured"}}};
     page.fields.front().column=reportTest ? ActionKind::Apply : ActionKind::Folder;
+    if (dialogButtonTest) {
+        for (const auto* label:{L"Apply",L"Confirm",L"OK",L"Schedule",L"Custom",L"Run diagnostics"}) {
+            Field button{L"",label,L"Test",Control::Dropdown,{label}};
+            button.column=ActionKind::Apply;
+            button.presentation=Presentation::Button;
+            page.fields.push_back(button);
+        }
+    }
     if (reportTest) {
         page.fields.front().choices={L"Open Report..."};
         page.fields.front().directory=-5;
@@ -543,10 +551,21 @@ void ChoiceBar::Clear() {}
 void ChoiceBar::Draw(Obj,Obj,int first,int shown,int total,float) {
     assert(first>=0 && first+shown<=total && shown==6);
 }
-bool LabelIcon(Obj,const wchar_t* path,bool) { return path!=nullptr; }
+bool dropdownArrow{};
+ValueStyle lastStyle{};
+bool customValue{};
+bool ControlValue(Obj widget,ValueStyle style,const std::wstring& captionText,bool) {
+    customValue=true;
+    lastStyle=style;
+    dropdownArrow=style==ValueStyle::Dropdown;
+    return SetText(Find(widget,"Txt_AbilityName"),captionText.c_str());
+}
+bool LabelIcon(Obj,const wchar_t* path,bool) { customValue=dropdownArrow=false; return path!=nullptr; }
 bool ChoiceIcon(Obj,const wchar_t*) { return true; }
 mcm::ActionKind lastColumn{};
-bool ActionValue(Obj widget,mcm::ActionKind kind,const std::wstring& captionText,bool) {
+int dialogLine=-1;
+bool ActionValue(Obj widget,mcm::ActionKind kind,const std::wstring& captionText,bool,int line) {
+    dialogLine=line;
     lastColumn=kind;
     return SetText(Find(widget,"Txt_AbilityName"),captionText.c_str());
 }
@@ -927,13 +946,20 @@ int main() {
     assert(optionCount == 3 && optionFocus == 0);
     assert(guide.find(navigation) != std::wstring::npos && guide.find(L"Reset All") != std::wstring::npos);
     Before(Category(SetupOption,0));
-    assert(helpText == L"Tips");
+    assert(helpText == L"Tips" && settings::ui::dropdownArrow);
+    Before(Category(SetupOption,1));
+    assert(!settings::ui::dropdownArrow);
+    assert(!settings::ui::customValue && valueText==L"1");
+    Before(Category(SetupOption,2));
+    assert(settings::ui::dropdownArrow);
     settings::ui::shortenLabel=true;
     Before(Category(SetupOption,0));
     assert(settings::ui::tracked==L"Hints");
     Before(Category(SelectOption,1));
     assert(settings::ui::tracked.empty());
+    assert(settings::ui::actionFocus==-1);
     Before(Category(SelectOption,0));
+    assert(settings::ui::actionFocus==-1);
     assert(settings::ui::tracked==L"Hints");
     settings::ui::shortenLabel=false;
     Before(Category(SetupOption,0));
@@ -1045,6 +1071,8 @@ int main() {
         Before(Category(PressCategory,0));
         Before(Category(PressOption,0));
         assert(!listening && !answer && optionCount==5);
+        Before(Category(SetupOption,2));
+        assert(settings::ui::lastStyle==settings::ui::ValueStyle::Shortcut);
         Before(Category(PressOption,2));
         assert(listening && !answer && bound==45);
         BindingKey('W',0,true,false);
@@ -1280,6 +1308,17 @@ int main() {
     assert(Before(Category(PressCategory,7))==Action::Open);
     Before(Category(PressCategory,0));
     assert(optionCount==5);
+    Before(Category(SetupOption,0));
+    assert(settings::ui::lastStyle==settings::ui::ValueStyle::Toggle);
+    Before(Category(SetupOption,1));
+    assert(settings::ui::lastStyle==settings::ui::ValueStyle::Number);
+    Before(Category(SelectOption,1));
+    assert(settings::ui::actionFocus==-1);
+    Before(Category(SelectOption,0));
+    Before(Category(SetupOption,3));
+    assert(settings::ui::dropdownArrow);
+    Before(Category(SetupOption,4));
+    assert(settings::ui::lastStyle==settings::ui::ValueStyle::Text);
     Before(Category(PressOption,0));
     assert(optionCount==4 && committedValue==0);
     Before(Category(PressOption,1));
@@ -1449,6 +1488,8 @@ int main() {
     assert(Before(Category(PressCategory, 8)) == Action::Open);
     assert(Before(Category(PressCategory, 0)) == Action::Consume);
     assert(!EditorKey(menu,"Up",false));
+    Before(Category(SetupOption,1));
+    assert(!settings::ui::customValue && valueText==L"254");
     assert(Before(Category(PressOption, 1)) == Action::Consume && gaugeCount==10);
     assert(guide.find(L"Jump 10")!=std::wstring::npos);
     assert(guide.find(L"Shift + Mouse Wheel")!=guide.npos);
@@ -1580,6 +1621,22 @@ int main() {
     scrollAvailable = true;
     frameworkTest = nativeDialogs = true;
     modCount = 0;
+    dialogButtonTest=true;
+    ++menu;
+    Begin(7);
+    assert(Before(Category(PressCategory,7))==Action::Open);
+    assert(Before(Category(PressCategory,0))==Action::Consume);
+    const wchar_t* expected[]={L"Browse...",L"Apply",L"Confirm",L"Apply",L"Schedule",L"Custom",L"Run diagnostics"};
+    for (int i:{1,2,3,4,5,6,2,0}) {
+        Before(Category(SelectOption,i));
+        Before(Category(SetupOption,i));
+        const int line=i;
+        assert(!settings::ui::dropdownArrow);
+        assert(settings::ui::dialogLine==line && settings::ui::actionFocus==line && valueText==expected[i]);
+        assert(guide.find(i ? expected[i] : L"Browse")!=guide.npos);
+    }
+    assert(PageKey(menu,true,false) && PageKey(menu,true,false));
+    dialogButtonTest=false;
     reportTest=true;
     ++menu;
     Begin(7);
@@ -1587,6 +1644,7 @@ int main() {
     assert(Before(Category(PressCategory,0))==Action::Consume);
     Before(Category(SetupOption,0));
     assert(settings::ui::lastColumn==ActionKind::Apply && valueText==L"Create" && !startup::requestedReport);
+    assert(settings::ui::dialogLine==0 && settings::ui::actionFocus==0 && guide.find(L"Create")!=guide.npos);
     assert(Before(Category(PressOption,0))==Action::Consume);
     assert(startup::requestedReport==1 && !answer);
     assert(PageKey(menu,true,false) && PageKey(menu,true,false));
@@ -1871,6 +1929,7 @@ int main() {
     Before(Category(SelectOption,1));
     assert(optionFocus==2 && !ToolTyping(menu));
     Before(Category(SetupOption,2));
+    assert(settings::ui::dropdownArrow);
     assert(rowLabel==L"Filter" && valueText==L"All Mods" && helpText==Browser::descriptions[Browser::All]);
     Before(Category(PressOption,2));
     assert(choiceCount==5 && choiceFocus==0);
@@ -1907,6 +1966,12 @@ int main() {
     Reply(1);
     Before(Category(PressCategory,2));
     Before(Category(SetupOption,3));
+    assert(!settings::ui::dropdownArrow);
+    Before(Category(SelectOption,3));
+    assert(settings::ui::dialogLine==3 && settings::ui::actionFocus==3);
+    Before(Category(SelectOption,2));
+    assert(settings::ui::actionFocus==-1);
+    Before(Category(SelectOption,3));
     assert(rowLabel==L"Clear Search & Filters" && settings::ui::lastColumn==ActionKind::Apply && valueText==L"Clear");
     Before(Category(PressOption,3));
     assert(count == 22);

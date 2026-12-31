@@ -1664,17 +1664,36 @@ void Preview(Obj menu,const mcm::Mod& mod,Obj& image,const std::wstring& name) {
 // separate from the title, button, cursor, and native selection animations.
 namespace {
 constexpr int labelMark = -2, dividerMark = -3, actionMark = -4, vortexMark = -5;
+thread_local int actionFocus = -1;
 struct Mark {
     Obj cell{},root{},image{};
     int key{};
-    struct Backing { Obj widget,slot; float opacity; };
+    struct Backing { Obj widget,slot; float opacity; RowBounds layout{}; bool resized{}; };
     std::vector<Backing> backing;
+    Obj valueText{},valueSlot{};
+    RowBounds valueLayout{};
+    int dialogLine{-1};
+    Obj idle{},highlight{};
+    bool focused{};
+    void Focus(bool active) {
+        if (dialogLine<0 || focused==active || !IsA(image,"EndCanvasPanel")) return;
+        for (auto layer:{idle,highlight}) {
+            if (!IsA(layer,"EndImage") || Property(Property(layer,"Slot"),"Parent")!=image) continue;
+            float opacity=(layer==highlight)==active ? 1.f : 0.f;
+            Invoke(layer,"Widget","SetRenderOpacity",&opacity,sizeof opacity);
+        }
+        focused=active;
+    }
     void Remove() {
         Detach(image);
+        if (valueSlot && IsA(valueText,"EndTextBlock") && Property(valueText,"Slot")==valueSlot)
+            Invoke(valueSlot,canvasSlot,"SetLayout",&valueLayout,sizeof valueLayout);
         for (auto& part:backing)
-            if (IsA(part.widget,"EndImage") && Property(part.widget,"Slot")==part.slot &&
-                Property(part.slot,"Parent")==root)
+            if ((IsA(part.widget,"EndImage") || IsA(part.widget,"EndButton")) &&
+                Property(part.widget,"Slot")==part.slot && Property(part.slot,"Parent")==root) {
+                if (part.resized) Invoke(part.slot,canvasSlot,"SetLayout",&part.layout,sizeof part.layout);
                 Invoke(part.widget,"Widget","SetRenderOpacity",&part.opacity,4);
+            }
     }
 };
 thread_local std::vector<Mark> marks;
@@ -2042,15 +2061,142 @@ void Accent(Obj text,TextTint color,uint8_t alignment) {
 }
 }
 
+static void HideButtonBacking(Obj root,Mark& mark,bool dialogStyle) {
+    // A stock value has a light plate under the text. Borrow only images
+    // in the value column. Keep the full-row selection artwork untouched.
+    int count{};
+    if (Invoke(root,"PanelWidget","GetChildrenCount",&count,4) && count<=64) {
+        for (int i=0;i<count;++i) {
+            struct { int index,pad; Obj widget; } child{i,0,0};
+            if (!Invoke(root,"PanelWidget","GetChildAt",&child,sizeof child) ||
+                !child.widget) continue;
+            const bool image=IsA(child.widget,"EndImage");
+            if (!image && !(dialogStyle && IsA(child.widget,"EndButton"))) continue;
+            const auto slot=Property(child.widget,"Slot");
+            RowBounds box{};
+            float opacity{},zero{};
+            if (dialogStyle) {
+                // Preserve the native row background and the button hit area.
+                if (image && (!std::strcmp(Name(child.widget),"BtnBaseLeft") ||
+                              !std::strcmp(Name(child.widget),"BtnBaseLeft_1"))) continue;
+                if (!Invoke(slot,canvasSlot,"GetLayout",&box,sizeof box) ||
+                    !LayoutValue(child.widget,"Widget","RenderOpacity",opacity) || !std::isfinite(opacity) ||
+                    !Invoke(child.widget,"Widget","SetRenderOpacity",&zero,4)) continue;
+                RowBounds empty{};
+                bool resized=image && Invoke(slot,canvasSlot,"SetLayout",&empty,sizeof empty);
+                mark.backing.push_back({child.widget,slot,opacity,box,resized});
+                continue;
+            }
+            if (Invoke(slot,canvasSlot,"GetLayout",&box,sizeof box) && box.left==box.right &&
+                box.width>=300 && box.width<=600 && box.x+1280*box.left-box.width*box.alignX>=700 &&
+                LayoutValue(child.widget,"Widget","RenderOpacity",opacity) && std::isfinite(opacity) &&
+                Invoke(child.widget,"Widget","SetRenderOpacity",&zero,4))
+                mark.backing.push_back({child.widget,slot,opacity});
+        }
+    }
+}
+
+static bool ValuePanel(Obj cell,Obj root,Obj& panel,float width,bool split) {
+    panel=Spawn(cell,"EndCanvasPanel");
+    if (!Place(root,panel,760,0,width,48)) return false;
+    if (!split) return true;
+    float pivot[]{0,0}, scale[]{1/listScale,1};
+    return Invoke(panel,"Widget","SetRenderTransformPivot",pivot,sizeof pivot) &&
+           Invoke(panel,"Widget","SetRenderScale",scale,sizeof scale);
+}
+
+// Render the saved value once at cell setup. Native popups still own drafts,
+// hit testing, and confirmation. Reuse the action layer's recycling path.
+bool ControlValue(Obj cell,ValueStyle style,const std::wstring& caption,bool split) {
+    WidgetBatch draw;
+    const auto value=Find(cell,"Txt_AbilityName");
+    const auto root=Find(cell,"All_BattleSetting_Btn");
+    const auto font=Property(value,"Font");
+    const float width=split ? 520.f*listScale : 520.f;
+    Obj panel{};
+    auto fallback=[&] {
+        Detach(panel);
+        Trace("MCM control fallback style=%d",int(style));
+        return SetText(value,caption.c_str());
+    };
+    if (!IsA(root,"EndCanvasPanel") || !IsA(font,"EndFont") ||
+        !ValuePanel(cell,root,panel,width,split)) return fallback();
+    auto layer=[&](const auto& art,float x,float y,float w,float height) {
+        Obj image{};
+        return TextureImage(cell,art,sizeof art,image) && Place(panel,image,x,y,w,height);
+    };
+    float left=24, right=width-24;
+    uint8_t align=2;
+    switch (style) {
+    case ValueStyle::Folder:
+    case ValueStyle::Dropdown: {
+        // Preserve the game's own text, plate, and focus colors. SplitPreview
+        // undoes its scaling before the recycled cell restores this slot.
+        const bool folder=style==ValueStyle::Folder;
+        const auto slot=Property(value,"Slot");
+        RowBounds box{};
+        const float reserve=(folder ? 108.f : 64.f)/(split ? listScale : 1.f);
+        if (!IsA(slot,canvasSlot) || !Invoke(slot,canvasSlot,"GetLayout",&box,sizeof box) ||
+            box.left!=box.right || !(box.width>reserve && box.width<=1280) ||
+            !layer(dropdownDivider,width-52,10,2,28) ||
+            !layer(dropdownChevron,width-38,15,24,18) ||
+            (folder && !layer(dialogFolder,width-99,10,40,28)) ||
+            !SetText(value,caption.c_str())) return fallback();
+        auto narrow=box;
+        narrow.width-=reserve;
+        narrow.x-=reserve*box.alignX;
+        if (!Invoke(slot,canvasSlot,"SetLayout",&narrow,sizeof narrow)) return fallback();
+        Mark mark{cell,root,panel,actionMark};
+        mark.valueText=value;
+        mark.valueSlot=slot;
+        mark.valueLayout=box;
+        marks.push_back(std::move(mark));
+        return true;
+    }
+    case ValueStyle::Text:
+    case ValueStyle::Number: {
+        // Both editors use the full native plate width. Keep the symbols
+        // independent of the frame so they stay square in split preview.
+        if (!(split ? layer(controlInputSplit,0,1,width,46) : layer(controlInputList,0,1,width,46)) ||
+            (style==ValueStyle::Number && !layer(controlHash,12,12,24,24)) ||
+            !layer(controlPencil,width-36,12,24,24)) return fallback();
+        left=44;
+        right=width-44;
+        align=1;
+        break;
+    }
+    case ValueStyle::Shortcut: {
+        const float cap=(std::min)(width-24,(std::max)(84.f,32.f+float(caption.size())*17));
+        if (!layer(controlKey,width-12-cap,4,cap,40)) return fallback();
+        left=width-cap;
+        align=1;
+        break;
+    }
+    case ValueStyle::Toggle:
+        right=width-(split ? 90.f : 105.f);
+        break;
+    }
+    const auto text=RowText(cell,panel,font,left,right-left,48);
+    if (!text || !SetText(text,caption.c_str())) return fallback();
+    StyleText(text,false);
+    Accent(text,{{.93f,.97f,1,1}},align);
+    if (!SetText(value,L"")) return fallback();
+    Mark mark{cell,root,panel,actionMark};
+    HideButtonBacking(root,mark,false);
+    marks.push_back(std::move(mark));
+    return true;
+}
+
 // Keep the stock button, title, focus animation, and hit area. The right
 // column is one non-interactive layer, removed with the cell's label marks.
-bool ActionValue(Obj cell,mcm::ActionKind kind,const std::wstring& caption,bool split) {
+bool ActionValue(Obj cell,mcm::ActionKind kind,const std::wstring& caption,bool split,int dialogLine) {
     using mcm::ActionKind;
     WidgetBatch draw;
     const auto value=Find(cell,"Txt_AbilityName");
     const auto root=Find(cell,"All_BattleSetting_Btn");
-    const bool apply=kind==ActionKind::Apply, folder=kind==ActionKind::Folder;
-    const auto font=Property(apply ? Find(cell,"Txt_Title") : value,"Font");
+    const bool folder=kind==ActionKind::Folder;
+    if (folder && dialogLine<0) return ControlValue(cell,ValueStyle::Folder,caption,split);
+    const auto font=Property(dialogLine>=0 ? Find(cell,"Txt_Title") : value,"Font");
     Obj panel{},image{};
     auto fallback=[&] {
         Detach(panel);
@@ -2059,54 +2205,50 @@ bool ActionValue(Obj cell,mcm::ActionKind kind,const std::wstring& caption,bool 
     };
     if (!IsA(root,"EndCanvasPanel") || !IsA(font,"EndFont")) return fallback();
     const float width=split ? 520.f*listScale : 520.f;
-    panel=Spawn(cell,"EndCanvasPanel");
-    if (!Place(root,panel,760,0,width,48)) return fallback();
-    if (split) {
-        float pivot[]{0,0}, scale[]{1/listScale,1};
-        if (!Invoke(panel,"Widget","SetRenderTransformPivot",pivot,sizeof pivot) ||
-            !Invoke(panel,"Widget","SetRenderScale",scale,sizeof scale)) return fallback();
+    if (!ValuePanel(cell,root,panel,width,split)) return fallback();
+    Mark mark{cell,root,panel,actionMark};
+    if (dialogLine>=0) {
+        // The extra margin covers the animated divider without shifting the label.
+        const float bleed=width*(16.f/520.f);
+        auto layer=[&](const auto& mask,Obj& target) {
+            return TextureImage(cell,mask,sizeof mask,target) && Place(panel,target,-bleed,0,width+bleed,48);
+        };
+        if (!layer(dialogOff,mark.idle) || !layer(dialogOn,mark.highlight)) return fallback();
+        mark.dialogLine=dialogLine;
+        mark.focused=dialogLine!=actionFocus;
+        mark.Focus(dialogLine==actionFocus);
+    } else {
+        auto texture=[&](const auto& mask) { return TextureImage(cell,mask,sizeof mask,image); };
+        const bool loaded=split ? texture(actionSplitPage) : texture(actionListPage);
+        if (!loaded || !Place(panel,image,0,0,width,48)) return fallback();
     }
-    auto texture=[&](const auto& mask) { return TextureImage(cell,mask,sizeof mask,image); };
-    const bool loaded=split ?
-        (apply ? texture(actionSplitApply) : folder ? texture(actionSplitFolder) : texture(actionSplitPage)) :
-        (apply ? texture(actionListApply) : folder ? texture(actionListFolder) : texture(actionListPage));
-    if (!loaded || !Place(panel,image,0,0,width,48)) return fallback();
     if (!caption.empty()) {
-        const auto left=apply ? width-177 : 14.f;
-        const auto right=apply ? width-31 : width-64;
+        const bool browse=dialogLine>=0 && folder;
+        constexpr float iconWidth=32.f, iconHeight=22.4f, gap=8.f;
+        const auto left=dialogLine>=0 ? 32.f+(browse ? iconWidth+gap : 0.f) : 14.f;
+        const auto right=dialogLine>=0 ? width-32 : width-64;
         const auto text=RowText(cell,panel,font,left,right-left,48);
         if (!text || !SetText(text,caption.c_str())) return fallback();
-        if (apply) {
-            // The light command plate needs a single, crisp foreground.
-            float clear[]{0,0,0,0}, offset[]{0,0};
-            Invoke(text,"EndTextBlock","SetShadowColorAndOpacity",clear,sizeof clear);
-            Invoke(text,"EndTextBlock","SetShadowOffset",offset,sizeof offset);
-            Accent(text,{{.004f,.022f,.075f,1}},1);
+        if (dialogLine>=0) {
+            StyleText(text,false);
+            Accent(text,{{.93f,.97f,1,1}},1);
+            if (browse) {
+                // Measure once when building the cell. Center the glyph and caption together.
+                float size[2]{};
+                if (!Invoke(text,"Widget","ForceLayoutPrepass",nullptr,0) ||
+                    !Invoke(text,"Widget","GetDesiredSize",size,sizeof size) ||
+                    !std::isfinite(size[0]) || size[0]<=0) return fallback();
+                const float x=left+(right-left-(std::min)(right-left,size[0]))/2-iconWidth-gap;
+                if (!TextureImage(cell,dialogFolder,sizeof dialogFolder,image) ||
+                    !Place(panel,image,x,(48-iconHeight)/2,iconWidth,iconHeight)) return fallback();
+            }
         } else {
             StyleText(text,false);
             Accent(text,{{.87f,.95f,1,1}},2);
         }
     }
     if (!SetText(value,L"")) return fallback();
-    Mark mark{cell,root,panel,actionMark};
-    // A stock value has a light plate under the text. Borrow only images
-    // in the value column. Keep the full-row selection artwork untouched.
-    int count{};
-    if (Invoke(root,"PanelWidget","GetChildrenCount",&count,4) && count<=64) {
-        for (int i=0;i<count;++i) {
-            struct { int index,pad; Obj widget; } child{i,0,0};
-            if (!Invoke(root,"PanelWidget","GetChildAt",&child,sizeof child) ||
-                !IsA(child.widget,"EndImage")) continue;
-            const auto slot=Property(child.widget,"Slot");
-            RowBounds box{};
-            float opacity{},zero{};
-            if (Invoke(slot,canvasSlot,"GetLayout",&box,sizeof box) && box.left==box.right &&
-                box.width>=300 && box.width<=600 && box.x+1280*box.left-box.width*box.alignX>=700 &&
-                LayoutValue(child.widget,"Widget","RenderOpacity",opacity) && std::isfinite(opacity) &&
-                Invoke(child.widget,"Widget","SetRenderOpacity",&zero,4))
-                mark.backing.push_back({child.widget,slot,opacity});
-        }
-    }
+    HideButtonBacking(root,mark,dialogLine>=0);
     marks.push_back(std::move(mark));
     return true;
 }
@@ -2705,7 +2847,6 @@ struct NativeActionRow {
 };
 
 thread_local std::vector<NativeActionRow> actionRows;
-thread_local int actionFocus = -1;
 }
 
 bool SplitPreview::FitCell(Obj cell) {
@@ -2714,7 +2855,8 @@ bool SplitPreview::FitCell(Obj cell) {
     for (const auto& mark:marks) {
         if (mark.cell!=cell || mark.key==dividerMark || mark.key==actionMark) continue;
         const bool wide=mark.key==3 || mark.key==4;
-        if (!FitPart(*this,mark.image,1/listScale,wide ? -32.f : 0.f,cell)) return false;
+        const float shift=wide ? -32.f : 0.f;
+        if (!FitPart(*this,mark.image,1/listScale,shift,cell)) return false;
     }
     for (const auto& row:actionRows) {
         if (row.cell==cell) return fit(row.label) && fit(row.number) && fit(row.marker);
@@ -2914,7 +3056,11 @@ bool ActionRow(Obj cell, int line, RowStyle style, int rank, const std::wstring&
 void FocusActionRow(Obj list, int line) {
     if (line<0) actionCursor.Restore();
     else actionCursor.Bind(list);
-    actionFocus = line;
+    if (actionFocus!=line) {
+        for (auto& mark:marks)
+            if (mark.dialogLine>=0) mark.Focus(mark.dialogLine==line);
+        actionFocus=line;
+    }
     for (auto& row : actionRows) row.Paint(row.style,line == row.line);
 }
 

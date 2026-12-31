@@ -96,6 +96,37 @@ def tab_pixel(x, y, active):
     return bytes((12, int(34+13*glow), int(59+14*glow), 232))
 
 
+def chevron_pixel(x, y):
+    # Light core and dark outline remain legible on both stock value plates.
+    x = abs(x-12)
+    t = min(1, max(0, (x+13-y)/16))
+    d = (x-8*t)**2 + (y-13+8*t)**2
+    if d < 1.5:
+        return bytes((229, 251, 255, 255))
+    return bytes((9, 36, 71, 255)) if d < 6.25 else bytes(4)
+
+
+def control_pixel(x, y, width, kind):
+    # Coordinates in native row units. Leave a small inset on each side.
+    if kind == "Pencil":
+        along, across = x+y-12, abs(x-y)
+        if (0 <= along <= 21 and across <= 4) or (23 <= along <= 26 and across <= 26-along):
+            return bytes((213, 250, 255, 255))
+        return bytes(4)
+    if kind == "Hash":
+        u, v = x-12+(y-12)*.18, y-12
+        if (abs(abs(u)-4) < 1 and abs(v)<10) or (abs(abs(v)-3)<1 and abs(u)<9):
+            return bytes((115, 231, 255, 255))
+        return bytes(4)
+    half = 23 if kind == "Input" else 20
+    d = (max(0, abs(x-width/2)-width/2+5)**2 + max(0, abs(y-half)-half+5)**2)**.5
+    if d > 5:
+        return bytes(4)
+    if d > 3.5:
+        return bytes((162, 219, 255, 255))
+    return bytes((17, 36, 61, 235))
+
+
 def action_pixel(x, y, width, kind):
     # Fixed-size masks keep strokes round even inside the narrower preview list.
     x -= width
@@ -115,14 +146,34 @@ def action_pixel(x, y, width, kind):
         if (stroke((-52, 10), (-52, -11), (-42, -11), (-37, -7), (-25, -7), (-25, -2)) or
                 stroke((-52, 10), (-47, -2), (-20, -2), (-25, 10), (-52, 10))):
             return bytes((255, 220, 145, 255))
-    if kind == "Apply" and -226 <= x <= -20 and abs(y) <= 19:
-        edge = min(x+226, -20-x, 19-abs(y))
-        if -207 < x < -179 and stroke((-203, 0), (-196, 7), (-183, -7)):
-            return bytes((9, 41, 78, 255))
-        if edge < 1.5:
-            return bytes((224, 250, 255, 255))
-        return bytes((int(179-1.8*y), int(224-y), int(247-.4*y), 255))
     return bytes(4)
+
+
+def dialog_pixel(x,y,active):
+    # Bleed over the native divider and feather into the selected row.
+    if x<16:
+        return bytes((1,23,76,int(255*min(1,x/10)))) if active else bytes(4)
+    x,y=abs(x-276),y-24
+    d=(max(0,x-231)**2+y*y)**.5
+    if not active:
+        if d>16: return bytes(4)
+        if d>14.6 and (x<245 or abs(y)>1): return bytes((188,181,174,245))
+        return bytes((49,64,88,246))
+    star=abs(x-246)*.65+abs(y)
+    if star<2.7 or 6<star<7.2: return bytes((245,253,255,255))
+    if star<8: return bytes((58,166,255,255))
+    if abs(x-231)**2+(abs(y)-17)**2<3: return bytes((255,255,255,255))
+    if 16<d<17.6: return bytes((240,251,255,255))
+    if d>=17.6:
+        # Composite the halo against the selected row's navy background so the
+        # game's animated value highlight cannot bleed through the corners.
+        t=.9*max(0,1-(d-17.6)/6.4)**2
+        return bytes((int(1+29*t),int(23+117*t),int(76+179*t),255))
+    glow=(d/16)**4
+    # Fine interlocking facets at the ends of the selected control.
+    line=min(abs((x+y*slope)%period-period/2) for slope,period in ((.92,37),(-.46,43),(2.6,59)))
+    facet=max(0,min(1,(x-102)/120))*max(0,1-line/1.5)
+    return bytes((int(4+45*facet),int(48+52*glow+64*facet),int(147+90*glow+18*facet),255))
 
 
 def generate():
@@ -146,9 +197,19 @@ def generate():
     texture("searchCursor", 1, 1, lambda x, y: bytes((83, 249, 255, 255)))
     texture("previewFrame", 132, 132, preview_pixel)
     for mode, width in [("List", 520), ("Split", 299)]:
-        for kind in ("Apply", "Page", "Folder"):
-            texture("action"+mode+kind, width, 48,
-                    lambda x, y: action_pixel(x, y, width, kind))
+        texture("controlInput"+mode, width, 46, lambda x, y: control_pixel(x, y, width, "Input"))
+        texture("action"+mode+"Page", width, 48,
+                lambda x, y: action_pixel(x, y, width, "Page"))
+    for state in ("Off", "On"):
+        texture("dialog"+state, 536, 48, lambda x,y: dialog_pixel(x,y,state=="On"))
+    for kind, width, height in (("Pencil", 24, 24),
+                                ("Hash", 24, 24), ("Key", 84, 40)):
+        texture("control"+kind, width, height,
+                lambda x, y: control_pixel(x, y, width, kind))
+    texture("dropdownDivider", 2, 28, lambda x, y: bytes((36, 68, 100, 190)) if x<1 else bytes((216, 241, 255, 210)))
+    texture("dropdownChevron", 24, 18, chevron_pixel)
+    # Crop the existing folder glyph to its own slot beside the Browse caption.
+    texture("dialogFolder", 40, 28, lambda x, y: action_pixel(x, y+10, 56, "Folder"))
     texture("tabKeycap", 28, 28, keycap_pixel)
     texture("tabActive", 240, 80, lambda x, y: tab_pixel(x, y, True))
     texture("tabIdle", 240, 80, lambda x, y: tab_pixel(x, y, False))

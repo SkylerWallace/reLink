@@ -2167,16 +2167,46 @@ returns directly to the selected mod. Confirm that stock Options recovers.
 
 #### Action column
 
-- In reLink Settings, verify the crisp Create label, Browse... with one folder glyph,
-  and transparent action backgrounds. Cancel the picker and check the original profile.
+Steam 1.005, title Options, List layout, keyboard — passed with the standalone
+DLL and an isolated registered page. Apply and Confirm showed the rounded
+highlight without a second cursor or vertical seam. The footer followed
+focus. Apply, Confirm, legacy OK, and Custom each triggered one action.
+Custom used the same rounded highlight and retained its caption in the
+footer. Canceled the reference dropdown, returned to stock Options, and
+reopened the page.
+Split Preview, field Options, controller input, and 1.004 were not retested
+for this change.
+
+- On a registered settings page, move between Apply, Confirm, OK, and a
+  custom button. Every action should use the rounded glow without a second
+  cursor or seam. OK displays as Apply. Check that a custom caption remains
+  intact on the button and in the footer. Activate each action once and
+  verify one callback per press. Return to a dropdown and check the cursor.
+
+- In reLink Settings, verify the rounded Create and Browse... buttons.
+  Check for one gold folder icon to the left of Browse..., centered with
+  the caption. Check both footer labels, cancel the folder picker, and
+  verify the original profile and directory list.
 - Open a nested manifest page with conditional settings, then return
   and change the condition. Check the count and chevron after refresh.
   Dynamic links should open without querying child providers during paint.
+- Open Setting Controls. Check switch and checkbox labels, radio selection,
+  and the native value box on Zoom. The row should show only the saved
+  number, with no arrow or track. Open Zoom to see the native segmented
+  gauge. Cancel a change and verify the saved number. Compare Distance, Strength,
+  and Preset Name. Each frame should span the same width as Subject, with
+  a centered value, a pencil on the right, and a # only on numeric fields.
+  Check keycaps on a registered shortcut page. Cancel
+  each editor, scroll to recycle its row, and check the saved value again.
+- Check the native white plate, divider, and down arrow on Loadout Profile, Filter, searchable
+  lists, and native On/Off lists. Check long values in both layouts. Move
+  to a slider or direct switch, cancel a popup, and return to stock Options.
+  Check that no arrows remain on recycled rows or ordinary buttons.
 - Check a single action, a folder action, and a regular dropdown in
   recycled rows. Verify labels in List and Split Preview, keyboard and
   controller activation, cancellation, and cleanup on returning to Options.
 
-- In Search & Filter, verify that Clear uses the same raised command as Create.
+- In Search & Filter, verify that Clear uses the rounded button and highlights only on focus.
   Activate it once, check the full list, and reopen the filter dropdown.
 - Check Information > Conflict Inspector, its detail page, Isolation Mode,
   and the return path. Long paths should collapse the oldest ancestors

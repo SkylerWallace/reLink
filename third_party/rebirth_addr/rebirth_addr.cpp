@@ -9,6 +9,8 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <psapi.h>
+#pragma comment(lib, "psapi.lib")
 #include <intrin.h>
 #include <tmmintrin.h>  // SSSE3 (every CPU that runs the game has it: the game needs AVX)
 
@@ -1688,13 +1690,39 @@ struct Region { uintptr_t lo, hi; };
 thread_local std::vector<Region> seen;
 thread_local size_t last_hit = 0;
 
+// VirtualQuery can walk a large allocation to find the end of a
+// region. Field polls only need to know whether the bytes are readable.
+// Keep a direct-mapped cache for one poll, never object data or identities.
+thread_local unsigned field_depth{};
+thread_local uintptr_t field_pages[1024]{};
+
+bool resident_readable(uintptr_t address, size_t size) {
+    constexpr uintptr_t mask = 4095; // Windows x64 base pages
+    const auto page = address & ~mask;
+    if (size > mask + 1 - (address & mask)) return false;
+    auto& hit = field_pages[(page >> 12) % std::size(field_pages)];
+    if (hit == page) return true;
+    PSAPI_WORKING_SET_EX_INFORMATION info{};
+    info.VirtualAddress = reinterpret_cast<void*>(address);
+    if (!QueryWorkingSetEx(GetCurrentProcess(), &info, sizeof(info)) ||
+        !info.VirtualAttributes.Valid) return false;
+    constexpr DWORD allowed = PAGE_READONLY | PAGE_READWRITE | PAGE_WRITECOPY |
+        PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY;
+    const auto protection = info.VirtualAttributes.Win32Protection;
+    if ((protection & PAGE_GUARD) || !(protection & allowed)) return false;
+    hit = page;
+    return true;
+}
+
 void forget_regions() {
+    if (field_depth) std::memset(field_pages, 0, sizeof(field_pages));
     seen.clear();
     last_hit = 0;
 }
 
 bool readable(uintptr_t a, size_t n) {
     if (a < 0x10000 || a + n < a) return false;
+    if (field_depth && resident_readable(a,n)) return true;
     if (last_hit < seen.size() && a >= seen[last_hit].lo && a + n <= seen[last_hit].hi) return true;
     auto it = std::upper_bound(seen.begin(), seen.end(), a, [](uintptr_t x, const Region& r) { return x < r.lo; });
     if (it != seen.begin() && a >= (it - 1)->lo && a < (it - 1)->hi) {
@@ -1895,6 +1923,13 @@ LiveReadBatch::~LiveReadBatch() {
     if (--read_depth == 0) forget_regions();
 }
 
+FieldReadBatch::FieldReadBatch() {
+    if (field_depth++ == 0) std::memset(field_pages, 0, sizeof(field_pages));
+}
+FieldReadBatch::~FieldReadBatch() {
+    --field_depth;
+}
+
 // Keep the lock confined to individual calls, including inside a batch.
 struct LiveCall {
     LiveCall() {
@@ -1935,7 +1970,8 @@ void live_cache_class(uintptr_t object, const char* name) {
 }
 
 size_t live_instances(const char* const* classes, size_t n, int32_t& cursor,
-                      int32_t end, uintptr_t* output, size_t capacity) {
+                      int32_t end, uintptr_t* output, size_t capacity,
+                      std::chrono::steady_clock::time_point deadline) {
     if (!classes || !n || cursor<0 || !output || !capacity) return 0;
     LiveCall lc;
     uintptr_t objects{};
@@ -1944,7 +1980,11 @@ size_t live_instances(const char* const* classes, size_t n, int32_t& cursor,
     // Cache only within the slice. Never retain class pointers across frames.
     struct Match { uintptr_t type; bool found; } cache[256]{};
     size_t used{};
+    const auto first=cursor;
     while (cursor<end && cursor<count && used<capacity) {
+        // Always advance, even when the caller has exhausted its budget.
+        if (cursor!=first && (cursor-first)%16==0 &&
+            std::chrono::steady_clock::now()>=deadline) break;
         const int32_t index=cursor++;
         const auto object=object_at(objects,index);
         uintptr_t type{};

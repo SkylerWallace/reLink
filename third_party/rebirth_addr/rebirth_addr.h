@@ -22,6 +22,7 @@
 #pragma once
 #include <cstddef>
 #include <cstdint>
+#include <chrono>
 
 #ifndef REBIRTH_ADDR_NAMESPACE
 #define REBIRTH_ADDR_NAMESPACE rebirth_addr
@@ -181,6 +182,13 @@ struct LiveReadBatch {
     LiveReadBatch& operator=(const LiveReadBatch&) = delete;
 };
 
+// Field checks touch sparse pages of large engine allocations. Validate
+// individual resident pages during this synchronous batch only.
+struct FieldReadBatch : LiveReadBatch {
+    FieldReadBatch();
+    ~FieldReadBatch();
+};
+
 // The UClass named class_name ("EndEquipWindow", or a Blueprint class "Equip_C"), or 0. Names
 // are compared in full, number suffix included ("Image_68"); a class's default object is not a
 // class. The class found is remembered (and checked again on the next call).
@@ -203,7 +211,8 @@ void live_cache_class(uintptr_t object, const char* name);
 // Search one bounded slice of non-default instances by exact class name.
 // Revalidate returned objects before use. Cursor advances to the next slot.
 size_t live_instances(const char* const* classes, size_t n, int32_t& cursor,
-                      int32_t end, uintptr_t* output, size_t capacity);
+                      int32_t end, uintptr_t* output, size_t capacity,
+                      std::chrono::steady_clock::time_point deadline);
 // Returns the next live object of the exact class, starting at cursor. An exact
 // object name may be supplied to look up a class default object.
 uintptr_t live_find_instance(const char* class_name, const char* object_name, int32_t& cursor);

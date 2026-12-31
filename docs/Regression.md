@@ -2240,6 +2240,69 @@ returns directly to the selected mod. Confirm that stock Options recovers.
    cancel, commit, and return to the list. Verify confirmation dialogs
    and forced closure restore the correct HUD and input state.
 
+#### Field menu frame pacing
+
+Use the same copied save, fixed camera, graphics settings, and frame cap
+for stock, reLink alone, reLink with retroFITS, and both with the same
+original archives. Disable VSync and verify a zero sync interval for every
+DXGI Present. After loading, let the HUD settle. Capture 26 seconds on
+the game swap chain and compare seconds 1 through 25 (exclusive of 25).
+Record p99, the longest interval, and the count above 1000/60 ms. Repeat
+noisy runs. Measure HUD setup separately from steady gameplay.
+
+- In a diagnostic build, count eligibility checks and HUD slices. After
+  indexing finishes, leave the field menu closed for at least five seconds.
+  Expect neither count to advance until input or a new HUD setup event.
+- Repeat setup with the same command widget. Open during the scan and
+  again after it finishes. Check HUD restoration and stale widget rejection.
+  The 750 microsecond scan budget is a soft limit. Include processing
+  matches in the measured time.
+- Change to battle during a hold, immediately before opening, and while
+  open. Verify cancellation, input release, and normal pause afterwards.
+
+##### Steam 1.005 results
+
+Use the Chapter 13 Continue save at Costa del Sol Port. At 2560 × 1440
+on a Ryzen 7 9800X3D and RTX 5080, all retained intervals had a zero
+sync interval. The median stayed near 11.1 ms. Each row compares reLink
+2.3.1 with the optimized player DLL over 24 seconds of steady gameplay.
+The two original archives were Enemy Density and StoryStepsCore. Both
+loaded with in-memory header handling. Times are DXGI submission intervals
+in milliseconds, with nearest-rank percentiles.
+
+| Loadout | p99 before → after | Worst before → after | Over 16.67 ms before → after |
+|---|---:|---:|---:|
+| reLink alone | 14.84 → 12.44 | 19.84 → 14.94 | 3 → 0 |
+| With retroFITS 2.0.4 | 15.05 → 12.91 | 20.81 → 17.79 | 5 → 2 |
+| With retroFITS and both archives | 15.75 → 12.87 | 38.14 → 14.03 | 9 → 0 |
+| Same loadout repeated | 18.86 → 12.99 | 22.85 → 15.57 | 60 → 0 |
+
+Stock p99 was 12.94 and 11.78 ms. Both stock runs had zero intervals
+over the threshold. An earlier capture spanning the title and save
+transition was excluded. The two archive baselines varied considerably.
+These short stationary samples do not establish performance during
+traversal, combat, or menu creation.
+
+Separate diagnostic builds measured 547 ms across 102 HUD slices before
+and 64 ms across 117 slices after. The longest slice fell from 23.71 to
+0.77 ms. The earlier periodic check took 2.30 ms at the median. Active
+checks after the change took 0.36 ms at the median. No eligibility check
+was logged for 11.5 seconds after closing. The first menu creation and
+browser setup still took 32.43 and 12.30 ms respectively.
+
+SHA-256 prefixes for the executable, released DLL, optimized DLL, and
+retroFITS were `752807180C4ED919`, `DE3B2C251303AF50`, `2D14508E680C26C6`,
+and `ABE44BDCA64A50BA`, respectively.
+
+TestBatch passed, including 74 Python tests and the native suite. The
+player DLL reached title Options and loaded the copied save. Diagnostic
+builds simulated accepted Pause requests. A 125 ms tap opened the stock
+main menu once. Two holds opened Mods, and Esc dismissed it each time.
+Automated Esc taps in free roam did not open the main menu in stock,
+standalone, or paired runs. This comparison cannot verify physical input.
+Retest with a keyboard and controller, during live combat and traversal,
+and on Steam 1.004 before finalizing.
+
 #### Existing field behavior
 
 Run LiveSettingsTests and MenuTests. On Steam 1.005 use a copied save.

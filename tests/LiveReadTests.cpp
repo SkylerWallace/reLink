@@ -68,6 +68,37 @@ int main() {
         assert(!live_name(0, buf, 2));
     }
 
+    // A HUD sweep must resume at the next unread slot, even if a tick
+    // starts past its deadline or a match fills the output buffer.
+    {
+        FieldReadBatch batch;
+        constexpr int size = 36;
+        uintptr_t slots[size][3]{};
+        static_assert(sizeof(slots[0]) == kItemSize);
+        unsigned char instance[kObjName + sizeof(Name)]{};
+        unsigned char cls[kObjName + sizeof(Name)]{};
+        const auto type = reinterpret_cast<uintptr_t>(cls);
+        std::memcpy(instance+kObjClass, &type, sizeof type);
+        int index = 20;
+        std::memcpy(instance+kObjIndex, &index, sizeof index);
+        slots[index][0] = reinterpret_cast<uintptr_t>(instance);
+        chunk = reinterpret_cast<uintptr_t>(slots);
+        std::memcpy(array+kArrNum, &size, sizeof size);
+        const char* classes[]{"CD"};
+        int cursor{};
+        uintptr_t found{};
+        const auto expired = std::chrono::steady_clock::time_point::min();
+        assert(!live_instances(classes,1,cursor,size,&found,1,expired));
+        assert(cursor > 0 && cursor <= index);
+        assert(live_instances(classes,1,cursor,size,&found,1,expired)==1);
+        assert(cursor==index+1 && found==slots[index][0]);
+        assert(!live_instances(classes,1,cursor,size,&found,1,expired) && cursor==size);
+        slots[index][0]=0;
+        assert(!live_object_valid(found));
+        chunk = reinterpret_cast<uintptr_t>(item);
+        std::memcpy(array+kArrNum, &count, sizeof count);
+    }
+
     // A callback can revoke a previously readable mapping mid-draw.
     auto page = VirtualAlloc(nullptr,4096,MEM_COMMIT | MEM_RESERVE,PAGE_READWRITE);
     assert(page);
@@ -83,6 +114,19 @@ int main() {
         assert(VirtualProtect(page,4096,previous,&previous));
         assert(rd(address,value) && value == 0);
     }
+    {
+        FieldReadBatch scan;
+        int value{};
+        *static_cast<int*>(page)=42;
+        assert(rd(address,value) && value==42);
+        assert(!resident_readable(address+4095,2));
+        DWORD previous{};
+        assert(VirtualProtect(page,4096,PAGE_NOACCESS,&previous));
+        assert(!rd(address,value));
+        assert(VirtualProtect(page,4096,previous,&previous));
+        assert(rd(address,value) && value==42);
+    }
+    assert(!field_depth && !read_depth);
     assert(VirtualFree(page,0,MEM_RELEASE));
     assert(seen.empty());
     std::puts("Scoped UI reads, slot reuse, pending deletion, and invalidation passed");

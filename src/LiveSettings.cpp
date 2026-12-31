@@ -369,7 +369,7 @@ struct FieldSession {
     Obj owner{},map{},menu{},combat{},options{};
     std::string identity;
     uint64_t layout{},check{};
-    bool busy{},eligible{},showing{},wantOpen{};
+    bool busy{},showing{},wantOpen{},restartIndex{},indexing{};
     Pause pause;
     WorldStrip strip;
     std::wstring title,value,hint;
@@ -396,9 +396,8 @@ struct FieldSession {
         } else if (opening) Trace("Live settings Show World on");
     }
     bool Available() {
-        // Share reflection lookups across this poll only. Read field, menu,
-        // and battle state again on every check, even with the menu closed.
-        rebirth_addr::LiveReadBatch reads;
+        // Validate the owner and read current game state on each request.
+        rebirth_addr::FieldReadBatch reads;
         WidgetBatch widgets;
         if (!owner || !IsA(owner,"EndFieldCommandMenu") || identity!=Name(owner)) return false;
         uint8_t field{},closed{},during{},battle{};
@@ -455,14 +454,19 @@ struct FieldSession {
     void Tick() {
         const auto now=GetTickCount64();
         if (!owner) return Close();
-        const bool wasAvailable=eligible;
-        if (now>=check || wantOpen) {
-            check=now+100;
-            eligible=Available();
-            if (!eligible) return Close();
+        // Field setup starts one incremental scan. No state queries or
+        // object walks are needed once the HUD is ready and input is idle.
+        if (restartIndex || indexing) {
+            indexing=IndexFieldHud(restartIndex,showing && !layout && !strip.panel);
+            restartIndex=false;
         }
-        if (eligible) IndexFieldHud(!wasAvailable,showing && !layout && !strip.panel);
-        if (wantOpen) Open();
+        if (wantOpen) {
+            Open(); // Revalidate immediately before creating the menu.
+            check=now+100;
+        } else if ((showing || pause.pending) && now>=check) {
+            check=now+100;
+            if (!Available()) return Close();
+        }
         if (!showing) return;
         if (layout && now>=layout) {
             layout=0;
@@ -499,8 +503,8 @@ thread_local FieldSession hud;
 // already accepted. Return it to that same branch once on a short release.
 bool FieldPause() {
     const auto request=reinterpret_cast<Action>(binding.pressed)();
-    if (!hud.owner || !hud.eligible) return request;
-    if (hud.showing || hud.wantOpen || OverlayActive()) return false;
+    if (!hud.owner) return request;
+    if (hud.showing || hud.wantOpen) return false;
 #ifdef RF_FIELD_MENU_TEST
     // Test DLL only. Ask the game to take its own short-press branch once,
     // after the field has settled. Never generate a system key or pad event.
@@ -513,6 +517,15 @@ bool FieldPause() {
     }
 #endif
     if (!request && !hud.pause.pending) return false;
+    if (OverlayActive()) return false;
+    if (!hud.pause.pending) {
+        // Only defer a real native Pause event in an eligible field.
+        // A failed lookup must leave the original game request intact.
+        try {
+            if (hud.busy || !hud.Available()) return request;
+        } catch (...) { return request; }
+        hud.check=GetTickCount64()+100;
+    }
     NativeKey key{};
     std::memcpy(&key.name,reinterpret_cast<const void*>(binding.key),sizeof key.name);
     const bool down=reinterpret_cast<Down>(binding.down)(key);
@@ -599,8 +612,8 @@ LRESULT CALLBACK FieldKeys(HWND hwnd,UINT msg,WPARAM key,LPARAM data,UINT_PTR id
         if (msg==WM_NCDESTROY) {
             RemoveWindowSubclass(hwnd,FieldKeys,id);
             hud.window=nullptr;
-            hud.eligible=false;
             hud.Close();
+            hud.owner=0;
         }
     }
     const bool down=msg==WM_KEYDOWN || msg==WM_SYSKEYDOWN;
@@ -683,7 +696,8 @@ void CALLBACK PollField(HWND,UINT,UINT_PTR,DWORD) {
         }
         if (hud.owner) {
             AttachKeyboard();
-            hud.Tick();
+            if (hud.restartIndex || hud.indexing || hud.pause.pending || hud.wantOpen || hud.showing)
+                hud.Tick();
         }
     } catch (...) { hud.Close(); }
     hud.busy=false;
@@ -1036,9 +1050,8 @@ void LiveField(Obj context) noexcept {
             if (!hud.timer) hud.timer=SetTimer(nullptr,0,16,PollField);
             cursorPump=hud.timer!=0;
             PrepareNativePad();
-            hud.owner=0;
-            hud.eligible=false;
             hud.Close();
+            hud.owner=0;
             return;
         }
         if (mcm::startup::Safe() || !IsA(context,"EndFieldCommandMenu")) return;
@@ -1058,9 +1071,13 @@ void LiveField(Obj context) noexcept {
         }
         cursorPump=true;
         AttachKeyboard();
-        if (hud.owner==context && hud.identity==Name(context)) return;
+        if (hud.owner==context && hud.identity==Name(context)) {
+            // The command widget can survive a rebuilt party or map HUD.
+            if (!hud.indexing) hud.restartIndex=true;
+            return;
+        }
         hud.Close();
-        hud.eligible=false;
+        hud.restartIndex=true;
         hud.check=0;
         hud.owner=context;
         hud.identity=Name(context);
@@ -1072,6 +1089,6 @@ void LiveField(Obj context) noexcept {
         hud.menu=api("EndMenuAPI","Default__EndMenuAPI");
         hud.combat=api("EndBattleAPI","Default__EndBattleAPI");
         Trace("Live settings field ready owner=%s",Name(context));
-    } catch (...) { hud.eligible=false; }
+    } catch (...) { hud.owner=0; hud.pause={}; }
 }
 }

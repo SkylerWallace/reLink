@@ -37,6 +37,8 @@ bool live_name(uint32_t id,uint32_t,char* name,size_t size) {
 }
 LiveReadBatch::LiveReadBatch() { ++readDepth; }
 LiveReadBatch::~LiveReadBatch() { --readDepth; }
+FieldReadBatch::FieldReadBatch() = default;
+FieldReadBatch::~FieldReadBatch() = default;
 uintptr_t live_find_instance(const char*,const char*,int32_t&) { return 1; }
 }
 namespace settings {
@@ -85,7 +87,12 @@ void Footer::ShowOn(Obj menu,Obj field,const wchar_t* keys,bool cursor) {
     guideVisible=true;
 }
 void Footer::Clear() { guideVisible=false; }
-void IndexFieldHud(bool,bool hide) { indexHidden=hide; }
+int slices{}, restarts{};
+bool IndexFieldHud(bool restart,bool hide) {
+    if (restart) ++restarts;
+    indexHidden=hide;
+    return ++slices%2!=0;
+}
 void FieldHud(Obj,Obj,bool hide) { hudHidden=hide; }
 bool WorldStrip::Show(Obj,Obj,const std::wstring&,const std::wstring&,const std::wstring&) {
     panel=42;
@@ -265,18 +272,33 @@ void BackgroundController() {
     poll(0);
     assert(poll(XINPUT_GAMEPAD_A).wButtons==XINPUT_GAMEPAD_A);
     hud.Tick();
-    assert(hud.eligible && !hud.showing);
-    assert(checks==4 && !readDepth && !widgetDepth);
+    assert(hud.indexing && !hud.showing && !checks);
+    hud.Tick();
+    assert(!hud.indexing && slices==2 && restarts==1);
+    for (int i=0;i<100;++i) {
+        hud.check=0;
+        PollField(nullptr,0,hud.timer,0);
+        assert(!FieldPause());
+    }
+    assert(!checks && slices==2);
+    LiveField(1);
+    hud.Tick();
+    assert(restarts==2 && hud.indexing);
     // The native game sees Start unmodified and decides if it maps to Pause.
     assert(poll(XINPUT_GAMEPAD_START).wButtons==XINPUT_GAMEPAD_START);
     assert(!FieldPause());
     request=held=true;
     assert(!FieldPause());
+    assert(checks==4 && !readDepth && !widgetDepth);
     request=false;
     hud.pause.start-=holdMs;
     assert(!FieldPause() && hud.wantOpen);
     hud.Tick();
     assert(hud.showing && capturePad && opens==1 && !hud.wantOpen);
+    const auto checksBeforeTick=checks;
+    hud.check=0;
+    hud.Tick();
+    assert(checks==checksBeforeTick+4 && hud.showing);
     const auto fieldSession=api->begin();
     assert(fieldSession && !poll(XINPUT_GAMEPAD_B).wButtons);
     hud.Tick();
@@ -359,11 +381,28 @@ void BackgroundController() {
     assert(!FieldPause());
     request=held=false;
     assert(FieldPause() && !FieldPause());
+    request=held=true;
+    assert(!FieldPause() && hud.pause.pending);
     battle=true;
     hud.check=0;
     hud.Tick();
-    request=true;
-    assert(!hud.eligible && FieldPause() && poll(XINPUT_GAMEPAD_START).wButtons==XINPUT_GAMEPAD_START);
+    assert(!hud.pause.pending && !hud.wantOpen);
+    assert(FieldPause() && poll(XINPUT_GAMEPAD_START).wButtons==XINPUT_GAMEPAD_START);
+    battle=false;
+    assert(!FieldPause() && hud.pause.pending);
+    request=held=false;
+    hud.pause.start-=holdMs;
+    assert(!FieldPause() && hud.wantOpen);
+    battle=true;
+    hud.Tick();
+    assert(!hud.showing && !hud.wantOpen && !capturePad);
+    battle=false;
+    hud.Open();
+    assert(hud.showing);
+    battle=true;
+    hud.check=0;
+    hud.Tick();
+    assert(!hud.showing && !hudHidden && !capturePad);
     // A renderer with its own rectangular hit target, independent of ImGui.
     using Canvas=rf::Overlay<struct TestCanvas>;
     assert(!RF_GetOverlayUI(0) && !Canvas::Attach(nullptr));

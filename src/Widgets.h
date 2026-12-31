@@ -126,7 +126,7 @@ void CaptureBinding(bool active);
 bool BindingActive();
 bool CreateFieldOptions(Obj owner,Obj& widget);
 void RemoveFieldOptions(Obj& widget);
-void IndexFieldHud(bool restart,bool hide);
+bool IndexFieldHud(bool restart,bool hide);
 void FieldHud(Obj command,Obj options,bool hide);
 void StopBlueprintActors() noexcept;
 bool ScriptSettings(Obj actor,const mcm::Mod& mod);

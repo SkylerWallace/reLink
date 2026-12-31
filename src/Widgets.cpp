@@ -3526,7 +3526,9 @@ struct HudPart {
     float opacity;
 };
 thread_local std::vector<HudPart> hiddenHud;
-thread_local std::vector<HudPart> fieldParts;
+// Retain the previous index while the replacement is incomplete. A fast
+// reopen can hide both sets, and HideIndexed revalidates every candidate.
+thread_local std::vector<HudPart> fieldParts, pendingParts;
 thread_local int32_t hudCursor,hudEnd;
 constexpr const char* hudTypes[]={"WidgetBlueprintGeneratedClass","NaviMap_End2_C","NaviMap_C","Compass_C","Compass_Top_C",
                                   "Field_BtnGuide_C","FieldTarget_01_C"};
@@ -3551,17 +3553,19 @@ void HideIndexed(const HudPart& part) {
 
 // Collect HUD candidates over multiple field ticks. Missing optional widget
 // classes must never cause a full object-table search on the opening frame.
-void IndexFieldHud(bool restart,bool hide) {
+bool IndexFieldHud(bool restart,bool hide) {
+    const auto deadline=std::chrono::steady_clock::now()+std::chrono::microseconds(750);
+    ue::FieldReadBatch reads;
     if (restart) {
-        fieldParts.clear();
+        pendingParts.clear();
         hudCursor=0;
         hudEnd=ue::live_object_count();
     }
-    if (hudCursor>=hudEnd) return;
-    Obj items[64]{};
+    if (hudCursor>=hudEnd) return false;
+    Obj items[32]{};
     const auto start=hudCursor;
     auto count=ue::live_instances(hudTypes,std::size(hudTypes),hudCursor,
-        (std::min)(hudEnd,hudCursor+4096),items,std::size(items));
+        (std::min)(hudEnd,hudCursor+4096),items,std::size(items),deadline);
     if (start==hudCursor) hudEnd=start;
     for (size_t i=0;i<count;++i) {
         // Use the same slice to warm menu classes before the first open.
@@ -3572,9 +3576,13 @@ void IndexFieldHud(bool restart,bool hide) {
                 ue::live_cache_class(items[i],name);
             continue;
         }
-        fieldParts.push_back({items[i],Name(items[i]),0});
-        if (hide) HideIndexed(fieldParts.back());
+        pendingParts.push_back({items[i],Name(items[i]),0});
+        if (hide) HideIndexed(pendingParts.back());
     }
+    if (hudCursor<hudEnd) return true;
+    fieldParts.swap(pendingParts);
+    pendingParts.clear();
+    return false;
 }
 
 void FieldHud(Obj command,Obj options,bool hide) {
@@ -3597,6 +3605,7 @@ void FieldHud(Obj command,Obj options,bool hide) {
                 HideHudPart(item.child);
         }
     for (const auto& part:fieldParts) HideIndexed(part);
+    for (const auto& part:pendingParts) HideIndexed(part);
 }
 
 void RemoveFieldOptions(Obj& widget) {

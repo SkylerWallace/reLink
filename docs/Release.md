@@ -11,11 +11,11 @@ previous standalone ZIP. Verify its published checksum first. Give each
 attempt a fresh version label.
 
 ```powershell
-python -B tools/package_release.py 2.3.0 --previous .\build\packages\reLink-2.2.0\reLink.zip
+python -B tools/package_release.py 2.3.1 --previous .\build\packages\reLink-2.3.0\reLink.zip
 ```
 
 The label sets the Windows file and product versions for the DLL, deployment host,
-and Author Kit checker. Local builds default to `2.3.0-dev`. The build
+and Author Kit checker. Local builds default to `2.3.1-dev`. The build
 checks each binary's name, description, and version. The player download
 uses `reLink.zip`. Packaging uses the label for the Author Kit ZIP.
 It does not set a tag, change repository

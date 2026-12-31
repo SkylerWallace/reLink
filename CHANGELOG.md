@@ -1,3 +1,10 @@
+# reLink 2.3.1
+
+- **Startup compatibility.** reLink now handles a damaged empty container header found in Enemy Density and StoryStepsCore. It applies the workaround in memory, leaving the original mod files and Vortex deployment untouched.
+- **ModHeaderFix compatibility.** reLink recognizes previously marked archives when it can verify the empty header. Duplicate and mismatched container checks remain active. If you used ModHeaderFix, we recommend restoring the original mod files.
+
+Download **reLink.zip**. See the [installation guide](docs/Installation.md).
+
 # reLink 2.3.0
 
 - **Load Order and Compatibility.** Load Order uses the full row for mod names. Focus a name that still overflows to scroll it while the rank stays fixed. Compatibility also keeps full names for scrolling.

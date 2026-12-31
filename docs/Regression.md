@@ -74,6 +74,19 @@ Enter to open Cloud's FITS picker. Check the field request trace. Repeat
 with the normal build and verify the menu stays closed until requested.
 Never distribute the field test DLL.
 
+### 2.3.2 release checks
+
+The player DLL from `c0eee4a` matched the DLL in `reLink.zip` (SHA-256
+`c1c2f25d5dc41cd56743afe9fa4ead38955c7cb971932376766716b3f2a8952a`).
+TestBatch, package verification, upgrade from 2.3.1, rollback, and removal
+passed. An initial unattended run timed out before the title checkpoint.
+With title input, Steam 1.004 and 1.005 reached the normal checkpoint both
+standalone and with retroFITS. Each run handled Enemy Density and StoryStepsCore
+in memory, mounted each once, and preserved the six original file hashes.
+These package checks covered startup. Save loading, field performance,
+controller navigation, and live Vortex deployment were not repeated with
+the release binary.
+
 ### 2.3.1 release checks
 
 The Windows x64 player DLL built from `59d555a` matched the DLL in

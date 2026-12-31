@@ -70,8 +70,42 @@ Integrity CheckTables(const Bytes& header, uint64_t container) {
 
 // Only the container header goes through a decoder. Never allocate the
 // whole UCAS, load a codec from a mod, or call game code during pre-mount.
+// Empty name hash buffers contain only the eight-byte version tag.
+Bytes EmptyHeader(uint64_t id, size_t at) {
+    Bytes bytes(44);
+    cooked::Set(bytes,0,id,8);
+    bytes[at]=8;
+    bytes[at+6]=0x64;
+    bytes[at+7]=0xc1;
+    return bytes;
+}
+
+// Both affected samples have an overwritten ten-byte Zlib prefix.
+// Reconstruct only those bytes from the independently indexed ID.
+// Require the surviving stream, Adler-32, and every decoded byte to match.
+bool DamagedEmpty(const Bytes& bytes, uint64_t id) {
+    if (bytes.size()!=26 || bytes[0]!=0x8c || bytes[1]!=6 || bytes[2]) return false;
+    auto packed=bytes;
+    const auto expected=EmptyHeader(id,16);
+    std::fill_n(packed.begin(),10,uint8_t{});
+    packed[0]=0x78;
+    packed[1]=0x9c;
+    packed[2]=3; // Final block, fixed Huffman codes (RFC 1951).
+    unsigned bit=19;
+    for (unsigned i=0;i<8 && bit<80;++i) {
+        const unsigned literal=expected[i];
+        const unsigned code=literal<144 ? literal+48 : literal+256;
+        for (int shift=literal<144 ? 7 : 8;shift>=0 && bit<80;--shift,++bit)
+            packed[bit/8] |= uint8_t(((code>>shift)&1)<<(bit%8));
+    }
+    Bytes decoded(44);
+    return Inflate(packed,decoded.data(),decoded.size()) && decoded==expected;
+}
+
 Integrity ReadHeader(const Bytes& toc, size_t chunk, size_t length,
                      const fs::path& data, uint64_t dataSize) {
+    const auto id = Get(toc,144+12*chunk,8);
+    const bool marked = Get(toc,56,8)==UINT64_MAX;
     const auto chunks = Get(toc,24);
     const auto blocks = Get(toc,28);
     const auto codecs = Get(toc,36);
@@ -83,6 +117,8 @@ Integrity ReadHeader(const Bytes& toc, size_t chunk, size_t length,
     // Even when the table format is unfamiliar, verify every referenced
     // block before allowing the engine to interpret the header.
     const bool inspect = length>=32 && length<=maxHeader && offset%blockSize==0;
+    const bool candidate = id && id!=UINT64_MAX && length==44 && inspect &&
+        !Get(toc,144+12*chunk+8,3) && !Get(toc,84);
     std::ifstream file(data,std::ios::binary);
     if (!file) return {Verdict::Block,L"Cannot open the UCAS file."};
     Bytes header(inspect ? length : 0);
@@ -117,6 +153,8 @@ Integrity ReadHeader(const Bytes& toc, size_t chunk, size_t length,
         if (method) {
             Bytes output(raw);
             if (!Inflate(bytes,output.data(),output.size())) {
+                if (candidate && !offset && !physical && raw==44 && DamagedEmpty(bytes,id))
+                    return {Verdict::Pass,nullptr,id,marked};
                 // A decoder limitation must never hide a later physical range error.
                 result = {Verdict::Warn,L"Could not verify the Zlib container header or checksum."};
                 continue;
@@ -126,7 +164,11 @@ Integrity ReadHeader(const Bytes& toc, size_t chunk, size_t length,
         std::copy_n(bytes.begin(),needed,header.begin()+(block*blockSize-offset));
     }
     if (result.reason) return result;
-    return CheckTables(header,Get(toc,56,8));
+    const auto tables=CheckTables(header,id);
+    if (candidate && marked && tables.verdict==Verdict::Pass &&
+        (header==EmptyHeader(id,16) || header==EmptyHeader(id,20)))
+        return {Verdict::Pass,nullptr,id,true};
+    return tables;
 }
 
 Integrity Inspect(const fs::path& pak, bool required) {
@@ -161,17 +203,21 @@ Integrity Inspect(const fs::path& pak, bool required) {
     if (!file.read(reinterpret_cast<char*>(toc.data()+144),indexSize-144))
         return {Verdict::Block,L"Cannot read the IoStore tables."};
 
+    const auto container=Get(toc,56,8);
     size_t header = chunks;
     for (size_t i=0; i<chunks; ++i) {
         const auto id = 144 + 12*i;
         if (toc[id+11]!=10) continue;
-        if (header != chunks || Get(toc,id,8)!=Get(toc,56,8))
+        if (header != chunks || (container!=UINT64_MAX && Get(toc,id,8)!=container))
             return {Verdict::Block,L"Duplicate or mismatched container header."};
         header = i;
     }
     if (header==chunks) return {Verdict::Warn,L"No container header"};
     const auto length = Get(toc,144+chunks*12+10*header+5,5,true);
-    return ReadHeader(toc,header,length,data,dataSize);
+    const auto result = ReadHeader(toc,header,length,data,dataSize);
+    if (container==UINT64_MAX && Get(toc,144+12*header,8)!=container && !result.marked)
+        return {Verdict::Block,L"Unverified marked container header."};
+    return result;
 }
 }
 

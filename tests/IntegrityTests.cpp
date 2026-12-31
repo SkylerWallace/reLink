@@ -97,8 +97,123 @@ void TestHeaders(const fs::path& file) {
     assert(inspect(raw).verdict==Verdict::Block);
 }
 
-int loads{}, prepares{}, completed{};
 std::wstring replacement;
+constexpr uint64_t emptyId=0x07060504a3a2a1a0;
+Fixture Damaged() {
+    Fixture f;
+    Set(f.toc,56,emptyId,8);
+    Set(f.toc,144,emptyId,8);
+    f.data={140,6,0,1,2,3,4,5,6,7,118,6,40,224,0,147,41,7,25,176,0,0,135,253,3,202};
+    Set(f.toc,171,f.data.size(),3);
+    return f;
+}
+
+uint64_t ReadId(fs::path pak) {
+    auto file=CreateFileW(pak.replace_extension(".utoc").c_str(),GENERIC_READ,FILE_SHARE_READ,
+                          nullptr,OPEN_EXISTING,0,nullptr);
+    assert(file!=INVALID_HANDLE_VALUE);
+    cooked::Bytes header(144);
+    DWORD n{};
+    assert(ReadFile(file,header.data(),144,&n,nullptr) && n==144);
+    CloseHandle(file);
+    return cooked::Get(header,56,8);
+}
+
+void TestOverlapped(fs::path pak) {
+    auto file=CreateFileW(pak.replace_extension(".utoc").c_str(),GENERIC_READ,FILE_SHARE_READ,
+                          nullptr,OPEN_EXISTING,FILE_FLAG_OVERLAPPED,nullptr);
+    assert(file!=INVALID_HANDLE_VALUE);
+    cooked::Bytes buffer(65536);
+    OVERLAPPED read{};
+    read.hEvent=CreateEventW(nullptr,TRUE,FALSE,nullptr);
+    assert(read.hEvent);
+    DWORD n{};
+    const auto ok=ReadFile(file,buffer.data(),65536,nullptr,&read);
+    assert(ok || GetLastError()==ERROR_IO_PENDING);
+    assert(GetOverlappedResult(file,&read,&n,TRUE) && n>=144);
+    assert(cooked::Get(buffer,56,8)==UINT64_MAX);
+    CloseHandle(read.hEvent);
+    CloseHandle(file);
+}
+
+void TestEmpty(fs::path bin) {
+    const auto file=bin/"empty.pak", other=bin/"other.pak";
+    auto check=[&](const Fixture& f) {
+        f.Save(file);
+        return archives::CheckArchive(file.c_str(),true);
+    };
+    auto f=Damaged();
+    assert(check(f).emptyId==emptyId);
+    Set(f.toc,56,UINT64_MAX,8);
+    auto marked=check(f);
+    assert(marked.marked && marked.emptyId==emptyId);
+    auto bad=f;
+    bad.data.back()^=1;
+    assert(check(bad).verdict==Verdict::Block);
+    bad=f;
+    Set(bad.toc,144,9,8);
+    assert(check(bad).verdict==Verdict::Block);
+    bad=f;
+    Set(bad.toc,24,2);
+    const cooked::Bytes chunk(bad.toc.begin()+144,bad.toc.begin()+156);
+    bad.toc.insert(bad.toc.begin()+156,22,0);
+    std::copy(chunk.begin(),chunk.end(),bad.toc.begin()+156);
+    assert(check(bad).verdict==Verdict::Block);
+    bad=f;
+    Set(bad.toc,56,42,8);
+    assert(check(bad).verdict==Verdict::Block);
+    bad=Fixture{};
+    Set(bad.toc,56,UINT64_MAX,8);
+    assert(check(bad).marked);
+    bad.toc[177]=0;
+    bad.toc[171]=44;
+    bad.data.assign(44,0);
+    bad.data[0]=17;
+    bad.data[8]=1;
+    assert(check(bad).verdict==Verdict::Block);
+
+    Damaged().Save(file);
+    Damaged().Save(other);
+    const auto hash=Digest(bin/"empty.utoc");
+    RF_Request request{sizeof(RF_Request),RF_LOOSE_ARCHIVE,3,1,file.c_str(),L"empty.pak",emptyId};
+    int result{};
+    auto read=[](void* user,const wchar_t* alt)->uintptr_t {
+        const auto& root=*static_cast<const fs::path*>(user);
+        assert(!alt && ReadId(root/"other.pak")==emptyId);
+        TestOverlapped(root/"empty.pak");
+        assert(ReadId(root/"empty.pak")==UINT64_MAX);
+        return 1;
+    };
+    // A failed replacement releases the claim. Only the selected file
+    // should see the marker, even when the source has the same ID.
+    replacement=other;
+    auto reject=[](void* user,const wchar_t* alt)->uintptr_t {
+        const auto& root=*static_cast<const fs::path*>(user);
+        assert(alt && ReadId(alt)==UINT64_MAX);
+        assert(ReadId(root/"empty.pak")==emptyId);
+        return 0;
+    };
+    assert(!archives::Route(request,reject,&bin,result) && result==RF_REJECTED);
+    replacement.clear();
+    assert(ReadId(other)==emptyId);
+    assert(archives::Route(request,read,&bin,result) && result==RF_MOUNTED);
+    assert(ReadId(file)==emptyId && hash==Digest(bin/"empty.utoc"));
+    f.Save(other);
+    request.source=other.c_str();
+    request.originalName=L"other.pak";
+    request.container=UINT64_MAX;
+    assert(!archives::Route(request,read,nullptr,result) && result==RF_CONFLICT);
+    const auto patched=bin/"marked.pak";
+    Fixture clean;
+    Set(clean.toc,56,UINT64_MAX,8);
+    clean.Save(patched);
+    request.source=patched.c_str();
+    request.originalName=L"marked.pak";
+    // ID 17 already belongs to retry.pak.
+    assert(!archives::Route(request,read,nullptr,result) && result==RF_CONFLICT);
+}
+
+int loads{}, prepares{}, completed{};
 int Prepare(void*,const RF_Request*,RF_Choice* choice) {
     ++prepares;
     if (replacement.empty()) return RF_PASS;
@@ -223,5 +338,6 @@ int main() {
     assert(rows[1].label==L"renamed" && rows[1].choices[0]==L"Blocked");
     assert(rows[1].help.find(L"truncated")!=std::wstring::npos);
     assert(rows[2].help.find(L"replacement")!=std::wstring::npos);
+    TestEmpty(bin);
     std::puts("Archive integrity, replacement veto, Compatibility, and checkpoint preservation passed");
 }

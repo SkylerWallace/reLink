@@ -3,6 +3,7 @@
 #include <windows.h>
 #include "ArchiveService.h"
 #include "ArchiveIntegrity.h"
+#include "IndexRead.h"
 #include "AutoArchives.h"
 #include "../sdk/ArchiveCore.hpp"
 #include "Management.h"
@@ -56,8 +57,7 @@ int Register(const RF_Handler* h) {
 void Report(const char* event, const char* id, const wchar_t* path) {
     Trace("Archive %s handler=%s source=%.500ls", event, id, path);
 }
-bool Allowed(const RF_Request& request, const wchar_t* replacement) {
-    const auto result = CheckArchive(replacement ? replacement : request.source, request.ioStore!=0);
+bool Allowed(const RF_Request& request, const wchar_t* replacement, const Integrity& result) {
     if (result.verdict==Verdict::Pass) {
         if (result.reason)
             Trace("Archive partial check reason=%ls file=%.240ls",result.reason,request.originalName);
@@ -77,14 +77,32 @@ struct Mount {
     const RF_Request& request;
     RF_LoadArchive load;
     void* user;
+    Integrity source;
     bool blocked{};
     static uintptr_t Checked(void* context, const wchar_t* path) {
         auto& mount = *static_cast<Mount*>(context);
-        if (path && !Allowed(mount.request,path)) {
+        const auto selected=path ? CheckArchive(path,mount.request.ioStore!=0) : mount.source;
+        if (path && !Allowed(mount.request,path,selected)) {
             mount.blocked = true;
             return 0;
         }
-        return mount.load(mount.user,path);
+        if (!selected.emptyId) return mount.load(mount.user,path);
+        // Ownership was reserved before dispatch. A replacement must not
+        // use the no-container marker to introduce an unclaimed identity.
+        const auto pak=path ? path : mount.request.source;
+        IndexRead read;
+        if (mount.request.container!=selected.emptyId ||
+            (!selected.marked && !read.Begin(pak,selected.emptyId))) {
+            RecordBlock(mount.request.originalName,L"Cannot safely skip the empty container header.");
+            mount.blocked=true;
+            return 0;
+        }
+        const auto loaded=mount.load(mount.user,path);
+        const auto action=selected.marked ? "already marked" : read.Applied() ? "in memory" : "read not observed";
+        Trace("Archive empty header %s file=%.240ls",action,mount.request.originalName);
+        if (!selected.marked && !read.Applied())
+            RecordBlock(mount.request.originalName,L"Empty header read not observed during mount.",true);
+        return loaded;
     }
 };
 
@@ -192,8 +210,9 @@ void Advance(uint32_t phase) {
     }
 }
 
-uintptr_t Route(const RF_Request& request, RF_LoadArchive load, void* user, int& outcome) {
+uintptr_t Route(const RF_Request& input, RF_LoadArchive load, void* user, int& outcome) {
     auto& s = State();
+    auto request=input;
     std::unique_lock lock(s.mutex);
     static thread_local bool visiting;
     if (visiting || s.starting) {
@@ -213,6 +232,14 @@ uintptr_t Route(const RF_Request& request, RF_LoadArchive load, void* user, int&
         outcome = RF_SKIPPED;
         Trace("Recovery skipped plugin archive file=%.240ls", request.originalName);
         return 0;
+    }
+    // Resolve a verified ModHeaderFix marker before the duplicate check.
+    Integrity source;
+    if (input.container==UINT64_MAX) {
+        lock.unlock();
+        source=CheckArchive(input.source,input.ioStore!=0);
+        if (source.marked) request.container=source.emptyId;
+        lock.lock();
     }
     const bool tracked = request.container && request.container != UINT64_MAX;
     bool reserved = false;
@@ -264,8 +291,9 @@ uintptr_t Route(const RF_Request& request, RF_LoadArchive load, void* user, int&
     mcm::startup::Note(L"Archive", request.originalName);
     uintptr_t accepted{};
     outcome = RF_INVALID;
-    if (Allowed(request,nullptr)) {
-        Mount mount{request,load,user};
+    if (input.container!=UINT64_MAX) source=CheckArchive(request.source,request.ioStore!=0);
+    if (Allowed(request,nullptr,source)) {
+        Mount mount{request,load,user,source};
         accepted = s.selected.dispatch(&request,s.handlers.data(),s.count,Mount::Checked,&mount,Report,&outcome);
         // The handler saw a rejected load and released its ticket. Let the
         // loose route continue scanning other packs after our local veto.

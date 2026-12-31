@@ -460,6 +460,40 @@ Co-op at the title, change and restore a setting, and press Back. Open
 Options, enter Mods, and back out. Repeat in reverse order, check the
 camera sliders, and verify player two can join in the field.
 
+### Empty header compatibility
+
+Run IntegrityTests for damaged and marked headers, unrelated reads,
+replacement rejection, duplicate claims, and unchanged files. On
+disposable Steam 1.004 and 1.005 installations, hash the original
+Enemy Density and StoryStepsCore trios. Launch in a visible window
+with reLink alone, then with retroFITS. Verify one successful mount
+and an `Archive empty header in memory` log entry per archive. Check
+the title checkpoint, load a copied save via Continue, and compare
+all six hashes after exit. For the marked variant, use separate
+pre-marked copies and expect `already marked` for each archive.
+
+**Steam verification, 2.3.0-dev.** All four visible runs used unmodified
+Enemy Density (`GameplayEnhancement_EnemyDensity_P`) and
+`StoryStepsCore_P` together. Each run logged the in-memory fix and
+one successful native mount per archive. All six files retained their
+original SHA-256 hashes.
+
+| Steam build | reLink alone | reLink with retroFITS |
+| --- | --- | --- |
+| 1.004 | Title checkpoint and Chapter 13 free roam passed | Title checkpoint and Chapter 13 free roam passed |
+| 1.005 | Title checkpoint and Chapter 13 free roam passed | Title checkpoint and Chapter 13 free roam passed |
+
+All four runs reached the title menu outside Safe Mode, saved a startup
+checkpoint, and loaded the copied Chapter 13 save at Costa del Sol Port
+via Continue. These checks do not establish the cause of earlier
+intermittent crashes.
+
+A separate 1.005 paired mount check accepted both disposable copies
+with the ModHeaderFix 1.0 marker. The offscreen rendering control
+crashed with the same stack hash with and without loaders or mods.
+Use visible runs for title and save checks. Individual gameplay effects
+and long-term stability remain unverified.
+
 ### Repeat scans and loose header exceptions
 
 Run IntegrityTests and compare two fresh launches of the same copied

@@ -4,6 +4,7 @@
 #include "Management.h"
 #include "AutoArchives.h"
 #include "ArchiveService.h"
+#include "ArchiveIntegrity.h"
 #include "ManagedMerge.h"
 #include "Layouts.h"
 #include "Vortex.h"
@@ -42,6 +43,10 @@ uint64_t Container(const fs::path& file) {
     Require(in.read(header, sizeof header) && !memcmp(header, "-==--==--==--==-", 16), L"Invalid IoStore header");
     uint64_t id;
     memcpy(&id, header + 56, sizeof id);
+    if (id==UINT64_MAX) {
+        const auto result=archives::CheckArchive(fs::path(file).replace_extension(L".pak").c_str(),true);
+        if (result.marked) return result.emptyId;
+    }
     return id;
 }
 

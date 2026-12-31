@@ -66,6 +66,27 @@ patch leaves its base available, and a failed merge prevents remaining
 members of that group from starting. Unrelated packages continue.
 Changes to deployments still require a valid complete plan.
 
+### Empty container headers
+
+Leave deployed archives unchanged. reLink recognizes a damaged first
+Zlib block seen in Enemy Density and StoryStepsCore. It reconstructs
+ten prefix bytes in scratch memory using the type 10 chunk ID. The
+remaining stream must inflate to the exact empty 44-byte layout with
+the expected Adler-32. Length alone never qualifies.
+
+For this case, reLink presents the no-container marker to Unreal in
+the index read buffer. The scope covers only the selected native mount
+on the calling thread. The read must start at zero and match the file
+identity, UTOC magic, and original ID. If the read hook is unavailable,
+reLink blocks the affected mount. A missing read is logged as a warning.
+The archive remains unchanged on disk.
+
+A previously marked index (all ones at offset 56) with a differing
+header ID must independently pass the damaged-block check or decode
+to a recognized empty layout. The real ID still participates in
+ownership checks and handler dispatch. Duplicate headers, arbitrary
+ID mismatches, and unverifiable marked headers remain blocked.
+
 ### Coverage
 
 - Loose, managed, and plugin routes share the same check. Ordinary PAKs

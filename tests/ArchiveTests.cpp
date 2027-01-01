@@ -101,6 +101,52 @@ int main(int argc,char** argv) {
         std::puts("Standalone DLL live switch, rediscovery, identity, collision, and ownership safeguards passed");
         return 0;
     }
+    if (stage=="attach-loader" || stage=="attach-older" || stage=="attach-disabled" ||
+        stage=="attach-unknown" || stage=="attach-other" || stage=="attach-identical") {
+        const auto folder=bin.parent_path().parent_path()/"Mods/Test";
+        const auto name=stage=="attach-other" ? "winmm.dll" : "dsound.dll";
+        const auto proxy=bin/name,nested=folder/name;
+        fs::create_directories(folder);
+        fs::copy_file("IdentifiedClient.dll",nested);
+        const auto sha=Digest(nested);
+        std::ofstream(folder/"reLink.json") <<
+            R"({"schema":2,"id":"test.dual","name":"Test Loader","description":"Test.","management":{"type":"native","phase":"preMount","adapter":"dualMode","binary":")"
+            << name << R"(","standaloneSha256":")"
+            << utf::Bytes(sha) << R"("}})";
+        const bool allowed=stage=="attach-loader" || stage=="attach-other";
+        if (stage=="attach-identical") {
+            fs::copy_file(nested,proxy);
+        } else if (stage=="attach-older") {
+            fs::copy_file(nested,proxy);
+            std::ofstream(proxy,std::ios::binary|std::ios::app) << "different build";
+            assert(LoadLibraryW(proxy.c_str()));
+        } else if (stage=="attach-unknown") {
+            fs::copy_file("Marker.dll",proxy);
+        } else {
+            fs::copy_file("OtherProxy.dll",proxy);
+            if (stage!="attach-other") assert(LoadLibraryW(proxy.c_str()));
+            if (!allowed) fs::copy_file(nested,bin/"dsound.dll.disabled");
+        }
+        const auto original=Digest(proxy);
+        assert(!original.empty() && (original==sha)==(stage=="attach-identical"));
+        archives::Begin();
+        BootMods();
+        const auto mods=DiscoverMods(true);
+        assert(bool(GetModuleHandleW(nested.c_str()))==allowed);
+        unsigned pages{},packages{},loaders{};
+        for (const auto& mod:mods) {
+            if (mod.provider) ++pages;
+            if (mod.id==L"@dll/"+proxy.filename().wstring() && mod.proxy) ++loaders;
+            if (mod.id==L"test.dual") {
+                ++packages;
+                assert(mod.Managed()==allowed && CanToggle(mod)==allowed);
+            }
+        }
+        assert(packages==1 && pages==unsigned(allowed) && loaders==unsigned(allowed));
+        assert(Digest(proxy)==original && Digest(nested)==sha);
+        std::printf("%s passed\n",argv[1]);
+        return 0;
+    }
     if (stage.find("attach-")==0) {
         const auto folder=bin.parent_path().parent_path()/"Mods/Test";
         const auto proxy=bin/"TestProxy.dll",nested=folder/proxy.filename();

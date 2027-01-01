@@ -141,6 +141,10 @@ unverified.
 Run the ArchiveTests attachment cases in separate process trees. Check
 the same DLL and manifest with preloaded, unloaded, managed, duplicate,
 and mismatched copies. Verify one registered page and no second start.
+For managed dsound.dll, verify that a preloaded Ultimate ASI Loader stays
+separate and the managed client registers once. Repeat with an unloaded winmm.dll
+from a different product and author. An older standalone build,
+an unknown proxy, or a disabled duplicate beside the loader must block startup.
 Check both extracted ZIPs with `reLinkCheck --staged`. In Steam 1.005
 test both layouts with and without reLink. Only managed startup exposes
 the profile switch. Compare Vortex hardlinks, hashes, and the receipt

@@ -181,6 +181,28 @@ void Inspect(Mod& mod,const fs::path& bin,const Vortex& vortex,bool ambiguous) {
 }
 }
 
+bool StandaloneConflict(const fs::path& proxy, const fs::path& managed, const std::wstring& expectedHash) {
+    const fs::path disabled=proxy.wstring()+L".disabled";
+    const bool enabled=!Absent(proxy);
+    if (!enabled && GetModuleHandleW(proxy.c_str())) return true;
+    if (Absent(disabled)) {
+        if (!enabled) return false;
+    } else if (enabled) return true;
+
+    // A digest mismatch alone could be an older standalone release. Compare
+    // both products without loading either DLL, and keep ambiguous pairs locked.
+    const auto& sibling=enabled ? proxy : disabled;
+    const auto hash=Digest(sibling);
+    if (hash.empty() || hash==expectedHash || Digest(managed)!=expectedHash) return true;
+    Mod external,client;
+    Properties(external,sibling);
+    Properties(client,managed);
+    auto distinct=[](const Text& a,const Text& b) {
+        return !a.empty() && !b.empty() && _wcsicmp(a.c_str(),b.c_str())!=0;
+    };
+    return !distinct(external.name,client.name) || !distinct(external.author,client.author);
+}
+
 void DiscoverStandalone(Registry& mods,const fs::path& bin,const Vortex& vortex) {
     std::map<Text,Text> files;
     auto key=[](Text name) {

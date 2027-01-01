@@ -587,13 +587,10 @@ void ManagementFields(Mod& mod, const Json& data, AuthorReview* offline) {
             throw std::runtime_error("standaloneSha256 requires a dualMode End/Mods package and a lowercase SHA-256");
         if (!offline) {
             const auto sibling = GameBin() / m.dualBinary;
-            const Path disabled=sibling.wstring()+L".disabled";
-            m.standalone = GetModuleHandleW(sibling.c_str()) ||
-                GetFileAttributesW(disabled.c_str())!=INVALID_FILE_ATTRIBUTES || GetLastError()!=ERROR_FILE_NOT_FOUND ||
-                GetFileAttributesW(sibling.c_str())!=INVALID_FILE_ATTRIBUTES || GetLastError()!=ERROR_FILE_NOT_FOUND;
+            const auto nested = Path(mod.folder) / m.dualBinary;
+            m.standalone = StandaloneConflict(sibling,nested,m.standaloneSha256);
             if (m.standalone) {
                 // The executable owns startup, independently of any saved profile.
-                const auto nested = Path(mod.folder) / m.dualBinary;
                 const bool duplicate = GetFileAttributesW(nested.c_str())!=INVALID_FILE_ATTRIBUTES ||
                                        GetLastError()!=ERROR_FILE_NOT_FOUND;
                 mod.readOnly = true;

@@ -4,6 +4,7 @@
 #include <bcrypt.h>
 #include "Management.h"
 #include "LegacyDiscovery.h"
+#include "StandaloneDll.h"
 #include "ReportRuntime.h"
 #include "RegisteredPages.h"
 #include "../sdk/DualMode.h"
@@ -237,8 +238,11 @@ bool Switch(const Mod& mod, bool enable, std::wstring* issue = nullptr) {
                 // An executable-side proxy can start independently, even after this phase.
                 if (loadOnly || !mod.manager.standaloneSha256.empty()) {
                     const auto sibling = GameBin() / dll.filename();
-                    if (GetModuleHandleW(sibling.c_str()) || GetFileAttributesW(sibling.c_str()) != INVALID_FILE_ATTRIBUTES ||
-                        GetLastError() != ERROR_FILE_NOT_FOUND) {
+                    const bool conflict = loadOnly ?
+                        (GetModuleHandleW(sibling.c_str()) || GetFileAttributesW(sibling.c_str()) != INVALID_FILE_ATTRIBUTES ||
+                         GetLastError() != ERROR_FILE_NOT_FOUND) :
+                        StandaloneConflict(sibling,dll,mod.manager.standaloneSha256);
+                    if (conflict) {
                         if (issue) *issue = L"Check for a standalone copy of " + dll.filename().wstring() +
                                             L" beside the game. Keep only one installation and restart";
                         Trace("MCM skipped possible standalone DLL conflict id=%ls", mod.id.c_str());

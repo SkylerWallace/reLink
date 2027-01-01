@@ -1,3 +1,9 @@
+# reLink 2.3.3
+
+- Fixed a false duplicate warning when unrelated mods use the same DLL filename. The reLink version of Shader Injector 3.0.1 now works alongside FF7RebirthFix without renaming either dsound.dll. Duplicate and unidentified copies remain blocked.
+
+Download **reLink.zip**. See the [installation guide](docs/Installation.md).
+
 # reLink 2.3.2
 
 - Reduced background menu checks and spread HUD indexing across frames to help reduce stutter in free roam.

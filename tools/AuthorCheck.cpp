@@ -10,6 +10,7 @@
 #include <map>
 #include <algorithm>
 #include "Management.h"
+#include "StandaloneDll.h"
 #include "Libraries.h"
 #include "ManifestDefaults.h"
 #include <charconv>
@@ -73,7 +74,8 @@ void CheckPackage(Mod& mod,const fs::path& dir) {
                     "expected End/Mods/<package>");
             const auto sibling=end/"Binaries/Win64"/binary.filename();
             const fs::path disabled=sibling.wstring()+L".disabled";
-            Require(int(fs::exists(binary))+fs::exists(sibling)+fs::exists(disabled)==1,
+            Require(fs::exists(binary) ? !StandaloneConflict(sibling,binary,mod.manager.standaloneSha256) :
+                    fs::exists(sibling)!=fs::exists(disabled),
                     "install exactly one copy of the DLL");
             mod.manager.standalone=!fs::exists(binary);
             if (mod.manager.standalone) {

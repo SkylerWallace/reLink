@@ -60,11 +60,16 @@ set "INTEGRITY_TEST=%CONTROL_TEST%\Integrity\End\Binaries\Win64"
 mkdir "%INTEGRITY_TEST%" || exit /b 1
 cl %FLAGS% ..\tests\IntegrityTests.cpp %MANAGEMENT% /Fe:"%INTEGRITY_TEST%\IntegrityTests.exe" || exit /b 1
 "%INTEGRITY_TEST%\IntegrityTests.exe" || exit /b 1
+rc.exe /nologo /fo ClientIdentity.res ..\tests\ProxyIdentity.rc || exit /b 1
+rc.exe /nologo /d PROXY_FIXTURE /fo ProxyIdentity.res ..\tests\ProxyIdentity.rc || exit /b 1
+cl %FLAGS% /LD ..\tests\DualClient.cpp ClientIdentity.res /link /OUT:IdentifiedClient.dll || exit /b 1
+cl %FLAGS% /LD ..\tests\LoaderFixture.cpp ProxyIdentity.res /link /OUT:OtherProxy.dll || exit /b 1
+cl %FLAGS% /LD ..\tests\LoaderFixture.cpp /link /OUT:Marker.dll || exit /b 1
 set "ARCHIVE_TEST=%CONTROL_TEST%\Lifecycle\End\Binaries\Win64"
 mkdir "%ARCHIVE_TEST%" || exit /b 1
 cl %FLAGS% ..\tests\ArchiveTests.cpp %MANAGEMENT% /Fe:"%ARCHIVE_TEST%\ArchiveTests.exe" || exit /b 1
 "%ARCHIVE_TEST%\ArchiveTests.exe" ..\examples || exit /b 1
-for %%M in (switch-proxy attach-ok attach-managed attach-both attach-unloaded attach-bad attach-bad-managed) do (
+for %%M in (switch-proxy attach-ok attach-managed attach-both attach-unloaded attach-bad attach-bad-managed attach-loader attach-older attach-disabled attach-unknown attach-other attach-identical) do (
     mkdir "%CONTROL_TEST%\%%M\End\Binaries\Win64" || exit /b 1
     copy /y "%ARCHIVE_TEST%\ArchiveTests.exe" "%CONTROL_TEST%\%%M\End\Binaries\Win64\" >nul || exit /b 1
     "%CONTROL_TEST%\%%M\End\Binaries\Win64\ArchiveTests.exe" %%M || exit /b 1
@@ -100,7 +105,6 @@ cl %FLAGS% ..\tests\CompatibilityTests.cpp %MANAGEMENT% /Fe:"%COMPAT_TEST%\Compa
 "%COMPAT_TEST%\CompatibilityTests.exe" || exit /b 1
 set "LOADER_TEST=%CONTROL_TEST%\Loader\End\Binaries\Win64"
 mkdir "%LOADER_TEST%" || exit /b 1
-cl %FLAGS% /LD ..\tests\LoaderFixture.cpp /link /OUT:Marker.dll || exit /b 1
 cl %FLAGS% /LD /DTEST_MISSING_IMPORT ..\tests\LoaderFixture.cpp LegacyExample.lib /link /OUT:Missing.dll || exit /b 1
 cl %FLAGS% /LD /DTEST_REJECT ..\tests\LoaderFixture.cpp /link /OUT:Reject.dll || exit /b 1
 cl %FLAGS% ..\tests\LoaderTests.cpp %MANAGEMENT% /Fe:LoaderTests.exe || exit /b 1

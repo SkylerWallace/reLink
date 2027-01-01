@@ -74,6 +74,18 @@ Enter to open Cloud's FITS picker. Check the field request trace. Repeat
 with the normal build and verify the menu stays closed until requested.
 Never distribute the field test DLL.
 
+### 2.3.3 release checks
+
+The player DLL built from `64642eb` matched the DLL in `reLink.zip` (DLL SHA-256
+`20ef92b3a1413f53b1627b35842223fe714e53a61f3f21d796f62df259d4d6fb`).
+TestBatch, package verification, upgrade from 2.3.2, rollback, and removal passed.
+The release reached the normal Steam 1.005 title checkpoint at 2560×1440 with
+FF7RebirthFix 0.0.13 and managed Shader Injector 3.0.1. Both mods initialized,
+and the injector logged applied shader replacements. The development build
+also showed separate entries and an unlocked startup switch in Options → Mods.
+The package checker rejected duplicate 3.0.1 and older 2.2.1 standalone copies.
+Steam 1.004, field gameplay, and live Vortex deployment were not repeated.
+
 ### 2.3.2 release checks
 
 The player DLL from `c0eee4a` matched the DLL in `reLink.zip` (SHA-256
